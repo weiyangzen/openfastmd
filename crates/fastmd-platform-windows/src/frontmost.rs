@@ -6,8 +6,10 @@ use std::process::{Command, Stdio};
 
 use fastmd_contracts::{
     DocumentPath, FocusedTextInputState, FrontSurface, FrontSurfaceIdentity, FrontSurfaceKind,
-    PlatformId, WINDOWS_EXPLORER_FRONTMOST_REFERENCE,
+    PlatformId,
 };
+
+pub const EXPLORER_APP_IDENTIFIER: &str = "explorer.exe";
 use serde::Deserialize;
 
 /// Authoritative APIs for resolving the active Windows Explorer surface instead
@@ -385,7 +387,7 @@ impl FrontmostWindowSnapshot {
         FrontSurface {
             platform_id: PlatformId::WindowsExplorer,
             surface_kind: if matches_explorer_process && matches_explorer_window_class {
-                WINDOWS_EXPLORER_FRONTMOST_REFERENCE.surface_kind
+                FrontSurfaceKind::ExplorerListView
             } else {
                 FrontSurfaceKind::Other
             },
@@ -402,7 +404,7 @@ impl FrontmostWindowSnapshot {
 
     fn matches_explorer_process(&self) -> bool {
         executable_basename(&self.process_image_name)
-            .eq_ignore_ascii_case(WINDOWS_EXPLORER_FRONTMOST_REFERENCE.app_identifier)
+            .eq_ignore_ascii_case(EXPLORER_APP_IDENTIFIER)
     }
 
     fn matches_explorer_window_class(&self) -> bool {
@@ -601,9 +603,7 @@ pub fn resolve_frontmost_surface(
     })?;
 
     let mut surface = snapshot.observed_surface();
-    surface.app_identifier = WINDOWS_EXPLORER_FRONTMOST_REFERENCE
-        .app_identifier
-        .to_string();
+    surface.app_identifier = EXPLORER_APP_IDENTIFIER.to_string();
     surface.stable_identity = Some(stable_identity);
     surface.expected_host = true;
 
@@ -624,9 +624,7 @@ mod tests {
         WINDOWS_FRONTMOST_API_STACK, WindowsFrontmostApi, parse_frontmost_window_snapshot,
         resolve_frontmost_surface,
     };
-    use fastmd_contracts::{
-        DocumentPath, FrontSurfaceKind, PlatformId, WINDOWS_EXPLORER_FRONTMOST_REFERENCE,
-    };
+    use fastmd_contracts::{DocumentPath, FrontSurfaceKind, PlatformId};
 
     #[test]
     fn authoritative_windows_frontmost_api_stack_is_explicit() {
@@ -672,10 +670,7 @@ mod tests {
         .expect("matching Explorer shell window should be accepted");
 
         assert_eq!(surface.surface_kind, FrontSurfaceKind::ExplorerListView);
-        assert_eq!(
-            surface.app_identifier,
-            WINDOWS_EXPLORER_FRONTMOST_REFERENCE.app_identifier
-        );
+        assert_eq!(surface.app_identifier, super::EXPLORER_APP_IDENTIFIER);
         assert!(surface.has_stable_identity());
         assert!(!surface.has_focused_text_input());
         assert_eq!(
@@ -758,7 +753,7 @@ mod tests {
     }
 
     #[test]
-    fn observed_surface_preserves_focused_text_input_state_for_hover_suppression() {
+    fn observed_surface_preserves_focused_text_input_state_for_trigger_suppression() {
         let snapshot = FrontmostWindowSnapshot::new(
             "hwnd:0x10005",
             4_016,
@@ -774,7 +769,7 @@ mod tests {
 
         assert!(surface.expected_host);
         assert!(surface.has_focused_text_input());
-        assert!(surface.blocks_hover_preview());
+        assert!(surface.blocks_space_trigger());
         assert_eq!(
             surface.focused_text_input.role_name.as_deref(),
             Some("ControlType.Edit")

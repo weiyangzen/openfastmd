@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/mallard/schemas/mallard-canvas-contract.v1.schema.json",
+  "title": "Mallard Coupled Canvas Contract v1",
+  "description": "Bidirectional canvas layout hints, operations, comment-preserving source patches, and graph-matrix-source linkage events.",
+  "type": "object",
+  "$defs": {
+    "CanvasLayoutHint": {
+      "type": "object",
+      "properties": {
+        "view": { "enum": ["graph", "matrix", "split", "canvas", "inline"] },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "prefixItems": [{ "type": "number" }, { "type": "number" }],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "collapsed": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "matrixOrder": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "CanvasOperation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["op", "nodeId", "x", "y"],
+          "properties": {
+            "op": { "const": "moveNode" },
+            "nodeId": { "type": "string", "minLength": 1 },
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "nodeId", "collapsed"],
+          "properties": {
+            "op": { "const": "setCollapsed" },
+            "nodeId": { "type": "string", "minLength": 1 },
+            "collapsed": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op"],
+          "properties": {
+            "op": { "const": "setStyle" },
+            "preset": { "type": "string" },
+            "background": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "view"],
+          "properties": {
+            "op": { "const": "setView" },
+            "view": { "enum": ["graph", "matrix", "split", "canvas", "inline"] }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "order"],
+          "properties": {
+            "op": { "const": "reorderAxis" },
+            "order": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "rowId", "colId", "weight"],
+          "properties": {
+            "op": { "const": "editCell" },
+            "rowId": { "type": "string", "minLength": 1 },
+            "colId": { "type": "string", "minLength": 1 },
+            "weight": { "type": "number" },
+            "label": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "nodeId", "label"],
+          "properties": {
+            "op": { "const": "relabel" },
+            "nodeId": { "type": "string", "minLength": 1 },
+            "label": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["op", "edgeId"],
+          "properties": {
+            "op": { "const": "reconnect" },
+            "edgeId": { "type": "string", "minLength": 1 },
+            "from": { "type": "string", "minLength": 1 },
+            "to": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SourcePatch": {
+      "type": "object",
+      "required": ["startLine", "endLine", "lines"],
+      "properties": {
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "lines": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "LinkageCell": {
+      "type": "object",
+      "required": ["rowId", "colId", "edgeIds", "spans"],
+      "properties": {
+        "rowId": { "type": "string", "minLength": 1 },
+        "colId": { "type": "string", "minLength": 1 },
+        "edgeIds": { "type": "array", "items": { "type": "string" } },
+        "spans": {
+          "type": "array",
+          "items": {
+            "$ref": "https://weiyangzen.github.io/mallard/schemas/mallard-ir.v1.schema.json#/$defs/SourceSpan"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "LinkageEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "edgeIds"],
+          "properties": {
+            "type": { "const": "highlightEdges" },
+            "edgeIds": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "spans"],
+          "properties": {
+            "type": { "const": "highlightSourceSpans" },
+            "spans": {
+              "type": "array",
+              "items": {
+                "$ref": "https://weiyangzen.github.io/mallard/schemas/mallard-ir.v1.schema.json#/$defs/SourceSpan"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

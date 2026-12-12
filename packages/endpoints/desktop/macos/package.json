@@ -1,0 +1,18 @@
+{
+  "name": "@fastmd/macos",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "FastMD macOS WKWebView host bridge adapter, offline shell policy, and cross-edition trigger status.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastmd/diagram-port": "*",
+    "@fastmd/ui-host": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  }
+}

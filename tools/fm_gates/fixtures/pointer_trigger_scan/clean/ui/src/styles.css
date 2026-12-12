@@ -1,0 +1,3 @@
+:root { --btn-hover-bg: #eee; }
+button:hover { background: var(--btn-hover-bg); }
+@media (hover: hover) and (pointer: fine) { a:hover { text-decoration: underline; } }

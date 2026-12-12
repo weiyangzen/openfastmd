@@ -1,0 +1,5 @@
+proofTree TD
+  c "A and B implies B and A" [rule=impI, discharge=h1, status=verified]
+    d "B and A" [rule=andI, status=verified]
+      b "B" [rule=andE2, premises=h1, status=verified]
+      a "A" [rule=andE1, premises=h1, status=verified]

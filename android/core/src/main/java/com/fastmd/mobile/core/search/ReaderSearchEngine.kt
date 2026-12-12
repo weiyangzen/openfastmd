@@ -22,13 +22,13 @@ object ReaderSearchEngine {
         query: String,
         preferredActiveResultIndex: Int? = 0,
     ): ReaderSearchSummary? {
-        val normalizedQuery = query.trim()
-        if (normalizedQuery.isBlank()) {
+        val trimmedQuery = query.trim()
+        if (trimmedQuery.isBlank()) {
             return null
         }
 
         val resultCount = renderModel.blocks.sumOf { block ->
-            countMatches(block.plainText, normalizedQuery)
+            countMatches(block.plainText, trimmedQuery)
         }
         val activeResultIndex = if (resultCount == 0) {
             null
@@ -39,7 +39,7 @@ object ReaderSearchEngine {
         }
 
         return ReaderSearchSummary(
-            query = normalizedQuery,
+            query = trimmedQuery,
             resultCount = resultCount,
             activeResultIndex = activeResultIndex,
         )
@@ -51,31 +51,34 @@ object ReaderSearchEngine {
     fun previous(summary: ReaderSearchSummary): ReaderSearchSummary =
         summary.copy(activeResultIndex = summary.activeResultIndex.previousIn(summary.resultCount))
 
+    fun tokenize(text: String): List<String> = SearchTokenizer.tokenize(text)
+
+    fun highlightTerms(query: String): List<String> = SearchTokenizer.highlightTerms(query)
+
+    fun highlightRanges(text: String, query: String): List<IntRange> =
+        SearchTokenizer.highlightRanges(text, query)
+
     fun countMatches(
         text: String,
         query: String,
     ): Int {
-        val normalizedQuery = query.trim()
-        if (text.isEmpty() || normalizedQuery.isBlank()) {
+        val trimmedQuery = query.trim()
+        if (text.isEmpty() || trimmedQuery.isBlank()) {
+            return 0
+        }
+        val normalizedQuery = SearchTokenizer.normalize(trimmedQuery)
+        val normalizedText = SearchTokenizer.normalize(text)
+        if (normalizedQuery.isEmpty() || normalizedText.length < normalizedQuery.length) {
             return 0
         }
 
         var count = 0
         var index = 0
-        while (index <= text.length - normalizedQuery.length) {
-            val matches = text.regionMatches(
-                thisOffset = index,
-                other = normalizedQuery,
-                otherOffset = 0,
-                length = normalizedQuery.length,
-                ignoreCase = true,
-            )
-            if (matches) {
-                count += 1
-                index += normalizedQuery.length
-            } else {
-                index += 1
-            }
+        while (index <= normalizedText.length - normalizedQuery.length) {
+            val found = normalizedText.indexOf(normalizedQuery, startIndex = index)
+            if (found < 0) break
+            count += 1
+            index = found + normalizedQuery.length
         }
         return count
     }

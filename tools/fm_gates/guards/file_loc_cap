@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""file_loc_cap <root> [path ...] [--item <ID>] [--cap N]
+
+Every hand-written source file must have <= 800 non-blank lines (master section 0: new/refactored
+source files <= 800 LOC). Vendored/minified files (*.min.*, */Vendor/*) are not hand-written source.
+The only exemption is <root>/tools/fm_gates/loc_legacy_allowlist.txt: "<path> <ITEM-ID>" lines naming
+pre-existing legacy files scheduled for rewrite by that item. With --item <ID>, entries owned by <ID>
+are NOT honoured (the item that owns the rewrite must bring the file under the cap).
+"""
+import os
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".swift", ".rs", ".kt", ".kts", ".java", ".py",
+        ".rb", ".sh", ".ps1", ".go", ".c", ".h", ".m", ".mm", ".cpp", ".css", ".scss", ".vue", ".svelte"}
+
+
+def main(argv):
+    args, item, cap = [], None, 800
+    it = iter(argv[1:])
+    for a in it:
+        if a == "--item":
+            item = next(it, None)
+        elif a.startswith("--item="):
+            item = a.split("=", 1)[1]
+        elif a == "--cap":
+            cap = int(next(it, "800"))
+        else:
+            args.append(a)
+    root, paths = fmscan.parse_cli([argv[0]] + args, __doc__)
+    allow = {}
+    al = os.path.join(root, "tools", "fm_gates", "loc_legacy_allowlist.txt")
+    if os.path.isfile(al):
+        for n, line in enumerate(open(al, encoding="utf-8"), 1):
+            line = line.split("#", 1)[0].split()
+            if not line:
+                continue
+            if len(line) != 2 or not line[1].startswith("FM-"):
+                fmscan.die(f"{al}:{n}: expected '<path> <ITEM-ID>'")
+            allow[line[0]] = line[1]
+    rep = fmscan.Report("file_loc_cap")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        base = os.path.basename(rel)
+        if os.path.splitext(base)[1] not in EXTS or ".min." in base or "/Vendor/" in f"/{rel}":
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        loc = sum(1 for l in text.splitlines() if l.strip())
+        if loc <= cap:
+            continue
+        owner = allow.get(rel)
+        if owner and owner != item:
+            continue
+        why = f" (legacy allowlist entry owned by {owner} is not honoured for {owner})" if owner else ""
+        rep.add(rel, 1, "loc-cap", f"{loc} non-blank lines > {cap}{why}")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

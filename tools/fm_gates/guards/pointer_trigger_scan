@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""pointer_trigger_scan <root> [path ...]
+
+canon/trigger_contract.md section 5.1: zero hover identifiers, cursor-position polling, screen capture
+and coordinate-based accessibility hit-testing in product source. Default scope (no paths): source
+files under apps/ crates/ ui/ ios/ android/ packages/.
+
+Rules
+  hover          any identifier/token containing "hover" in code; in CSS (and CSS inside code strings)
+                 the :hover pseudo-class, (hover:)/(any-hover:) media features and --*hover* custom
+                 properties are allowed. DOM hover events (mouseenter/mouseover/pointerenter/pointerover)
+                 in web code count as hover handlers.
+  cursor-poll    GetCursorPos/GetPhysicalCursorPos, WindowFromPoint/ChildWindowFromPoint*, WH_MOUSE_LL,
+                 XQueryPointer/xcb_query_pointer/query_pointer, xdo_get_mouse_location, cursor_position /
+                 cursorPosition (Tauri), CGEvent(source:).location, global .mouseMoved monitors, the
+                 device_query / mouse_position / mouse-position crates.
+  screen-capture CGWindowListCreateImage, CGDisplayCreateImage, SCScreenshotManager/SCStream/
+                 SCShareableContent, CG*ScreenCaptureAccess, screen-DC capture (GetDC(NULL|0|None)
+                 / GetWindowDC / GetDesktopWindow / CreateDC("DISPLAY") / BitBlt from them),
+                 PrintWindow, CopyFromScreen, DuplicateOutput, GraphicsCaptureItem, XGetImage,
+                 xcb_get_image, gdk_pixbuf_get_from_window, the Screenshot portal, getDisplayMedia,
+                 MediaProjection, VNRecognizeTextRequest (OCR), xcap/screenshots/scrap/captrs crates.
+  ax-hit-test    AXUIElementCopyElementAtPosition, accessibilityHitTest, ElementFromPoint,
+                 AccessibleObjectFromPoint, get_accessible_at_point/GetAccessibleAtPoint.
+
+Placement heuristic (trigger_contract.md section 2 allows: panel pops up near the pointer, click
+outside closes, wheel/key hot zone while the pointer is inside the panel): a one-shot read of
+NSEvent.mouseLocation at event time is NOT flagged (e.g. `showMarkdown(..., near: NSEvent.mouseLocation)`,
+`panel.frame.contains(NSEvent.mouseLocation)`). It IS flagged as cursor polling when it is read inside
+the body of a periodic timer (Timer.scheduledTimer / Timer(...) / DispatchSource.makeTimerSource /
+CADisplayLink / CVDisplayLink, until the opening brace block closes) or in a file that installs a global
+.mouseMoved monitor. Pointer coordinates never reach file selection: any coordinate-based AX/Win32/AT-SPI
+element lookup is flagged regardless of context.
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+PRODUCT_ROOTS = ("apps/", "crates/", "ui/", "ios/", "android/", "packages/")
+CODE = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".swift", ".rs", ".kt", ".kts",
+        ".java", ".c", ".h", ".m", ".mm", ".cpp", ".cc", ".cs", ".py", ".html", ".htm"}
+CSS = {".css", ".scss", ".less"}
+MANIFEST = {"Cargo.toml", "package.json", "build.gradle", "build.gradle.kts", "Package.swift"}
+WEB = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".html", ".htm"}
+
+W = lambda *names: re.compile(r"(?<![\w$])(" + "|".join(names) + r")(?![\w$])")
+RULES = [
+    ("cursor-poll", W("GetCursorPos", "GetPhysicalCursorPos", "WindowFromPoint", "WindowFromPhysicalPoint",
+                      "ChildWindowFromPoint", "ChildWindowFromPointEx", "RealChildWindowFromPoint", "WH_MOUSE_LL",
+                      "XQueryPointer", "xcb_query_pointer", "query_pointer", "QueryPointer", "xdo_get_mouse_location")),
+    ("cursor-poll", re.compile(r"\.cursor_position\s*\(\s*\)|(?<![\w$.])cursorPosition\s*\(\s*\)|\{[^}]*\bcursorPosition\b[^}]*\}\s*from\s*['\"]@tauri-apps")),
+    ("cursor-poll", re.compile(r"CGEvent\(\s*source:\s*\w*\s*\)\??\s*\.location|CGEventGetLocation\b")),
+    ("cursor-poll", re.compile(r"addGlobalMonitorForEvents\(\s*matching:[^)]*mouseMoved")),
+    ("screen-capture", W("CGWindowListCreateImage", "CGWindowListCreateImageFromArray", "CGDisplayCreateImage",
+                         "CGDisplayCreateImageForRect", "SCScreenshotManager", "SCStream", "SCShareableContent",
+                         "CGRequestScreenCaptureAccess", "CGPreflightScreenCaptureAccess", "GetWindowDC",
+                         "GetDesktopWindow", "PrintWindow", "CopyFromScreen", "DuplicateOutput", "IDXGIOutputDuplication",
+                         "GraphicsCaptureItem", "GraphicsCaptureSession", "XGetImage", "xcb_get_image",
+                         "gdk_pixbuf_get_from_window", "getDisplayMedia", "MediaProjection", "MediaProjectionManager",
+                         "VNRecognizeTextRequest")),
+    ("screen-capture", re.compile(r"GetDC\(\s*(?:NULL|None|0|HWND\(\s*0\s*\)|HWND::default\(\)|std::ptr::null(?:_mut)?\(\)|ptr::null(?:_mut)?\(\)|nullptr|IntPtr\.Zero)\s*\)")),
+    ("screen-capture", re.compile(r"CreateDC[AW]?\(\s*[\w:]*\(?\s*[\"']DISPLAY[\"']|org\.freedesktop\.portal\.Screenshot|gnome-screenshot")),
+    ("ax-hit-test", W("AXUIElementCopyElementAtPosition", "accessibilityHitTest", "ElementFromPoint",
+                      "ElementFromPointBuildCache", "AccessibleObjectFromPoint", "get_accessible_at_point",
+                      "GetAccessibleAtPoint")),
+]
+CRATES = r"(xcap|screenshots|scrap|captrs|device_query|mouse_position|mouse-position)"
+CRATE_TOML = re.compile(r"(?m)^\s*" + CRATES + r"\s*=|\[(?:target\.[^\]]*\.)?dependencies\." + CRATES + r"\]")
+CRATE_RS = re.compile(r"\b(?:use|extern\s+crate)\s+" + CRATES + r"\b|(?<![\w:])" + CRATES + r"::")
+HOVER = re.compile(r"[A-Za-z_$][\w$-]*", re.I)
+WORDS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
+
+
+def hover_word(token):
+    """True when an identifier has a camelCase/snake/kebab word starting with 'hover' (not hashOverride)."""
+    return "hover" in token.lower() and any(w.lower().startswith(("hover", "unhover")) for w in WORDS.findall(token))
+DOM_HOVER = re.compile(r"""(?<![\w$])(on)?(mouseenter|mouseover|pointerenter|pointerover|onMouseEnter|onMouseOver|onPointerEnter|onPointerOver)(?![\w$])""", re.I)
+CSS_OK = re.compile(r":hover\b|\((?:any-)?hover\s*:|--[\w-]*hover[\w-]*|(?<=\()\s*hover\s*\)|(?<=:)\s*hover\b(?=\s*\))", re.I)
+TIMER = re.compile(r"Timer\.scheduledTimer|\bTimer\s*\(|DispatchSource\.makeTimerSource|CADisplayLink|CVDisplayLink|Timer\.publish")
+
+
+def css_allowed(text, start):
+    for m in CSS_OK.finditer(text, max(0, start - 40), start + 40):
+        if m.start() <= start < m.end() or (m.group(0).startswith(":hover") and m.start() + 1 == start):
+            return True
+    return False
+
+
+def mouse_location_polls(text):
+    """Offsets of NSEvent.mouseLocation reads inside periodic timer bodies (see heuristic above)."""
+    hits = []
+    global_monitor = re.search(r"addGlobalMonitorForEvents\(\s*matching:[^)]*mouseMoved", text) is not None
+    for m in re.finditer(r"NSEvent\.mouseLocation", text):
+        if global_monitor:
+            hits.append(m.start())
+    for t in TIMER.finditer(text):
+        brace = text.find("{", t.end())
+        if brace < 0:
+            continue
+        depth, i = 0, brace
+        while i < len(text):
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            if depth == 0:
+                break
+            i += 1
+        hits.extend(m.start() + brace for m in re.finditer(r"NSEvent\.mouseLocation", text[brace:i]))
+    return sorted(set(hits))
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    rep = fmscan.Report("pointer_trigger_scan")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        if not paths and fmscan.is_repo_root(root) and not rel.startswith(PRODUCT_ROOTS):
+            continue
+        base = os.path.basename(rel)
+        ext = os.path.splitext(base)[1].lower()
+        if ext not in CODE and ext not in CSS and base not in MANIFEST:
+            continue
+        if ".min." in base or "/Vendor/" in f"/{rel}" or "/vendor/" in f"/{rel}":
+            continue  # third-party vendored bundles are not product source
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        if base == "Cargo.toml":
+            for m in CRATE_TOML.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), "capture-crate", m.group(0).strip()[:60])
+            continue
+        if ext in CODE - {".html", ".htm", ".py"}:
+            text = fmscan.strip_comments_c(text)  # identifiers, not prose: comments are blanked in place
+        if ext == ".rs":
+            for m in CRATE_RS.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), "capture-crate", m.group(0)[:60])
+        for m in HOVER.finditer(text):
+            if hover_word(m.group(0)) and not css_allowed(text, m.start() + m.group(0).lower().find("hover")):
+                rep.add(rel, fmscan.line_of(text, m.start()), "hover", m.group(0)[:60])
+        if ext in WEB:
+            for m in DOM_HOVER.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), "hover", f"DOM hover event {m.group(0)}")
+        if ext in CSS:
+            continue
+        for rule, rx in RULES:
+            for m in rx.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), rule, m.group(0)[:60])
+        if ext == ".swift":
+            for off in mouse_location_polls(text):
+                rep.add(rel, fmscan.line_of(text, off), "cursor-poll", "NSEvent.mouseLocation read in a polling context")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

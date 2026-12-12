@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "description": "Single source of edition identity (canon/build_matrix.md section 5). tools/fm_release derives every toolchain identifier from this file; never hand-edit a derived value elsewhere.",
+  "version_source": "VERSION",
+  "derivation": {
+    "macosBundleId": "{idPrefix}.mac",
+    "iosBundleId": "{idPrefix}.ios",
+    "androidApplicationId": "{idPrefix}.android",
+    "tauriIdentifier": "{idPrefix}.desktop"
+  },
+  "editions": {
+    "closed": {
+      "displayName": "FastMD",
+      "idPrefix": "ai.zenkit.fastmd",
+      "macosBundleId": "ai.zenkit.fastmd.mac",
+      "iosBundleId": "ai.zenkit.fastmd.ios",
+      "androidApplicationId": "ai.zenkit.fastmd.android",
+      "tauriIdentifier": "ai.zenkit.fastmd.desktop",
+      "debPackage": "fastmd",
+      "installerBasename": "fastmd",
+      "logDirName": "FastMD",
+      "appDataDirName": "FastMD"
+    },
+    "open": {
+      "displayName": "OpenFastMD",
+      "idPrefix": "io.github.weiyangzen.openfastmd",
+      "macosBundleId": "io.github.weiyangzen.openfastmd.mac",
+      "iosBundleId": "io.github.weiyangzen.openfastmd.ios",
+      "androidApplicationId": "io.github.weiyangzen.openfastmd.android",
+      "tauriIdentifier": "io.github.weiyangzen.openfastmd.desktop",
+      "debPackage": "openfastmd",
+      "installerBasename": "openfastmd",
+      "logDirName": "OpenFastMD",
+      "appDataDirName": "OpenFastMD"
+    }
+  }
+}

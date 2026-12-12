@@ -12,7 +12,7 @@ use serde::Deserialize;
 /// desktop-space model used by FastMD core placement logic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowsCoordinateApi {
-    CursorPosition,
+    AnchorPosition,
     ScreenAllScreens,
     ScreenBounds,
     ScreenWorkingArea,
@@ -23,7 +23,7 @@ pub enum WindowsCoordinateApi {
 /// coordinate translation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowsCoordinateApiStack {
-    pub cursor_position: WindowsCoordinateApi,
+    pub anchor_position: WindowsCoordinateApi,
     pub monitor_enumerator: WindowsCoordinateApi,
     pub monitor_bounds: WindowsCoordinateApi,
     pub monitor_work_area: WindowsCoordinateApi,
@@ -31,7 +31,7 @@ pub struct WindowsCoordinateApiStack {
 }
 
 pub static WINDOWS_COORDINATE_API_STACK: WindowsCoordinateApiStack = WindowsCoordinateApiStack {
-    cursor_position: WindowsCoordinateApi::CursorPosition,
+    anchor_position: WindowsCoordinateApi::AnchorPosition,
     monitor_enumerator: WindowsCoordinateApi::ScreenAllScreens,
     monitor_bounds: WindowsCoordinateApi::ScreenBounds,
     monitor_work_area: WindowsCoordinateApi::ScreenWorkingArea,
@@ -302,8 +302,8 @@ mod tests {
     #[test]
     fn authoritative_windows_coordinate_api_stack_is_explicit() {
         assert_eq!(
-            WINDOWS_COORDINATE_API_STACK.cursor_position,
-            WindowsCoordinateApi::CursorPosition
+            WINDOWS_COORDINATE_API_STACK.anchor_position,
+            WindowsCoordinateApi::AnchorPosition
         );
         assert_eq!(
             WINDOWS_COORDINATE_API_STACK.monitor_enumerator,

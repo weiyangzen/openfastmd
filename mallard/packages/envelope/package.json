@@ -1,0 +1,24 @@
+{
+  "name": "@mallard/envelope",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard Markdown diagram fence envelope codec: YAML frontmatter (config/mallard), %%{init}%% directives, accessibility metadata, and byte-preserving minimal header rewriting.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*",
+    "@mallard/canvas-contract": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

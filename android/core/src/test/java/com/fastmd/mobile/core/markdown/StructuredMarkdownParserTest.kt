@@ -384,6 +384,46 @@ class StructuredMarkdownParserTest {
         assertTrue(block.inlineSpans.isEmpty())
     }
 
+    @Test
+    fun unifiesMermaidAndMallardFencesAcrossBacktickAndTildeWithExactLines() {
+        val source = """
+            |<!-- golden:mermaid-sample -->
+            |```mermaid
+            |flowchart LR
+            |  gate ~~~ db
+            |```
+            |
+            |<!-- golden:mallard-sample -->
+            |~~~~ mallard
+            |tree TD
+            |  root "A"
+            |```
+            |~~~~
+            |
+            |```mermaid extra
+            |ignored
+            |```
+        """.trimMargin()
+
+        val model = StructuredMarkdownParser.parse(source)
+        val diagramBlocks = model.blocks.filter { it.kind == MarkdownBlockKind.Mermaid }
+
+        assertEquals(2, diagramBlocks.size)
+        assertEquals("mermaid", diagramBlocks[0].diagramLanguage)
+        assertEquals(2, diagramBlocks[0].sourceRange.startLine)
+        assertEquals(5, diagramBlocks[0].sourceRange.endLineInclusive)
+        assertTrue(diagramBlocks[0].plainText.contains("gate ~~~ db"))
+
+        assertEquals("mallard", diagramBlocks[1].diagramLanguage)
+        assertEquals(8, diagramBlocks[1].sourceRange.startLine)
+        assertEquals(12, diagramBlocks[1].sourceRange.endLineInclusive)
+        assertTrue(diagramBlocks[1].plainText.contains("```"))
+
+        val codeBlock = model.blocks.last()
+        assertEquals(MarkdownBlockKind.CodeFence, codeBlock.kind)
+        assertEquals("mermaid extra", codeBlock.attributes["language"])
+    }
+
     private fun assertSpan(
         block: com.fastmd.mobile.core.render.MarkdownRenderBlock,
         text: String,

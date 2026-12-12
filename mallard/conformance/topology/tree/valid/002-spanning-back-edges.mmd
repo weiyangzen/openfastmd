@@ -1,0 +1,9 @@
+tree LR
+  app "App"
+    ui "UI Shell"
+      bridge "Bridge"
+    core "Core"
+      ir "IR"
+  back bridge -> app "reload loop"
+  cross bridge -> ir "shared types"
+  forward app -> ir "shortcut"

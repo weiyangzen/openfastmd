@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/documentOpened.schema.json",
+  "title": "DocumentOpened",
+  "description": "Wire schema for host-to-shell documentOpened events with opaque ids and non-absolute redacted paths.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "displayName", "redactedPath", "openedAt", "via"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "redactedPath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^([/\\\\]|[A-Za-z]:)"
+      }
+    },
+    "openedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$"
+    },
+    "via": {
+      "type": "string",
+      "enum": ["space", "open-with", "picker", "share", "explicit-path"]
+    }
+  }
+}

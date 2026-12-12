@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/mallard/schemas/mallard-envelope.v1.schema.json",
+  "title": "Mallard Envelope v1",
+  "description": "Schema for decoded Mermaid/Mallard Markdown fences, YAML frontmatter (config and mallard namespace), %%{init}%% directives, and accessibility metadata.",
+  "type": "object",
+  "required": ["frontmatter", "mallard", "init", "accTitle", "accDescr", "keyword", "diagnostics"],
+  "properties": {
+    "frontmatter": {
+      "type": ["object", "null"],
+      "properties": {
+        "title": { "type": "string" },
+        "config": {
+          "type": "object",
+          "properties": {
+            "theme": { "type": "string" },
+            "layout": { "type": "string" },
+            "elk": { "type": "object" }
+          }
+        },
+        "mallard": { "$ref": "#/$defs/MallardHeader" }
+      }
+    },
+    "mallard": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/MallardHeader" }
+      ]
+    },
+    "init": {
+      "type": ["object", "null"]
+    },
+    "accTitle": {
+      "type": ["string", "null"]
+    },
+    "accDescr": {
+      "type": ["string", "null"]
+    },
+    "keyword": {
+      "type": ["string", "null"]
+    },
+    "body": {
+      "type": "string"
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "https://weiyangzen.github.io/mallard/schemas/mallard-ir.v1.schema.json#/$defs/Diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "MallardHeader": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "enum": ["graph", "matrix", "split", "canvas", "inline"]
+        },
+        "style": {
+          "type": "object",
+          "properties": {
+            "preset": { "type": "string" },
+            "background": { "type": "string" }
+          }
+        },
+        "canvas": {
+          "type": "object",
+          "properties": {
+            "nodes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "prefixItems": [{ "type": "number" }, { "type": "number" }],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "collapsed": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            },
+            "matrixOrder": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "sidecar": {
+          "description": "Reserved v1 key preserved verbatim without reading or writing external files.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

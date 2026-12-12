@@ -1,0 +1,8 @@
+%% expect-error: E_MATRIX_NOT_SYMMETRIC
+matrix adjacency
+  axes: [a, b, c]
+  symmetric: true
+  sparse:
+    (a, b) = 1
+    (b, a) = 1
+    (b, c) = 1

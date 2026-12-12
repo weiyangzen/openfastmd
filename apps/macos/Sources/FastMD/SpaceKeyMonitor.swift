@@ -73,15 +73,16 @@ final class CFRunLoopBox: @unchecked Sendable {
 ///
 /// - Unless ALL of the following are true, Space passes through to whichever
 ///   app has the key: keyDown not autorepeat, no modifier flags, event
-///   target PID matches Finder, spaceTriggerEnabled, not editing text in
-///   Finder, selection state is `.markdown`.
+///   target PID matches Finder, Finder is not editing text, and selection
+///   state is `.markdown`.
 /// - Esc only swallows when preview is visible AND Finder is not editing
 ///   text. Never swallow Esc in a rename field, search field, or path bar.
 @MainActor
 final class SpaceKeyMonitor {
-    var onSpacePressed: (@MainActor () -> Void)?
+    var onSpacePressed: (@MainActor (FinderSelectionSnapshot) -> Void)?
     var onEscapePressed: (@MainActor () -> Void)?
     var onPreviewScrollRequested: (@MainActor (CGFloat) -> Void)?
+    var onFinderSelectionInput: (@MainActor () -> Void)?
     private let snapshotHolder: SelectionSnapshotHolder
     private let previewVisible = AtomicBool(false)
     private let previewScrollEnabled = AtomicBool(false)
@@ -117,9 +118,9 @@ final class SpaceKeyMonitor {
             snapshotHolder: snapshotHolder,
             previewVisible: previewVisible,
             previewScrollEnabled: previewScrollEnabled,
-            onSpacePressed: { [weak self] in
+            onSpacePressed: { [weak self] snapshot in
                 guard let self else { return }
-                self.onSpacePressed?()
+                self.onSpacePressed?(snapshot)
             },
             onEscapePressed: { [weak self] in
                 guard let self else { return }
@@ -128,6 +129,10 @@ final class SpaceKeyMonitor {
             onPreviewScrollRequested: { [weak self] delta in
                 guard let self else { return }
                 self.onPreviewScrollRequested?(delta)
+            },
+            onFinderSelectionInput: { [weak self] in
+                guard let self else { return }
+                self.onFinderSelectionInput?()
             }
         )
 
@@ -169,6 +174,9 @@ final class SpaceKeyMonitor {
 
         let eventsOfInterest = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.scrollWheel.rawValue)
+            | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
+            | (1 << CGEventType.otherMouseDown.rawValue)
             | (1 << CGEventType.tapDisabledByTimeout.rawValue)
             | (1 << CGEventType.tapDisabledByUserInput.rawValue)
 
@@ -211,17 +219,19 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
     let snapshotHolder: SelectionSnapshotHolder
     let previewVisible: AtomicBool
     let previewScrollEnabled: AtomicBool
-    let onSpacePressed: @MainActor () -> Void
+    let onSpacePressed: @MainActor (FinderSelectionSnapshot) -> Void
     let onEscapePressed: @MainActor () -> Void
     let onPreviewScrollRequested: @MainActor (CGFloat) -> Void
+    let onFinderSelectionInput: @MainActor () -> Void
 
     init(
         snapshotHolder: SelectionSnapshotHolder,
         previewVisible: AtomicBool,
         previewScrollEnabled: AtomicBool,
-        onSpacePressed: @escaping @MainActor () -> Void,
+        onSpacePressed: @escaping @MainActor (FinderSelectionSnapshot) -> Void,
         onEscapePressed: @escaping @MainActor () -> Void,
-        onPreviewScrollRequested: @escaping @MainActor (CGFloat) -> Void
+        onPreviewScrollRequested: @escaping @MainActor (CGFloat) -> Void,
+        onFinderSelectionInput: @escaping @MainActor () -> Void
     ) {
         self.snapshotHolder = snapshotHolder
         self.previewVisible = previewVisible
@@ -229,6 +239,7 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
         self.onSpacePressed = onSpacePressed
         self.onEscapePressed = onEscapePressed
         self.onPreviewScrollRequested = onPreviewScrollRequested
+        self.onFinderSelectionInput = onFinderSelectionInput
     }
 }
 
@@ -239,6 +250,7 @@ private let modifierMask: CGEventFlags = [
     .maskCommand,
     .maskAlternate,
     .maskControl,
+    .maskShift,
     .maskSecondaryFn,
 ]
 
@@ -267,6 +279,20 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
     let ctx = Unmanaged<SpaceKeyTapContext>
         .fromOpaque(refcon)
         .takeUnretainedValue()
+
+    if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
+        let snapshot = ctx.snapshotHolder.current
+        let targetPid = event.getIntegerValueField(.eventTargetUnixProcessID)
+        if snapshot.finderPid != 0, targetPid == Int64(snapshot.finderPid) {
+            ctx.snapshotHolder.invalidateSelection()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    ctx.onFinderSelectionInput()
+                }
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
 
     if type == .scrollWheel {
         let snapshot = ctx.snapshotHolder.current
@@ -307,20 +333,6 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
     }
 
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-    if keyCode != spaceKeyCode && keyCode != escapeKeyCode {
-        return Unmanaged.passUnretained(event)
-    }
-
-    // Filter auto-repeat so holding Space does not flap the toggle.
-    if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-        return Unmanaged.passUnretained(event)
-    }
-
-    // Any modifier (Cmd, Ctrl, Opt, Fn) — let the OS handle Cmd+Space etc.
-    if !event.flags.intersection(modifierMask).isEmpty {
-        return Unmanaged.passUnretained(event)
-    }
-
     let snapshot = ctx.snapshotHolder.current
     if snapshot.finderPid == 0 {
         return Unmanaged.passUnretained(event)
@@ -332,7 +344,23 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
         return Unmanaged.passUnretained(event)
     }
 
-    if !snapshot.spaceTriggerEnabled {
+    if keyCode != spaceKeyCode && keyCode != escapeKeyCode {
+        ctx.snapshotHolder.invalidateSelection()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                ctx.onFinderSelectionInput()
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    // Filter auto-repeat so holding Space does not flap the toggle.
+    if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+        return Unmanaged.passUnretained(event)
+    }
+
+    // Any modifier (Cmd, Ctrl, Opt, Fn) — let the OS handle Cmd+Space etc.
+    if !event.flags.intersection(modifierMask).isEmpty {
         return Unmanaged.passUnretained(event)
     }
 
@@ -347,7 +375,7 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
         }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                ctx.onSpacePressed()
+                ctx.onSpacePressed(snapshot)
             }
         }
         return nil

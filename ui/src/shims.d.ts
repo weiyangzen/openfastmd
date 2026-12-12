@@ -1,29 +1,26 @@
-import type { DesktopShellDebugApi } from "./types";
+import type { DiagramSurfacePort } from "@fastmd/diagram-port";
 
-declare module "markdown-it-footnote";
-declare module "markdown-it-task-lists";
+declare module "*.css";
+
+declare module "virtual:fastmd-wiring" {
+  export function createWiredSurface(doc?: Document): DiagramSurfacePort | null;
+}
 
 declare global {
   interface Window {
-    __FASTMD_DESKTOP__?: DesktopShellDebugApi;
+    __FASTMD_DIAGRAM_SURFACE__?: DiagramSurfacePort;
+    __TAURI_INTERNALS__?: Record<string, unknown>;
+    __TAURI__?: Record<string, unknown>;
+    webkit?: {
+      messageHandlers?: Record<
+        string,
+        { postMessage(message: unknown): void | Promise<void> } | undefined
+      >;
+    };
+    FastMDBridge?: {
+      postMessage(json: string): void | Promise<void>;
+    };
   }
-}
-
-declare module "katex/contrib/auto-render" {
-  interface Delimiter {
-    left: string;
-    right: string;
-    display: boolean;
-  }
-
-  interface RenderMathOptions {
-    delimiters?: Delimiter[];
-    throwOnError?: boolean;
-    ignoredTags?: string[];
-  }
-
-  const renderMathInElement: (element: HTMLElement, options?: RenderMathOptions) => void;
-  export default renderMathInElement;
 }
 
 export {};

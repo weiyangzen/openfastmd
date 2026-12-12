@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""budget_tally <root> <base-rev> <item-id>
+
+Sums the added non-blank lines between <base-rev> and the work tree (committed + uncommitted +
+untracked-not-ignored files) inside the item's owned_paths and fails when the sum is not below the
+item's `budget: loc<N` in Docs/refactor/FM_*_Blueprint.md (changes outside owned_paths are the scope
+check's business, see gate_common.sh scope_check). Deleted lines are not counted (leaf blueprints: deletions are free).
+Never counted: derived lock files (package-lock.json, Cargo.lock, *.lock) and the vendored upstream
+corpus mallard/conformance/mermaid/ (imported MIT test inputs, not hand-written).
+
+Case-file mode (used by the guard's own fixtures, only when no <base-rev>/<item-id> is given):
+<root>/budget_case.json = {"item": "<ID>", "diff": "<unified diff file>"}; blueprints are read from
+<root>/Docs/refactor/.
+"""
+import json
+import os
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+EXCLUDE_PREFIX = ("mallard/conformance/mermaid/",)
+
+
+def excluded(path):
+    base = os.path.basename(path)
+    return base in ("package-lock.json", "Cargo.lock") or base.endswith(".lock") or path.startswith(EXCLUDE_PREFIX)
+
+
+def owned_by(path, owned):
+    return any(path == o.rstrip("/") or path.startswith(o if o.endswith("/") else o + "/") for o in owned)
+
+
+def count_diff(diff_text, owned):
+    added, per_file, cur = 0, {}, None
+    for line in diff_text.splitlines():
+        if line.startswith("+++ "):
+            p = line[4:].strip()
+            cur = p[2:] if p.startswith("b/") else p
+            continue
+        if (line.startswith("+") and not line.startswith("+++") and cur and cur != "/dev/null" and not excluded(cur)
+                and owned_by(cur, owned)):
+            if line[1:].strip():
+                added += 1
+                per_file[cur] = per_file.get(cur, 0) + 1
+    return added, per_file
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        fmscan.die(__doc__)
+    root = os.path.abspath(argv[1])
+    if len(argv) == 2:
+        case = os.path.join(root, "budget_case.json")
+        if not os.path.isfile(case):
+            fmscan.die("usage: budget_tally <root> <base-rev> <item-id>")
+        spec = json.load(open(case, encoding="utf-8"))
+        item = spec["item"]
+        items = fmscan.blueprint_items(os.path.join(root, "Docs", "refactor"))
+        owned = items.get(item, {}).get("owned_paths", [])
+        added, per_file = count_diff(open(os.path.join(root, spec["diff"]), encoding="utf-8").read(), owned)
+    elif len(argv) == 4:
+        base, item = argv[2], argv[3]
+        items = fmscan.blueprint_items(fmscan.blueprint_dir(root))
+        owned = items.get(item, {}).get("owned_paths", [])
+        try:
+            diff = subprocess.run(["git", "-C", root, "diff", "--no-color", "--no-renames", "--unified=0", base, "--"],
+                                  capture_output=True, text=True, check=True, errors="replace").stdout
+        except subprocess.CalledProcessError as e:
+            fmscan.die(f"budget_tally: git diff {base} failed: {e.stderr.strip()}")
+        added, per_file = count_diff(diff, owned)
+        untracked = subprocess.run(["git", "-C", root, "ls-files", "-z", "-o", "--exclude-standard"],
+                                   capture_output=True, check=True).stdout.decode("utf-8", "replace").split("\0")
+        for rel in (u for u in untracked if u and not excluded(u) and owned_by(u, owned)):
+            text = fmscan.read_text(root, rel)
+            if text is not None:
+                n = sum(1 for l in text.splitlines() if l.strip())
+                added += n
+                per_file[rel] = per_file.get(rel, 0) + n
+    else:
+        fmscan.die("usage: budget_tally <root> <base-rev> <item-id>")
+    if item not in items or items[item]["budget"] is None:
+        fmscan.die(f"budget_tally: no `budget: loc<N` for {item} in the blueprints", 1)
+    cap = items[item]["budget"]
+    for rel, n in sorted(per_file.items(), key=lambda kv: -kv[1])[:10]:
+        print(f"  {n:6d}  {rel}")
+    verdict = "PASS" if added < cap else "FAIL"
+    print(f"budget_tally: {item} added {added} non-blank LOC, budget loc<{cap}: {verdict}")
+    sys.exit(0 if added < cap else 1)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

@@ -1,0 +1,388 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/mallard/schemas/mallard-ir.v1.schema.json",
+  "title": "Mallard Document IR v1",
+  "description": "Versioned intermediate representation for Mallard diagrams, Agent/HAI mathematical topologies, Mermaid-compatible dialects, and lossless opaque passthrough.",
+  "type": "object",
+  "required": ["type"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "keyword": {
+      "type": "string"
+    },
+    "span": {
+      "$ref": "#/$defs/SourceSpan"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "opaque" } } },
+      "then": { "$ref": "#/$defs/OpaqueIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "graph" } } },
+      "then": { "$ref": "#/$defs/GraphIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "dag" } } },
+      "then": { "$ref": "#/$defs/DagIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "tree" } } },
+      "then": { "$ref": "#/$defs/TreeIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "behaviorTree" } } },
+      "then": { "$ref": "#/$defs/BehaviorTreeIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "searchTree" } } },
+      "then": { "$ref": "#/$defs/SearchTreeIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "matrix" } } },
+      "then": { "$ref": "#/$defs/MatrixIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "hypergraph" } } },
+      "then": { "$ref": "#/$defs/HypergraphIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "petriNet" } } },
+      "then": { "$ref": "#/$defs/PetriNetIR" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "wiringDiagram" } } },
+      "then": { "$ref": "#/$defs/WiringDiagramIR" }
+    }
+  ],
+  "$defs": {
+    "SourcePos": {
+      "type": "object",
+      "required": ["offset", "line", "column"],
+      "properties": {
+        "offset": { "type": "integer", "minimum": 0 },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "SourceSpan": {
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/SourcePos" },
+        "end": { "$ref": "#/$defs/SourcePos" }
+      },
+      "additionalProperties": false
+    },
+    "Diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "line", "column", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["error", "warning", "info"] },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "NodeSpec": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "attrs": { "type": "object" },
+        "span": { "$ref": "#/$defs/SourceSpan" }
+      }
+    },
+    "EdgeSpec": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "weight": { "type": "number" },
+        "label": { "type": "string" },
+        "attrs": { "type": "object" },
+        "span": { "$ref": "#/$defs/SourceSpan" }
+      }
+    },
+    "OpaqueIR": {
+      "type": "object",
+      "required": ["type", "keyword", "source"],
+      "properties": {
+        "type": { "const": "opaque" },
+        "keyword": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
+    "GraphIR": {
+      "type": "object",
+      "required": ["type", "nodes", "edges"],
+      "properties": {
+        "type": { "const": "graph" },
+        "directed": { "type": "boolean" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/NodeSpec" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeSpec" } }
+      }
+    },
+    "DagIR": {
+      "type": "object",
+      "required": ["type", "nodes", "edges"],
+      "properties": {
+        "type": { "const": "dag" },
+        "mode": { "enum": ["dependency", "causal", "hasse", "lattice"] },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/NodeSpec" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeSpec" } },
+        "interventions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["variable", "value"],
+            "properties": {
+              "variable": { "type": "string", "minLength": 1 },
+              "value": {}
+            }
+          }
+        }
+      }
+    },
+    "TreeNode": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "attrs": { "type": "object" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/TreeNode" } },
+        "span": { "$ref": "#/$defs/SourceSpan" }
+      }
+    },
+    "TreeIR": {
+      "type": "object",
+      "required": ["type", "root"],
+      "properties": {
+        "type": { "const": "tree" },
+        "mode": { "enum": ["ordered", "trie", "merkle", "dendrogram", "spanning"] },
+        "forest": { "type": "boolean" },
+        "root": {
+          "oneOf": [
+            { "$ref": "#/$defs/TreeNode" },
+            { "type": "array", "items": { "$ref": "#/$defs/TreeNode" } }
+          ]
+        },
+        "extraEdges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "from", "to"],
+            "properties": {
+              "kind": { "enum": ["back", "cross", "forward"] },
+              "from": { "type": "string", "minLength": 1 },
+              "to": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "BehaviorNode": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": [
+            "seq", "fallback", "parallel", "reactiveSeq", "reactiveFallback",
+            "retry", "timeout", "inverter", "guard", "humanGate", "act", "cond"
+          ]
+        },
+        "label": { "type": "string" },
+        "m": { "type": "integer", "minimum": 1 },
+        "n": { "type": "integer", "minimum": 1 },
+        "status": { "enum": ["idle", "running", "success", "failure", "blocked_human"] },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/BehaviorNode" } }
+      }
+    },
+    "BehaviorTreeIR": {
+      "type": "object",
+      "required": ["type", "root"],
+      "properties": {
+        "type": { "const": "behaviorTree" },
+        "root": { "$ref": "#/$defs/BehaviorNode" }
+      }
+    },
+    "SearchNode": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "N": { "type": "number" },
+        "V": { "type": "number" },
+        "P": { "type": "number" },
+        "ucb": { "type": "number" },
+        "status": { "enum": ["active", "expanded", "pruned", "terminal", "verified", "refuted"] },
+        "pv": { "type": "boolean" },
+        "rule": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/SearchNode" } }
+      }
+    },
+    "SearchTreeIR": {
+      "type": "object",
+      "required": ["type", "mode", "root"],
+      "properties": {
+        "type": { "const": "searchTree" },
+        "mode": { "enum": ["mcts", "tot", "beam", "proof"] },
+        "collapsePruned": { "type": "boolean" },
+        "highlightPrincipalVariation": { "type": "boolean" },
+        "root": { "$ref": "#/$defs/SearchNode" }
+      }
+    },
+    "MatrixIR": {
+      "type": "object",
+      "required": ["type", "kind", "rows", "values"],
+      "properties": {
+        "type": { "const": "matrix" },
+        "kind": { "enum": ["adjacency", "dsm", "transition", "incidence", "attention", "alignment", "confusion"] },
+        "rows": { "type": "array", "items": { "type": "string" } },
+        "cols": { "type": "array", "items": { "type": "string" } },
+        "values": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "number" } }
+        },
+        "edgeIds": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "rowStochastic": { "type": "boolean" },
+        "symmetric": { "type": "boolean" }
+      }
+    },
+    "HypergraphIR": {
+      "type": "object",
+      "required": ["type", "vertices", "edges"],
+      "properties": {
+        "type": { "const": "hypergraph" },
+        "mode": { "enum": ["undirected", "directed", "bipartite", "factorGraph"] },
+        "vertices": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              { "$ref": "#/$defs/NodeSpec" }
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "members": { "type": "array", "items": { "type": "string" } },
+              "tail": { "type": "array", "items": { "type": "string" } },
+              "head": { "type": "array", "items": { "type": "string" } },
+              "label": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "PetriNetIR": {
+      "type": "object",
+      "required": ["type", "places", "transitions", "arcs"],
+      "properties": {
+        "type": { "const": "petriNet" },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" },
+              "tokens": { "type": "number" }
+            }
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" },
+              "gate": { "type": "string" }
+            }
+          }
+        },
+        "arcs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "type": "string", "minLength": 1 },
+              "to": { "type": "string", "minLength": 1 },
+              "weight": { "type": "number" },
+              "inhibitor": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "WiringPort": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 }
+      }
+    },
+    "WiringDiagramIR": {
+      "type": "object",
+      "required": ["type", "boxes", "wires"],
+      "properties": {
+        "type": { "const": "wiringDiagram" },
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "inputs", "outputs"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" },
+              "inputs": { "type": "array", "items": { "$ref": "#/$defs/WiringPort" } },
+              "outputs": { "type": "array", "items": { "$ref": "#/$defs/WiringPort" } }
+            }
+          }
+        },
+        "wires": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+              "to": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+              "label": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+searchTree TD
+  mode: mcts
+  s0 "Root Prompt" [N=120, V=0.74, status=active]
+    s1 "Plan A: Monorepo" [N=82, V=0.86, P=0.60, status=verified, pv=true]
+      s1a "Split Spec & Studio" [N=54, V=0.91, status=verified, pv=true]
+      s1b "Keep Monolith" [N=28, V=0.41, status=pruned]
+    s2 "Plan B: Fork Mermaid" [N=38, V=0.32, P=0.40, status=pruned]

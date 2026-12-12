@@ -1,0 +1,28 @@
+{
+  "name": "@mallard/topology",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard open Agent & Human-Agent Interaction mathematical topology dialects (trees, matrices, DAGs, hypergraphs, Petri nets, and typed wiring diagrams).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*",
+    "@mallard/canvas-contract": "*",
+    "@mallard/envelope": "*"
+  },
+  "devDependencies": {
+    "@mallard/render-bw": "*"
+  },
+  "scripts": {
+    "test": "node --test src/petri-wiring/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

@@ -1,0 +1,22 @@
+{
+ "schema": "fastmd-evidence-requirements/v1",
+ "note": "Per-item scenario coverage that the union of Tests/acceptance/evidence/<ITEM>/* must reach (SCHEMA.md). Values are the required result.",
+ "suites": {
+  "trigger": {"space-previews-single-md": "pass", "space-released-zero-selection": "released", "space-released-multi-selection": "released", "space-released-non-md": "released", "space-released-text-editing": "released", "space-closes-preview": "pass", "selection-change-no-read": "pass", "second-edition-no-trigger": "pass"},
+  "trigger-open-with": {"open-with-opens-md": "pass", "space-released-system-previewer": "released", "second-edition-no-trigger": "pass"},
+  "writeback": {"j08-canvas-writeback-reopen": "pass", "j08-no-extra-files": "pass"},
+  "installer": {"installer-registers-md-association": "pass", "uninstall-removes-association": "pass"},
+  "nautilus": {"dbus-previewer-identified": "pass", "uninstall-restores-previewer": "pass"},
+  "mobile": {"j11-golden-offline-render": "pass", "j11-zero-network-requests": "pass"},
+  "sync": {"export-check:mallard": "pass", "export-check:openfastmd": "pass", "community-pr:mallard": "pass", "community-pr:openfastmd": "pass", "push-no-loop": "pass", "excluded-path-patch-rejected": "pass"},
+  "closure": {"closure-all-gates": "pass", "closure-all-journeys": "pass"}
+ },
+ "items": {
+  "FM-D-01": {"host_os": "macos", "per_session": {"aqua": ["trigger"]}},
+  "FM-D-04": {"host_os": "windows", "per_session": {"win32": ["trigger"]}, "suites": ["installer"]},
+  "FM-D-05": {"host_os": "ubuntu", "per_session": {"wayland": ["trigger|trigger-open-with"], "x11": ["trigger|trigger-open-with"]}, "suites": ["nautilus"]},
+  "FM-M-04": {"per_host": {"macos": ["writeback"], "ubuntu|windows": ["writeback"], "ios": ["mobile"], "android@API 27": ["mobile"], "android@API 35": ["mobile"]}, "launch_cells": true},
+  "FM-M-05": {"suites": ["sync"]},
+  "FM-M-06": {"suites": ["closure"], "same_commit": true}
+ }
+}

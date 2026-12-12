@@ -1,0 +1,10 @@
+petriNet LR
+  place p_queue "Pending" [tokens=2]
+  place p_lock "Lock" [tokens=0]
+  place p_done "Done" [tokens=0]
+  transition t_approve "Human Approve" [gate=human]
+  transition t_run "Run"
+  p_queue --2--> t_approve
+  t_approve --> p_done
+  p_lock o--> t_run
+  p_done --> t_run

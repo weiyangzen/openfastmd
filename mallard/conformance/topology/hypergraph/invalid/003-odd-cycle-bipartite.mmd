@@ -1,0 +1,8 @@
+%% expect-error: E_BIPARTITE_COLORING
+hypergraph bipartite
+  vertex a "A"
+  vertex b "B"
+  vertex c "C"
+  hyperedge e1 { a, b }
+  hyperedge e2 { b, c }
+  hyperedge e3 { c, a }

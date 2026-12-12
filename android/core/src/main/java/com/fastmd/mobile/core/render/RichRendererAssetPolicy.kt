@@ -71,7 +71,7 @@ object RichRendererRequestPolicy {
         }
 
         val lowercaseUrl = url.lowercase(Locale.ROOT)
-        val decodedLowercaseUrl = decodePercentEscapesRepeatedly(lowercaseUrl)
+        val decodedLowercaseUrl = lowercaseUrl.decodePercentEscapesRepeatedly()
         if (lowercaseUrl.startsWith("javascript:")) {
             return RichRendererRequestDecision.block(RichRendererRequestBlockReason.JavascriptUrl)
         }
@@ -134,44 +134,6 @@ object RichRendererRequestPolicy {
 
         return RichRendererRequestDecision.block(RichRendererRequestBlockReason.UnknownScheme)
     }
-
-    private fun decodePercentEscapesRepeatedly(lowercaseUrl: String): String {
-        var current = lowercaseUrl
-        repeat(MAX_PERCENT_DECODE_PASSES) {
-            val decoded = decodePercentEscapesOnce(current)
-            if (decoded == current) {
-                return current
-            }
-            current = decoded
-        }
-        return current
-    }
-
-    private fun decodePercentEscapesOnce(lowercaseUrl: String): String {
-        val output = StringBuilder(lowercaseUrl.length)
-        var index = 0
-        while (index < lowercaseUrl.length) {
-            val char = lowercaseUrl[index]
-            if (
-                char == '%' &&
-                index + 2 < lowercaseUrl.length &&
-                lowercaseUrl[index + 1].isHexDigit() &&
-                lowercaseUrl[index + 2].isHexDigit()
-            ) {
-                val value = lowercaseUrl.substring(index + 1, index + 3).toInt(radix = 16)
-                output.append(value.toChar())
-                index += 3
-            } else {
-                output.append(char)
-                index += 1
-            }
-        }
-        return output.toString()
-    }
-
-    private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f'
-
-    private const val MAX_PERCENT_DECODE_PASSES = 4
 
     private fun isAndroidRendererAssetUrl(lowercaseUrl: String): Boolean {
         if (!lowercaseUrl.startsWith(ANDROID_ASSET_RENDERER_PREFIX)) {
@@ -417,7 +379,7 @@ object LocalRendererAssetPackageVerifier {
         packagedAssetBytes
             .filterKeys { path -> path.hasScannableRendererAssetExtension() }
             .forEach { (path, bytes) ->
-                val assetTextsToScan = bytes.toString(Charsets.UTF_8).normalizedRendererAssetTexts()
+                val assetTextsToScan = bytes.toString(Charsets.UTF_8).normalizedSecurityScanTexts()
                 val hasForbiddenMarker = assetTextsToScan.any { assetText ->
                     OFFLINE_FORBIDDEN_MARKERS.any { marker -> marker in assetText } ||
                         OFFLINE_FORBIDDEN_PATTERNS.any { pattern -> pattern.containsMatchIn(assetText) } ||
@@ -428,138 +390,6 @@ object LocalRendererAssetPackageVerifier {
                 }
             }
     }
-
-    private fun String.normalizedRendererAssetTexts(): Set<String> {
-        val lowercaseText = lowercase(Locale.ROOT)
-        val decodedPercentText = lowercaseText.decodePercentEscapesRepeatedly()
-        val decodedJavascriptText = lowercaseText.decodeJavascriptEscapes()
-        val decodedHtmlEntityText = lowercaseText.decodeHtmlNumericEntities()
-
-        return setOf(
-            lowercaseText,
-            decodedPercentText,
-            decodedJavascriptText,
-            decodedHtmlEntityText,
-            decodedJavascriptText.decodePercentEscapesRepeatedly(),
-            decodedHtmlEntityText.decodePercentEscapesRepeatedly(),
-        )
-    }
-
-    private fun String.decodePercentEscapesRepeatedly(): String {
-        var current = this
-        repeat(MAX_ASSET_PERCENT_DECODE_PASSES) {
-            val decoded = current.decodePercentEscapesOnce()
-            if (decoded == current) {
-                return current
-            }
-            current = decoded
-        }
-        return current
-    }
-
-    private fun String.decodePercentEscapesOnce(): String {
-        val output = StringBuilder(length)
-        var index = 0
-        while (index < length) {
-            val char = this[index]
-            if (
-                char == '%' &&
-                index + 2 < length &&
-                this[index + 1].isLowercaseHexDigit() &&
-                this[index + 2].isLowercaseHexDigit()
-            ) {
-                output.append(substring(index + 1, index + 3).toInt(radix = 16).toChar())
-                index += 3
-            } else {
-                output.append(char)
-                index += 1
-            }
-        }
-        return output.toString()
-    }
-
-    private fun String.decodeJavascriptEscapes(): String {
-        val output = StringBuilder(length)
-        var index = 0
-        while (index < length) {
-            if (this[index] == '\\' && index + 1 < length) {
-                val escapeType = this[index + 1]
-                when {
-                    escapeType == 'x' &&
-                        index + 3 < length &&
-                        this[index + 2].isLowercaseHexDigit() &&
-                        this[index + 3].isLowercaseHexDigit() -> {
-                        output.append(substring(index + 2, index + 4).toInt(radix = 16).toChar())
-                        index += 4
-                        continue
-                    }
-                    escapeType == 'u' &&
-                        index + 2 < length &&
-                        this[index + 2] == '{' -> {
-                        val closingBrace = indexOf('}', startIndex = index + 3)
-                        val hexValue = if (closingBrace > index + 3) substring(index + 3, closingBrace) else ""
-                        if (hexValue.length <= MAX_JAVASCRIPT_BRACED_ESCAPE_DIGITS &&
-                            hexValue.all { it.isLowercaseHexDigit() }
-                        ) {
-                            val codeUnit = hexValue.toInt(radix = 16)
-                            if (codeUnit <= Char.MAX_VALUE.code) {
-                                output.append(codeUnit.toChar())
-                                index = closingBrace + 1
-                                continue
-                            }
-                        }
-                    }
-                    escapeType == 'u' &&
-                        index + 5 < length &&
-                        this[index + 2].isLowercaseHexDigit() &&
-                        this[index + 3].isLowercaseHexDigit() &&
-                        this[index + 4].isLowercaseHexDigit() &&
-                        this[index + 5].isLowercaseHexDigit() -> {
-                        output.append(substring(index + 2, index + 6).toInt(radix = 16).toChar())
-                        index += 6
-                        continue
-                    }
-                }
-            }
-
-            output.append(this[index])
-            index += 1
-        }
-        return output.toString()
-    }
-
-    private fun String.decodeHtmlNumericEntities(): String {
-        val output = StringBuilder(length)
-        var index = 0
-        while (index < length) {
-            if (this[index] == '&' && index + 3 < length && this[index + 1] == '#') {
-                val semicolonIndex = indexOf(';', startIndex = index + 2)
-                if (semicolonIndex > index + 2) {
-                    val entityBody = substring(index + 2, semicolonIndex)
-                    val radix = if (entityBody.startsWith("x")) 16 else 10
-                    val digits = if (radix == 16) entityBody.drop(1) else entityBody
-                    if (
-                        digits.isNotBlank() &&
-                        digits.length <= MAX_HTML_ENTITY_DIGITS &&
-                        digits.all { digit -> if (radix == 16) digit.isLowercaseHexDigit() else digit in '0'..'9' }
-                    ) {
-                        val codeUnit = digits.toInt(radix)
-                        if (codeUnit <= Char.MAX_VALUE.code) {
-                            output.append(codeUnit.toChar())
-                            index = semicolonIndex + 1
-                            continue
-                        }
-                    }
-                }
-            }
-
-            output.append(this[index])
-            index += 1
-        }
-        return output.toString()
-    }
-
-    private fun Char.isLowercaseHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f'
 
     private fun String.hasScannableRendererAssetExtension(): Boolean {
         val lowercasePath = lowercase(Locale.ROOT)
@@ -572,10 +402,6 @@ object LocalRendererAssetPackageVerifier {
     }
 
     private val PROTOCOL_RELATIVE_REMOTE_REFERENCE = Regex("(^|[^:])//[a-z0-9.-]+")
-
-    private const val MAX_ASSET_PERCENT_DECODE_PASSES = 4
-    private const val MAX_JAVASCRIPT_BRACED_ESCAPE_DIGITS = 6
-    private const val MAX_HTML_ENTITY_DIGITS = 7
 
     private val OFFLINE_FORBIDDEN_MARKERS = listOf(
         "http://",
@@ -751,15 +577,7 @@ private fun String.isCleanMetadataField(): Boolean =
         !containsRendererMetadataUrlMarker()
 
 private fun String.containsRendererMetadataUrlMarker(): Boolean {
-    val lowercaseValue = lowercase(Locale.ROOT)
-    val normalizedValues = setOf(
-        lowercaseValue,
-        lowercaseValue.decodeRendererMetadataPercentEscapesRepeatedly(),
-        lowercaseValue.decodeRendererMetadataHtmlNumericEntities(),
-        lowercaseValue.decodeRendererMetadataJavascriptEscapes(),
-        lowercaseValue.decodeRendererMetadataHtmlNumericEntities().decodeRendererMetadataPercentEscapesRepeatedly(),
-        lowercaseValue.decodeRendererMetadataJavascriptEscapes().decodeRendererMetadataPercentEscapesRepeatedly(),
-    )
+    val normalizedValues = normalizedSecurityScanTexts()
 
     return normalizedValues.any { value ->
         RENDERER_METADATA_URL_MARKERS.any { marker -> marker in value } ||
@@ -794,29 +612,37 @@ private val RENDERER_METADATA_URL_MARKERS = listOf(
 
 private val RENDERER_METADATA_PROTOCOL_RELATIVE_REFERENCE = Regex("(^|[^:])//[a-z0-9.-]+")
 
-private fun String.decodeRendererMetadataPercentEscapesRepeatedly(): String {
+private fun String.normalizedSecurityScanTexts(): Set<String> {
+    val lowercaseValue = lowercase(Locale.ROOT)
+    val decodedPercent = lowercaseValue.decodePercentEscapesRepeatedly()
+    val decodedJs = lowercaseValue.decodeJavascriptEscapes()
+    val decodedHtml = lowercaseValue.decodeHtmlNumericEntities()
+    return setOf(
+        lowercaseValue,
+        decodedPercent,
+        decodedJs,
+        decodedHtml,
+        decodedHtml.decodePercentEscapesRepeatedly(),
+        decodedJs.decodePercentEscapesRepeatedly(),
+    )
+}
+
+private fun String.decodePercentEscapesRepeatedly(): String {
     var current = this
-    repeat(MAX_RENDERER_METADATA_PERCENT_DECODE_PASSES) {
-        val decoded = current.decodeRendererMetadataPercentEscapesOnce()
-        if (decoded == current) {
-            return current
-        }
+    repeat(MAX_PERCENT_DECODE_PASSES) {
+        val decoded = current.decodePercentEscapesOnce()
+        if (decoded == current) return current
         current = decoded
     }
     return current
 }
 
-private fun String.decodeRendererMetadataPercentEscapesOnce(): String {
+private fun String.decodePercentEscapesOnce(): String {
     val output = StringBuilder(length)
     var index = 0
     while (index < length) {
         val char = this[index]
-        if (
-            char == '%' &&
-            index + 2 < length &&
-            this[index + 1].isRendererMetadataHexDigit() &&
-            this[index + 2].isRendererMetadataHexDigit()
-        ) {
+        if (char == '%' && index + 2 < length && this[index + 1].isLowercaseHexDigit() && this[index + 2].isLowercaseHexDigit()) {
             output.append(substring(index + 1, index + 3).toInt(radix = 16).toChar())
             index += 3
         } else {
@@ -827,7 +653,7 @@ private fun String.decodeRendererMetadataPercentEscapesOnce(): String {
     return output.toString()
 }
 
-private fun String.decodeRendererMetadataHtmlNumericEntities(): String {
+private fun String.decodeHtmlNumericEntities(): String {
     val output = StringBuilder(length)
     var index = 0
     while (index < length) {
@@ -837,12 +663,8 @@ private fun String.decodeRendererMetadataHtmlNumericEntities(): String {
                 val entityBody = substring(index + 2, semicolonIndex)
                 val radix = if (entityBody.startsWith("x")) 16 else 10
                 val digits = if (radix == 16) entityBody.drop(1) else entityBody
-                if (
-                    digits.isNotBlank() &&
-                    digits.length <= MAX_RENDERER_METADATA_ENTITY_DIGITS &&
-                    digits.all { digit ->
-                        if (radix == 16) digit.isRendererMetadataHexDigit() else digit in '0'..'9'
-                    }
+                if (digits.isNotBlank() && digits.length <= MAX_ENTITY_DIGITS &&
+                    digits.all { digit -> if (radix == 16) digit.isLowercaseHexDigit() else digit in '0'..'9' }
                 ) {
                     val codeUnit = digits.toInt(radix)
                     if (codeUnit <= Char.MAX_VALUE.code) {
@@ -853,37 +675,28 @@ private fun String.decodeRendererMetadataHtmlNumericEntities(): String {
                 }
             }
         }
-
         output.append(this[index])
         index += 1
     }
     return output.toString()
 }
 
-private fun String.decodeRendererMetadataJavascriptEscapes(): String {
+private fun String.decodeJavascriptEscapes(): String {
     val output = StringBuilder(length)
     var index = 0
     while (index < length) {
         if (this[index] == '\\' && index + 1 < length) {
             val escapeType = this[index + 1]
             when {
-                escapeType == 'x' &&
-                    index + 3 < length &&
-                    this[index + 2].isRendererMetadataHexDigit() &&
-                    this[index + 3].isRendererMetadataHexDigit() -> {
+                escapeType == 'x' && index + 3 < length && this[index + 2].isLowercaseHexDigit() && this[index + 3].isLowercaseHexDigit() -> {
                     output.append(substring(index + 2, index + 4).toInt(radix = 16).toChar())
                     index += 4
                     continue
                 }
-                escapeType == 'u' &&
-                    index + 2 < length &&
-                    this[index + 2] == '{' -> {
+                escapeType == 'u' && index + 2 < length && this[index + 2] == '{' -> {
                     val closingBrace = indexOf('}', startIndex = index + 3)
                     val hexValue = if (closingBrace > index + 3) substring(index + 3, closingBrace) else ""
-                    if (
-                        hexValue.length <= MAX_RENDERER_METADATA_BRACED_ESCAPE_DIGITS &&
-                        hexValue.all { it.isRendererMetadataHexDigit() }
-                    ) {
+                    if (hexValue.length <= MAX_BRACED_ESCAPE_DIGITS && hexValue.all { it.isLowercaseHexDigit() }) {
                         val codeUnit = hexValue.toInt(radix = 16)
                         if (codeUnit <= Char.MAX_VALUE.code) {
                             output.append(codeUnit.toChar())
@@ -892,30 +705,24 @@ private fun String.decodeRendererMetadataJavascriptEscapes(): String {
                         }
                     }
                 }
-                escapeType == 'u' &&
-                    index + 5 < length &&
-                    this[index + 2].isRendererMetadataHexDigit() &&
-                    this[index + 3].isRendererMetadataHexDigit() &&
-                    this[index + 4].isRendererMetadataHexDigit() &&
-                    this[index + 5].isRendererMetadataHexDigit() -> {
+                escapeType == 'u' && index + 5 < length && (2..5).all { this[index + it].isLowercaseHexDigit() } -> {
                     output.append(substring(index + 2, index + 6).toInt(radix = 16).toChar())
                     index += 6
                     continue
                 }
             }
         }
-
         output.append(this[index])
         index += 1
     }
     return output.toString()
 }
 
-private fun Char.isRendererMetadataHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f'
+private fun Char.isLowercaseHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f'
 
-private const val MAX_RENDERER_METADATA_PERCENT_DECODE_PASSES = 4
-private const val MAX_RENDERER_METADATA_ENTITY_DIGITS = 7
-private const val MAX_RENDERER_METADATA_BRACED_ESCAPE_DIGITS = 6
+private const val MAX_PERCENT_DECODE_PASSES = 4
+private const val MAX_ENTITY_DIGITS = 7
+private const val MAX_BRACED_ESCAPE_DIGITS = 6
 
 private fun String.hasAllowedPackagedRendererAssetExtension(): Boolean {
     val fileName = substringAfterLast('/')

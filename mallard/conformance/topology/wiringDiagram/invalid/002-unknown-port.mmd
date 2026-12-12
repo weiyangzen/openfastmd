@@ -1,0 +1,5 @@
+%% expect-error: E_PORT_UNKNOWN
+portGraph LR
+  box a "A" (in x: Int) -> (out y: Int)
+  box b "B" (in y: Int) -> (out z: Int)
+  wire a.missing -> b.y

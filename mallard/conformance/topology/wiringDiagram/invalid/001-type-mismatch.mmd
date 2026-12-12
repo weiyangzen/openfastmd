@@ -1,0 +1,5 @@
+%% expect-error: E_PORT_TYPE_MISMATCH
+wiringDiagram LR
+  box planner "Planner" (in prompt: Text) -> (out plan: PlanTree)
+  box executor "Executor" (in input: Report) -> (out result: Report)
+  wire planner.plan -> executor.input

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/sourcePatch.schema.json",
+  "title": "DiagramSourcePatch",
+  "description": "Wire schema for DiagramSurfacePort header/source patches targeting a Markdown diagram fence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fenceIndex"],
+  "anyOf": [
+    { "required": ["mallard"] },
+    { "required": ["source"] }
+  ],
+  "properties": {
+    "fenceIndex": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mallard": {
+      "type": "object"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceRange"
+    }
+  },
+  "$defs": {
+    "SourceRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startLine", "endLine", "lines"],
+      "properties": {
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "lines": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

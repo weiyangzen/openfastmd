@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""dep_graph_guard <root> [path ...]
+
+Package-name and path import graph over TS/JS (import/export/require/dynamic import, package.json
+dependencies), Swift (import <module>, Package.swift .package(path:)), Kotlin/Java (import <pkg>) and
+Rust (Cargo.toml path/name dependencies, use <crate>::). Zones come from Docs/refactor/blueprint_stack.json
+`boundaries` (built-in copy when the file is absent): platform = mallard/packages + packages/platform;
+leaf roots per blueprint; host roots apps/ crates/ ui/ belong to desktop-endpoints and ios/ android/
+to mobile-endpoints; assembly = packages/edition-wiring, closed/edition, mallard/meta.
+Rules (source zone -> target zone):
+  leaf-to-leaf        a leaf (incl. its host roots) imports another leaf
+  platform-to-leaf    platform imports anything but platform (leaf, host, assembly, closed)
+  host-to-surface     apps/ crates/ ui/ ios/ android/ import packages/surfaces/open-bw, closed/ or an assembly root
+  leaf-to-assembly    a leaf imports an assembly root (only assembly roots know editions)
+  open-to-closed      anything outside closed/ imports closed/
+  mallard-escape      mallard/** imports a repo path or workspace package outside mallard/
+  mallard-ui-framework mallard/** imports next, react, react-dom or @xyflow/react
+Paths given on the command line restrict which *source* files are checked; the package maps are always
+built from the whole <root>.
+"""
+import json
+import os
+import posixpath
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+DEFAULT_BOUNDARIES = {
+    "platform_root": "mallard/packages", "platform_roots_extra": ["packages/platform"],
+    "host_roots": ["apps", "crates", "ui", "ios", "android"],
+    "leaf_roots": {"mallard-mermaid": "mallard/dialects/mermaid-compat", "mallard-topology": "mallard/dialects/topology",
+                   "open-surface": "packages/surfaces/open-bw", "closed-studio": "closed/packages/color" + "-studio",
+                   "desktop-endpoints": "packages/endpoints/desktop", "mobile-endpoints": "packages/endpoints/mobile"},
+}
+HOST_LEAF = {"apps": "desktop-endpoints", "crates": "desktop-endpoints", "ui": "desktop-endpoints",
+             "ios": "mobile-endpoints", "android": "mobile-endpoints"}
+ASSEMBLY = ("packages/edition-wiring", "closed/edition", "mallard/meta")
+BANNED_IN_MALLARD = re.compile(r"^(next|react|react-dom|@xyflow/react)(/|$)")
+TS_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte"}
+TS_IMPORT = re.compile(r"""(?:\bimport\s+(?:type\s+)?[^'";]*?\bfrom\s*|\bexport\s+[^'";]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)['"]([^'"\n]+)['"]""")
+
+
+def boundaries(root):
+    for base in (root, fmscan.HUB_ROOT):
+        p = os.path.join(base, "Docs", "refactor", "blueprint_stack.json")
+        if os.path.isfile(p):
+            return json.load(open(p, encoding="utf-8")).get("boundaries", DEFAULT_BOUNDARIES)
+    return DEFAULT_BOUNDARIES
+
+
+class Zones:
+    def __init__(self, b):
+        self.platform = [b["platform_root"]] + list(b.get("platform_roots_extra", []))
+        self.leaves = sorted(b["leaf_roots"].items(), key=lambda kv: -len(kv[1]))
+        self.hosts = list(b.get("host_roots", []))
+
+    def of(self, rel):
+        under = lambda r: rel == r or rel.startswith(r.rstrip("/") + "/")
+        for a in ASSEMBLY:
+            if under(a):
+                return ("assembly", a)
+        for p in self.platform:
+            if under(p):
+                return ("platform", p)
+        for leaf, r in self.leaves:
+            if under(r):
+                return ("leaf", leaf)
+        for h in self.hosts:
+            if under(h):
+                return ("leaf", HOST_LEAF.get(h, h))
+        if under("closed"):
+            return ("closed", "closed")
+        if under("mallard"):
+            return ("mallard", "mallard")
+        return ("other", "")
+
+
+def norm(p):
+    p = posixpath.normpath(p)
+    return "" if p == "." else p
+
+
+def build_maps(root, files):
+    pkgs, crates, swift, kotlin = {}, {}, {}, {}
+    for rel in files:
+        base = posixpath.basename(rel)
+        d = posixpath.dirname(rel)
+        if base == "package.json":
+            try:
+                name = json.load(open(os.path.join(root, rel), encoding="utf-8")).get("name")
+            except (ValueError, OSError):
+                name = None
+            if name:
+                pkgs[name] = d
+        elif base == "Cargo.toml":
+            m = re.search(r"(?ms)^\[package\][^\[]*?^name\s*=\s*\"([^\"]+)\"", fmscan.read_text(root, rel) or "")
+            if m:
+                crates[m.group(1).replace("-", "_")] = d
+        elif base == "Package.swift":
+            for m in re.finditer(r"\.(?:target|executableTarget|testTarget)\(\s*name:\s*\"(\w+)\"(?:[^)]*?path:\s*\"([^\"]+)\")?", fmscan.read_text(root, rel) or "", re.S):
+                swift[m.group(1)] = norm(posixpath.join(d, m.group(2) or f"Sources/{m.group(1)}"))
+        elif base.endswith((".kt", ".java")):
+            m = re.search(r"(?m)^\s*package\s+([\w.]+)", fmscan.read_text(root, rel) or "")
+            if m:
+                kotlin.setdefault(m.group(1), d)
+    return pkgs, crates, swift, kotlin
+
+
+def targets(root, rel, text, maps):
+    """Yield (line, label, repo_path_or_None, external_name_or_None)."""
+    pkgs, crates, swift, kotlin = maps
+    d = posixpath.dirname(rel)
+    ext = os.path.splitext(rel)[1].lower()
+    base = posixpath.basename(rel)
+
+    def pkg(spec):
+        name = "/".join(spec.split("/")[:2]) if spec.startswith("@") else spec.split("/")[0]
+        return pkgs.get(name), name
+
+    if ext in TS_EXT:
+        for m in TS_IMPORT.finditer(text):
+            spec, line = m.group(1), fmscan.line_of(text, m.start())
+            if spec.startswith("."):
+                yield line, spec, norm(posixpath.join(d, spec)), None
+            elif not spec.startswith(("node:", "http:", "https:", "data:", "virtual:", "/", "~")):
+                path, name = pkg(spec)
+                yield line, spec, path, name
+    elif base == "package.json":
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return
+        for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+            for name, ver in (data.get(key) or {}).items():
+                ver = str(ver)
+                if ver.startswith(("file:", "link:")):
+                    yield 1, f"{name}@{ver}", norm(posixpath.join(d, ver.split(":", 1)[1])), None
+                else:
+                    yield 1, name, pkgs.get(name), name
+    elif base == "Cargo.toml":
+        for m in re.finditer(r"(?m)^\s*([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=\s*\"([^\"]+)\"", text):
+            yield fmscan.line_of(text, m.start()), m.group(1), norm(posixpath.join(d, m.group(2))), None
+    elif ext == ".rs":
+        for m in re.finditer(r"(?m)^\s*(?:pub\s+)?(?:use|extern\s+crate)\s+(\w+)", text):
+            if m.group(1) in crates:
+                yield fmscan.line_of(text, m.start()), m.group(1), crates[m.group(1)], None
+    elif base == "Package.swift":
+        for m in re.finditer(r"\.package\(\s*(?:name:\s*\"[^\"]*\",\s*)?path:\s*\"([^\"]+)\"", text):
+            yield fmscan.line_of(text, m.start()), m.group(1), norm(posixpath.join(d, m.group(1))), None
+    elif ext == ".swift":
+        for m in re.finditer(r"(?m)^\s*(?:@testable\s+)?import\s+(\w+)", text):
+            if m.group(1) in swift:
+                yield fmscan.line_of(text, m.start()), m.group(1), swift[m.group(1)], None
+    elif ext in (".kt", ".kts", ".java"):
+        for m in re.finditer(r"(?m)^\s*import\s+([\w.]+)", text):
+            parts = m.group(1).split(".")
+            for i in range(len(parts), 1, -1):
+                if ".".join(parts[:i]) in kotlin:
+                    yield fmscan.line_of(text, m.start()), m.group(1), kotlin[".".join(parts[:i])], None
+                    break
+
+
+def verdicts(src, dst, rel, path, ext_name):
+    out = []
+    in_mallard = rel.startswith("mallard/")
+    if ext_name and BANNED_IN_MALLARD.match(ext_name) and in_mallard:
+        out.append(("mallard-ui-framework", f"imports {ext_name}"))
+    if path is None:
+        return out
+    if in_mallard and not (path == "mallard" or path.startswith("mallard/")):
+        out.append(("mallard-escape", f"imports {path} outside mallard/"))
+    if path.startswith("closed/") and not rel.startswith("closed/"):
+        out.append(("open-to-closed", f"imports {path}"))
+    host = rel.split("/")[0] in HOST_LEAF
+    if src[0] == "leaf" and dst[0] == "leaf" and src[1] != dst[1]:
+        out.append(("host-to-surface" if host and dst[1] in ("open-surface", "closed-studio") else "leaf-to-leaf",
+                    f"{src[1]} imports {dst[1]} ({path})"))
+    if src[0] == "platform" and dst[0] not in ("platform", "other", "mallard"):
+        out.append(("platform-to-leaf", f"platform imports {dst[0]} {dst[1]} ({path})"))
+    if src[0] == "leaf" and dst[0] in ("assembly", "closed"):
+        out.append(("host-to-surface" if host else "leaf-to-assembly", f"{src[1]} imports {dst[1]} ({path})"))
+    return out
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    zones = Zones(boundaries(root))
+    every = fmscan.list_files(root)
+    maps = build_maps(root, every)
+    rep = fmscan.Report("dep_graph_guard")
+    checked = 0
+    for rel in (fmscan.list_files(root, paths) if paths else every):
+        base = posixpath.basename(rel)
+        ext = os.path.splitext(rel)[1].lower()
+        if not (ext in TS_EXT or ext in (".rs", ".swift", ".kt", ".kts", ".java") or base in ("package.json", "Cargo.toml")):
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        src = zones.of(rel)
+        for line, label, path, ext_name in targets(root, rel, fmscan.strip_comments_c(text) if base != "package.json" else text, maps):
+            for rule, msg in verdicts(src, zones.of(path) if path is not None else ("external", ""), rel, path, ext_name):
+                rep.add(rel, line, rule, f"{msg} [{label}]")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

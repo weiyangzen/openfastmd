@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""closed_symbol_scan <root> [path ...]
+
+Open artifacts and the open tree must not reference the closed edition (canon/edition_boundary_contract.md
+section 3): the closed studio package name (any scope), the closed workspace scope "@fastmd-closed/",
+import/require/include paths into closed/, or a closed preset id. The preset word list is never stored
+in the open tree: it is read at run time from the private FM-S-01 blueprint entry plus the optional
+private list closed/fm_gates/closed_symbols.txt (see lib/fmscan.closed_preset_ids). Patterns that would
+name a closed package are assembled from parts so this file does not match itself.
+Scope: every scanned file outside the private roots (closed/, Docs/refactor/, Docs/zenlayout/, sync/).
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+STUDIO = "color" + "-studio"
+SCOPE = "@fastmd" + "-closed/"
+RULES = [
+    ("closed-package", re.compile(r"(?<![\w-])" + re.escape(STUDIO) + r"(?![\w-])")),
+    ("closed-scope", re.compile(re.escape(SCOPE) + r"[\w.-]+")),
+    # import/require/include/use/mod path that walks into the closed/ root
+    ("closed-import", re.compile(r"""(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*|#include\s+|\bpath\s*=\s*)["'<](?:\.{1,2}/)*(?:[\w.-]+/)*?closed/[^"'>]*["'>]""")),
+    ("closed-import", re.compile(r"""["'](?:\.{1,2}/)+closed/(?:packages|edition)\b[^"']*["']""")),
+]
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    presets = fmscan.closed_preset_ids(root)
+    rules = list(RULES)
+    if presets:
+        rules.append(("closed-preset", re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, presets)) + r")(?![\w-])")))
+    rep = fmscan.Report("closed_symbol_scan")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        if not fmscan.open_projection(rel):
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        for rule, rx in rules:
+            for m in rx.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), rule, m.group(0)[:80])
+    if not presets:
+        print("closed_symbol_scan: note: no private preset word list reachable; preset ids not scanned")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

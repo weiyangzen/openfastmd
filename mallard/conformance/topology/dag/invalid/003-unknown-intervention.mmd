@@ -1,0 +1,6 @@
+%% expect-error: E_CAUSAL_UNKNOWN_INTERVENTION
+dag causal
+  observed X "Treatment"
+  observed Y "Outcome"
+  X --> Y
+  do(W=1)

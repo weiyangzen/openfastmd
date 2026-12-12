@@ -1,9 +1,43 @@
 use std::fmt;
 
-use crate::probes::FrontmostAppSnapshot;
 use crate::target::DisplayServerKind;
 
 pub const NAUTILUS_CANONICAL_APP_ID: &str = "org.gnome.Nautilus";
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FrontmostAppSnapshot {
+    pub app_id: Option<String>,
+    pub desktop_entry: Option<String>,
+    pub window_class: Option<String>,
+    pub executable: Option<String>,
+    pub window_title: Option<String>,
+    pub process_id: Option<u32>,
+    pub stable_surface_id: Option<String>,
+    pub focused_role_name: Option<String>,
+    pub focused_name: Option<String>,
+    pub focused_is_text_input: bool,
+}
+
+impl FrontmostAppSnapshot {
+    pub fn matched_nautilus_identifier(&self) -> Option<&str> {
+        let candidates = [
+            self.app_id.as_deref(),
+            self.desktop_entry.as_deref(),
+            self.window_class.as_deref(),
+            self.executable.as_deref(),
+        ];
+        for candidate in candidates.into_iter().flatten() {
+            let trimmed = candidate.trim();
+            if trimmed.eq_ignore_ascii_case(NAUTILUS_CANONICAL_APP_ID)
+                || trimmed.eq_ignore_ascii_case("org.gnome.Nautilus.desktop")
+                || trimmed.eq_ignore_ascii_case("nautilus")
+            {
+                return Some(trimmed);
+            }
+        }
+        None
+    }
+}
 
 /// Authoritative host-facing inputs for frontmost Nautilus detection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

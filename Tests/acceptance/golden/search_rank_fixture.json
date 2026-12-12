@@ -1,0 +1,50 @@
+{
+ "schema": "fastmd-search-rank-fixture/v1",
+ "spec": {"k": 5, "k1": 1.2, "b": 0.75, "tokenizer": "NFKC, lower-case; maximal runs of [a-z0-9] are one token each; maximal runs of CJK (U+3040-30FF, U+3400-4DBF, U+4E00-9FFF) yield the single character when the run has length 1, else every overlapping bigram; all other characters separate", "document": "tokens(title) followed by tokens(body); dl = token count; avgdl = mean dl", "idf": "ln(1 + (N - df + 0.5) / (df + 0.5))", "score": "idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl)), summed over distinct full query terms in first-occurrence order, then the prefix term", "prefix": "when the NFKC lower-cased query ends with a [a-z0-9] character, its last token is a prefix: contribution = max score over every indexed term starting with it (trie lookup); otherwise no prefix term", "order": "keep documents with score > 0; score descending; |difference| <= 1e-9 counts as equal; equal scores by id ascending; first k"},
+ "tokenize_cases": [
+  {"text": "FastMD 预览 Markdown", "tokens": ["fastmd", "预览", "markdown"]},
+  {"text": "ＦａｓｔＭＤ２", "tokens": ["fastmd2"]},
+  {"text": "行为树", "tokens": ["行为", "为树"]},
+  {"text": "图", "tokens": ["图"]},
+  {"text": "Tab键", "tokens": ["tab", "键"]},
+  {"text": "e-mail, v1.2!", "tokens": ["e", "mail", "v1", "2"]},
+  {"text": "ひらがなカタカナ", "tokens": ["ひら", "らが", "がな", "なカ", "カタ", "タカ", "カナ"]},
+  {"text": "BM25：离线", "tokens": ["bm25", "离线"]}
+ ],
+ "documents": [
+  {"id": "d01", "title": "Quick Look style preview", "body": "Select one Markdown file in Finder and press Space to preview it with FastMD."},
+  {"id": "d02", "title": "空格预览", "body": "在访达中选中一个 Markdown 文件，按空格键即可预览。"},
+  {"id": "d03", "title": "Mermaid diagrams", "body": "FastMD renders mermaid flowchart and sequence diagrams offline."},
+  {"id": "d04", "title": "流程图与时序图", "body": "Mermaid 流程图、时序图在本地离线渲染，不访问网络。"},
+  {"id": "d05", "title": "Mallard topology", "body": "Behavior trees, search trees and matrices for agent workflows."},
+  {"id": "d06", "title": "行为树与搜索树", "body": "Mallard 拓扑支持行为树、搜索树与邻接矩阵。"},
+  {"id": "d07", "title": "Adjacency matrix view", "body": "Switch a diagram to its adjacency matrix and reorder rows with RCM or spectral ordering."},
+  {"id": "d08", "title": "History panel", "body": "The history panel stays collapsed until you open a document with Space."},
+  {"id": "d09", "title": "历史与搜索", "body": "历史面板默认折叠；搜索使用前缀树和 BM25，完全离线。"},
+  {"id": "d10", "title": "Offline search", "body": "Search uses a trie for prefixes and BM25 for ranking, fully offline."},
+  {"id": "d11", "title": "Diagram export", "body": "Copy the diagram source or export a black and white SVG."},
+  {"id": "d12", "title": "Dark mode", "body": "Press Tab to switch between white and black backgrounds."},
+  {"id": "d13", "title": "暗色模式", "body": "按 Tab 键在白底与黑底之间切换。"},
+  {"id": "d14", "title": "Windows Explorer", "body": "Select a Markdown file in Explorer and press Space."},
+  {"id": "d15", "title": "Ubuntu Files", "body": "GNOME Files hands the selected file to the previewer."},
+  {"id": "d16", "title": "Release checklist", "body": "Build every matrix cell, verify identity, then publish."},
+  {"id": "d17", "title": "Diagram diagnostics", "body": "Unknown diagrams show a diagnostic card with line and column."},
+  {"id": "d18", "title": "图表诊断", "body": "未知图种显示带行列号的诊断卡片。"},
+  {"id": "d19", "title": "Search tips", "body": "Typing diagram, diagrams or diagnostics shares one prefix."},
+  {"id": "d20", "title": "Typing notes", "body": "Typing diagram, diagrams or diagnostics shares one prefix."}
+ ],
+ "queries": [
+  {"id": "q01", "text": "space", "expected": ["d14", "d08", "d01"], "scores": [1.983331, 1.812354, 1.625514]},
+  {"id": "q02", "text": "预览", "expected": ["d02"], "scores": [3.329563]},
+  {"id": "q03", "text": "mermaid offline", "expected": ["d03", "d10", "d04"], "scores": [5.633707, 2.94936, 1.750321]},
+  {"id": "q04", "text": "diag", "expected": ["d17", "d03", "d19", "d20", "d11"], "scores": [2.832159, 2.317251, 2.047725, 2.047725, 1.893978]},
+  {"id": "q05", "text": "流程图", "expected": ["d04"], "scores": [6.319375]},
+  {"id": "q06", "text": "matrix ord", "expected": ["d07", "d16"], "scores": [5.128275, 2.432265]},
+  {"id": "q07", "text": "ＦａｓｔＭＤ", "expected": ["d03", "d01"], "scores": [2.432265, 1.930767]},
+  {"id": "q08", "text": "diagnostics shares ", "expected": ["d19", "d20", "d17"], "scores": [4.47999, 4.47999, 1.922864]},
+  {"id": "q09", "text": "历史 搜索", "expected": ["d09", "d06"], "scores": [5.707775, 2.637808]},
+  {"id": "q10", "text": "zebra", "expected": [], "scores": []},
+  {"id": "q11", "text": "Tab 黑底", "expected": ["d13", "d12"], "scores": [4.68739, 2.355778]},
+  {"id": "q12", "text": "Markdown file", "expected": ["d14", "d15", "d01", "d02"], "scores": [3.966662, 3.886812, 3.251027, 1.584672]}
+ ]
+}

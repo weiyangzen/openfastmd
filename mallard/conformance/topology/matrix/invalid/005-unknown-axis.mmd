@@ -1,0 +1,6 @@
+%% expect-error: E_MATRIX_UNKNOWN_AXIS
+matrix dsm
+  axes: [spec, core]
+  sparse:
+    (spec, core) = 1
+    (core, studio) = 1

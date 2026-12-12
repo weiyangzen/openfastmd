@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/saveResult.schema.json",
+  "title": "SaveResult",
+  "description": "Wire schema for host-to-shell document save outcomes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "status"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["saved", "conflict", "rejected"]
+    },
+    "fingerprint": {
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "if": {
+    "properties": {
+      "status": { "const": "saved" }
+    },
+    "required": ["status"]
+  },
+  "then": {
+    "required": ["fingerprint"]
+  },
+  "$defs": {
+    "Fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mtimeMs", "byteSize"],
+      "properties": {
+        "mtimeMs": { "type": "number", "minimum": 0 },
+        "byteSize": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

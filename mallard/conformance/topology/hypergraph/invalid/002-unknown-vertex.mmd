@@ -1,0 +1,5 @@
+%% expect-error: E_HYPEREDGE_UNKNOWN_VERTEX
+hypergraph undirected
+  vertex a "A"
+  vertex b "B"
+  hyperedge e1 "Meeting" { a, b, ghost }

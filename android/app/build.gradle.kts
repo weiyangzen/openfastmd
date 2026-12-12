@@ -8,13 +8,28 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.fastmd.mobile"
         minSdk = 27
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-stage1"
+        versionCode = 10099
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("open") {
+            dimension = "edition"
+            applicationId = "io.github.weiyangzen.openfastmd.android"
+        }
+        create("closed") {
+            dimension = "edition"
+            applicationId = "ai.zenkit.fastmd.android"
+        }
     }
 
     compileOptions {
@@ -81,4 +96,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
+}
+
+tasks.matching { it.name == "testOpenDebugUnitTest" || it.name == "testClosedDebugUnitTest" }.configureEach {
+    dependsOn(":core:testDebugUnitTest", ":feature:reader:testDebugUnitTest")
 }

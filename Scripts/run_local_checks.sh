@@ -1,85 +1,24 @@
 #!/usr/bin/env bash
-
+# Standard local suite: cargo test (workspace without the Tauri crate until FM-D-03), swift test of apps/macos,
+# ui vitest, tools/fm_gates/selfcheck.sh and the acceptance registry (Tests/acceptance/run.sh --list).
+# ios/ is not run until FM-B-01 removes its known-red evidence tests.
+#
+#   Scripts/run_local_checks.sh          run the suite on this machine
+#   Scripts/run_local_checks.sh --ci     run the same batch (minus Swift) on ci-linux-x64 through ci/local/ci.sh;
+#                                        only committed HEAD is submitted; the result lands in build/ci/<id>/result.json
 set -euo pipefail
+# shellcheck source=Scripts/build_matrix.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_matrix.sh"
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd "${script_dir}/.." && pwd)"
-
-cd "${repo_root}"
-
-required_paths=(
-  "Docs/Test_Logs/README.md"
-  "Docs/Screenshots/README.md"
-  "Docs/Manual_Test_Plan.md"
-  "apps/macos/Package.swift"
-  "Tests/Fixtures/Markdown/basic.md"
-  "Tests/Fixtures/Markdown/cjk.md"
-  "Tests/Fixtures/Markdown/not-markdown.txt"
-  "Tests/Fixtures/RenderedHTML/basic.html"
-  "Tests/Fixtures/RenderedHTML/cjk.html"
-  "Tests/Fixtures/FinderAX/README.md"
-  "Scripts/capture_finder_ax_snapshot.swift"
-  "Scripts/generate_xcodeproj.rb"
-  "Scripts/run_local_checks.sh"
-  "Scripts/run_manual_smoke.sh"
-)
-
-echo "==> Verifying required artifact paths"
-for path in "${required_paths[@]}"; do
-  if [[ ! -e "${path}" ]]; then
-    echo "Missing required artifact: ${path}" >&2
-    exit 1
-  fi
-done
-
-echo "==> Verifying script syntax"
-bash -n "Scripts/run_local_checks.sh"
-bash -n "Scripts/run_manual_smoke.sh"
-ruby -c "Scripts/generate_xcodeproj.rb"
-swiftc -typecheck "Scripts/capture_finder_ax_snapshot.swift"
-
-echo "==> Verifying script executability"
-for script in "Scripts/capture_finder_ax_snapshot.swift" "Scripts/generate_xcodeproj.rb" "Scripts/run_local_checks.sh" "Scripts/run_manual_smoke.sh"; do
-  if [[ ! -x "${script}" ]]; then
-    echo "Script is not executable: ${script}" >&2
-    exit 1
-  fi
-done
-
-echo "==> swift build"
-swift build --package-path apps/macos
-
-echo "==> swift test"
-swift test --package-path apps/macos
-
-echo "==> Regenerating Xcode project"
-Scripts/generate_xcodeproj.rb
-
-generated_paths=(
-  "apps/macos/FastMD.xcodeproj/project.pbxproj"
-  "apps/macos/FastMD.xcodeproj/xcshareddata/xcschemes/FastMD.xcscheme"
-)
-
-echo "==> Verifying generated Xcode project artifacts"
-for path in "${generated_paths[@]}"; do
-  if [[ ! -e "${path}" ]]; then
-    echo "Missing generated Xcode project artifact: ${path}" >&2
-    exit 1
-  fi
-done
-
-if ! command -v xcodebuild >/dev/null 2>&1; then
-  echo "xcodebuild is required to validate apps/macos/FastMD.xcodeproj" >&2
-  exit 1
-fi
-
-echo "==> xcodebuild -list"
-xcodebuild -list -project apps/macos/FastMD.xcodeproj >/dev/null
-
-echo "==> xcodebuild build"
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' build >/dev/null
-
-echo "==> xcodebuild test"
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' test >/dev/null
-
-echo "==> Local checks completed successfully"
+case ${1:-} in
+  "") fm_local_suite ;;
+  --ci)
+    [[ -z $(git -C "$FM_ROOT" status --porcelain) ]] || echo "warning: uncommitted changes are not part of the CI candidate (HEAD only)" >&2
+    id=$(bash "$FM_CI" submit HEAD | tail -n 1)
+    rc=0
+    bash "$FM_CI" run "$id" 'npm ci --prefix ui --no-audit --no-fund && source Scripts/build_matrix.sh && fm_local_suite linux' || rc=$?
+    bash "$FM_CI" clean "$id" || true
+    exit "$rc" ;;
+  -h | --help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "usage: $0 [--ci]" >&2; exit 2 ;;
+esac

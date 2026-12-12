@@ -50,4 +50,14 @@ class ReaderSearchEngineTest {
         assertEquals(0, summary.resultCount)
         assertNull(summary.activeResultIndex)
     }
+
+    @Test
+    fun sharesNfkcTokenizerForFullwidthAndCjkMatches() {
+        val renderModel = StructuredMarkdownParser.parse("# ＦａｓｔＭＤ\n\n行为树")
+
+        val summary = ReaderSearchEngine.summarize(renderModel, "fastmd")
+        requireNotNull(summary)
+        assertEquals(1, summary.resultCount)
+        assertEquals(listOf("行为", "为树"), ReaderSearchEngine.tokenize("行为树"))
+    }
 }

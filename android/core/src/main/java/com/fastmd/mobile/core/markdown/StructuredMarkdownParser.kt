@@ -82,14 +82,18 @@ object StructuredMarkdownParser {
 
     private fun parseCodeFence(lines: List<SourceLine>, startIndex: Int): ParsedBlock {
         val opening = lines[startIndex].text.trimStart()
-        val fenceMarker = opening.takeWhile { it == opening.first() }
-        val language = opening.drop(fenceMarker.length).trim().substringBefore(' ').trim()
+        val fenceChar = opening.first()
+        val fenceMarker = opening.takeWhile { it == fenceChar }
+        val info = opening.drop(fenceMarker.length).trim()
         var endIndex = startIndex
         var cursor = startIndex + 1
+        var closed = false
 
         while (cursor < lines.size) {
-            if (lines[cursor].text.trimStart().startsWith(fenceMarker)) {
+            val trimmedLine = lines[cursor].text.trim()
+            if (trimmedLine.startsWith(fenceMarker) && trimmedLine.all { it == fenceChar }) {
                 endIndex = cursor
+                closed = true
                 cursor = lines.size
             } else {
                 endIndex = cursor
@@ -98,17 +102,12 @@ object StructuredMarkdownParser {
         }
 
         val contentLines = if (endIndex > startIndex) {
-            val contentEnd = if (lines[endIndex].text.trimStart().startsWith(fenceMarker)) {
-                endIndex
-            } else {
-                endIndex + 1
-            }
+            val contentEnd = if (closed) endIndex else endIndex + 1
             lines.subList(startIndex + 1, contentEnd).joinToString("\n") { it.text }
         } else {
             ""
         }
-        val normalizedLanguage = language.lowercase(Locale.ROOT)
-        val kind = if (normalizedLanguage == "mermaid") {
+        val kind = if (info == "mermaid" || info == "mallard") {
             MarkdownBlockKind.Mermaid
         } else {
             MarkdownBlockKind.CodeFence
@@ -121,8 +120,8 @@ object StructuredMarkdownParser {
             kind = kind,
             plainText = contentLines,
             attributes = buildMap {
-                if (language.isNotBlank()) {
-                    put("language", language)
+                if (info.isNotBlank()) {
+                    put("language", info)
                 }
                 put("fence", fenceMarker)
             },
@@ -377,14 +376,28 @@ object StructuredMarkdownParser {
         var endIndex = startIndex
         var cursor = startIndex + 1
 
-        val tagName = HtmlStartTagRegex.find(lines[startIndex].text.trim())?.groupValues?.getOrNull(1)
+        val firstTrimmed = lines[startIndex].text.trim()
+        val tagName = HtmlStartTagRegex.find(firstTrimmed)?.groupValues?.getOrNull(1)
+        val isComment = firstTrimmed.startsWith("<!--")
+        val alreadyClosed = if (isComment) {
+            firstTrimmed.contains("-->")
+        } else {
+            tagName != null && (firstTrimmed.contains("</$tagName>", ignoreCase = true) || firstTrimmed.endsWith("/>"))
+        }
 
-        while (cursor < lines.size && lines[cursor].text.isNotBlank()) {
-            endIndex = cursor
-            if (tagName != null && lines[cursor].text.contains("</$tagName>", ignoreCase = true)) {
-                cursor = lines.size
-            } else {
-                cursor += 1
+        if (!alreadyClosed) {
+            while (cursor < lines.size && lines[cursor].text.isNotBlank()) {
+                if (!isComment && isCodeFenceStart(lines[cursor].text)) {
+                    break
+                }
+                endIndex = cursor
+                if ((isComment && lines[cursor].text.contains("-->")) ||
+                    (tagName != null && lines[cursor].text.contains("</$tagName>", ignoreCase = true))
+                ) {
+                    cursor = lines.size
+                } else {
+                    cursor += 1
+                }
             }
         }
         val raw = lines.subList(startIndex, endIndex + 1).joinToString("\n") { it.text }
@@ -400,7 +413,7 @@ object StructuredMarkdownParser {
             endIndexInclusive = endIndex,
             kind = kind,
             plainText = sanitized.ifBlank { "HTML block omitted" },
-            attributes = mapOf("rawTag" to (tagName ?: "html")),
+            attributes = mapOf("rawTag" to (if (isComment) "comment" else tagName ?: "html")),
         )
     }
 
@@ -499,7 +512,16 @@ object StructuredMarkdownParser {
 
     private fun isCodeFenceStart(text: String): Boolean {
         val trimmed = text.trimStart()
-        return trimmed.startsWith("```") || trimmed.startsWith("~~~")
+        val first = trimmed.firstOrNull() ?: return false
+        if (first != '`' && first != '~') {
+            return false
+        }
+        val marker = trimmed.takeWhile { it == first }
+        if (marker.length < 3) {
+            return false
+        }
+        val rawInfo = trimmed.drop(marker.length)
+        return !(first == '`' && rawInfo.contains('`'))
     }
 
     private fun isMathBlockStart(text: String): Boolean = text.trim() == "$$"

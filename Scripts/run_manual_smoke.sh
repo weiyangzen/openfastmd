@@ -10,7 +10,6 @@ cjk_fixture="${fixture_dir}/cjk.md"
 negative_fixture="${fixture_dir}/not-markdown.txt"
 manual_plan="${repo_root}/Docs/Manual_Test_Plan.md"
 logs_dir="${repo_root}/Docs/Test_Logs"
-screenshots_dir="${repo_root}/Docs/Screenshots"
 
 required_files=(
   "${fixture_file}"
@@ -54,11 +53,12 @@ APPLESCRIPT
   wait "${osa_pid}" 2>/dev/null || true
 }
 
-mkdir -p "${logs_dir}" "${screenshots_dir}"
+mkdir -p "${logs_dir}"
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
 session_note="${logs_dir}/manual-smoke-${timestamp}.md"
 app_log="${logs_dir}/manual-smoke-${timestamp}.app.log"
+webbundle_dir="${repo_root}/build/smoke-webbundle"
 
 accessibility_status="$(
   swift -e 'import ApplicationServices; print(AXIsProcessTrusted() ? "trusted" : "not trusted")' 2>/dev/null || echo "unknown"
@@ -67,31 +67,34 @@ accessibility_status="$(
 cat > "${session_note}" <<EOF
 # Manual Smoke Session ${timestamp}
 
-- Repo: ${repo_root}
-- Fixture directory: ${fixture_dir}
-- Primary fixture: ${fixture_file}
-- UTF-8 fixture: ${cjk_fixture}
-- Negative fixture: ${negative_fixture}
+- Fixtures: Tests/Fixtures/Markdown/ ({basic,cjk}.md, not-markdown.txt)
 - Manual plan: Docs/Manual_Test_Plan.md
 - App log: Docs/Test_Logs/$(basename "${app_log}")
 - Accessibility trusted before launch: ${accessibility_status}
 
 ## Checklist
 
-- [ ] FastMD status item appears in the menu bar
-- [ ] Pause/Resume monitoring toggles correctly
-- [ ] Permission request menu action is reachable
-- [ ] Finder list-view hover previews \`basic.md\`
-- [ ] Finder list-view hover previews \`cjk.md\`
-- [ ] Finder list-view hover does not preview \`not-markdown.txt\`
-- [ ] Preview hides on mouse movement or scroll
-- [ ] Preview hides when Finder loses focus
+- [ ] Menu-bar status item appears
+- [ ] Pause/Resume monitoring toggles cleanly
+- [ ] Space previews the single selected \`basic.md\` via bundled WebBundle
+- [ ] Space previews the single selected \`cjk.md\`
+- [ ] Space falls through to Quick Look for \`not-markdown.txt\`, empty selection, and multi-selection
+- [ ] Selection change alone never opens or reads a preview file
+- [ ] Second Space closes the visible preview
+- [ ] Escape closes the visible preview
+- [ ] Finder rename/search fields keep ordinary Space input
+- [ ] Preview hides when Finder loses focus (when unpinned)
+- [ ] Inline edit / diagram patch saves atomically and detects external mtime/size conflict
+- [ ] Second edition trigger mutex yields cleanly when peer edition holds the trigger lock
 
 ## Notes
 
 EOF
 
 cd "${repo_root}"
+
+echo "==> Building WebBundle"
+FASTMD_WIRING_ENTRY="${repo_root}/packages/edition-wiring" npm --prefix ui run build -- --outDir "${webbundle_dir}" --emptyOutDir
 
 echo "==> Building FastMD"
 swift build --package-path apps/macos
@@ -109,7 +112,7 @@ sleep 1
 attempt_finder_list_view
 
 echo "==> Launching FastMD"
-"${app_binary}" > "${app_log}" 2>&1 &
+FASTMD_WEB_BUNDLE_DIR="${webbundle_dir}" "${app_binary}" > "${app_log}" 2>&1 &
 app_pid=$!
 
 cleanup() {
@@ -122,15 +125,12 @@ cleanup() {
 trap cleanup EXIT
 
 printf '\n'
-printf 'Manual smoke session started.\n'
+printf 'Manual smoke session started (Select -> Space flow).\n'
 printf 'Accessibility status before launch: %s\n' "${accessibility_status}"
-printf 'Manual plan: %s\n' "${manual_plan}"
-printf 'Session log template: %s\n' "${session_note}"
-printf 'App log: %s\n' "${app_log}"
-printf 'Fixture directory: %s\n' "${fixture_dir}"
+printf 'Session log template: Docs/Test_Logs/%s\n' "$(basename "${session_note}")"
+printf 'App log: Docs/Test_Logs/%s\n' "$(basename "${app_log}")"
 printf '\n'
-printf 'Use Finder list view and hover basic.md, cjk.md, and not-markdown.txt for at least 1 second.\n'
-printf 'Record screenshots under %s if needed.\n' "${screenshots_dir}"
+printf 'In Finder, select exactly one Markdown fixture and press Space; then verify non-Markdown, empty, multi-selection, and text-edit pass through.\n'
 printf '\n'
 read -r -p "Press Enter after the smoke pass to stop FastMD..."
 

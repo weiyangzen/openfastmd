@@ -6,18 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build --mode web",
     "test": "vitest run",
     "test:desktop-shell-integration": "vitest run src/app.test.ts src/bridge.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fastmd/diagram-port": "file:../packages/platform/fastmd-diagram-port",
+    "@fastmd/ui-host": "file:../packages/endpoints/desktop/ui-host",
     "@tauri-apps/api": "^2.10.1",
     "highlight.js": "^11.11.1",
     "katex": "^0.16.44",
     "markdown-it": "^14.1.1",
     "markdown-it-footnote": "^4.0.0",
-    "markdown-it-task-lists": "^2.1.1",
-    "mermaid": "^11.14.0"
+    "markdown-it-task-lists": "^2.1.1"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",

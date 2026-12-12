@@ -1,0 +1,32 @@
+{
+  "name": "@mallard/render-bw",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard strictly monochrome (chroma = 0) offline SVG & matrix HTML reference renderer, upstream Mermaid adapter, chroma post-processor, and headless CLI kernel.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*",
+    "@mallard/envelope": "*"
+  },
+  "peerDependencies": {
+    "mermaid": "11.14.0"
+  },
+  "peerDependenciesMeta": {
+    "mermaid": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

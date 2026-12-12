@@ -1,0 +1,5 @@
+%% expect-error: E_BT_EMPTY_CONTROL
+behaviorTree TD
+  root: seq "Root"
+    empty: fallback "Nothing To Choose"
+    a: act "A"

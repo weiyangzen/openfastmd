@@ -1,0 +1,6 @@
+%% expect-error: E_BT_DECORATOR_ARITY
+behaviorTree TD
+  root: seq "Root"
+    r: retry(2) "Retry"
+      a: act "A"
+      b: act "B"

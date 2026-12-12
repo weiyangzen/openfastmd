@@ -1,0 +1,17 @@
+[
+ {
+  "id": "c1",
+  "message": "Add parser and shell glue\n",
+  "paths": [
+   "mallard/dialects/x.ts",
+   "ui/src/app.ts"
+  ]
+ },
+ {
+  "id": "c2",
+  "message": "Fix path /Users/jane-fixture/app\n",
+  "paths": [
+   "ui/src/b.ts"
+  ]
+ }
+]

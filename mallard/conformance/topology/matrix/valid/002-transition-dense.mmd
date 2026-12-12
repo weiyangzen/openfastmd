@@ -1,0 +1,9 @@
+matrix transition
+  axes: [Planner, Coder, Reviewer, Human]
+  rowStochastic: true
+  dense:
+    |          | Planner | Coder | Reviewer | Human |
+    | Planner  | 0.0     | 0.85  | 0.05     | 0.10  |
+    | Coder    | 0.10    | 0.20  | 0.70     | 0.00  |
+    | Reviewer | 0.15    | 0.55  | 0.00     | 0.30  |
+    | Human    | 0.40    | 0.10  | 0.00     | 0.50  |

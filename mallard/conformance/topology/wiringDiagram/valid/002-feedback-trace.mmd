@@ -1,0 +1,6 @@
+stringDiagram LR
+  box agent "Agent" (in obs: Observation, in memory: State) -> (out act: Action, out memory: State)
+  box env "Env" (in act: Action) -> (out obs: Observation)
+  wire agent.act -> env.act
+  wire env.obs -> agent.obs
+  trace agent.memory -> agent.memory

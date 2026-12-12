@@ -1,0 +1,32 @@
+{
+  "name": "@mallard/meta",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard unified meta package and headless monochrome CLI (Mermaid 11.14.0 superset + Agent/HAI mathematical topologies).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "bin": {
+    "mallard": "./src/cli.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/canvas-contract": "*",
+    "@mallard/core": "*",
+    "@mallard/envelope": "*",
+    "@mallard/mermaid-compat": "*",
+    "@mallard/render-bw": "*",
+    "@mallard/spec": "*",
+    "@mallard/topology": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

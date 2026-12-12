@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/fingerprint.schema.json",
+  "title": "DocumentFingerprint",
+  "description": "Wire schema for (mtimeMs, byteSize) document conflict detection fingerprints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mtimeMs", "byteSize"],
+  "properties": {
+    "mtimeMs": {
+      "type": "number",
+      "minimum": 0
+    },
+    "byteSize": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

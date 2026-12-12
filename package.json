@@ -1,0 +1,16 @@
+{
+  "name": "fastmd-workspace",
+  "private": true,
+  "license": "MIT",
+  "description": "Open npm workspace root of FastMD (the closed/ tree has its own package.json and lockfile).",
+  "workspaces": [
+    "mallard/packages/*",
+    "mallard/dialects/*",
+    "mallard/meta",
+    "packages/platform/*",
+    "packages/surfaces/*",
+    "packages/endpoints/desktop/*",
+    "packages/endpoints/mobile/*",
+    "packages/edition-wiring"
+  ]
+}

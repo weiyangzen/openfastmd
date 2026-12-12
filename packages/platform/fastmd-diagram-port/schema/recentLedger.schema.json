@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/recentLedger.schema.json",
+  "title": "RecentLedger",
+  "description": "Wire schema for the host recent-documents ledger exposed to the shell without raw host paths.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entryId", "displayName", "redactedPath", "lastOpenedAt", "missing"],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "redactedPath": {
+            "type": "string",
+            "minLength": 1,
+            "not": {
+              "pattern": "^([/\\\\]|[A-Za-z]:)"
+            }
+          },
+          "lastOpenedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$"
+          },
+          "missing": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

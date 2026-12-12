@@ -1,0 +1,5 @@
+%% expect-error: E_SEARCH_NEGATIVE_VISITS
+searchTree TD
+  mode: mcts
+  s0 "Root" [N=10, V=0.5, status=active]
+    s1 "Child" [N=-3, V=0.2, P=0.5, status=expanded]

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""artifact_chroma <root> [path ...] [--tokens]
+
+CANON-BW-OPEN-COLOR-CLOSED: every colour in SVG/HTML/CSS artifacts must have chroma 0 (r == g == b:
+white, black, neutral greys). Checked forms: #rgb/#rgba/#rrggbb/#rrggbbaa, rgb()/rgba(), hsl()/hsla(),
+hwb(), lab()/lch()/oklab()/oklch(), color(srgb ...), and all CSS named colours. Colours are read in
+CSS contexts only: whole .css files, <style> blocks, style="..." attributes and SVG/HTML presentation
+attributes (fill, stroke, color, stop-color, flood-color, lighting-color, background, bgcolor) so text
+and URL fragments are never mistaken for colours. Fails when no artifact file is found at all.
+--tokens additionally scans source tokens (mallard/** and open surfaces: "own source tokens must not
+carry chroma > 0"): string literals in .ts/.tsx/.js/.jsx/.mjs/.cjs/.json/.vue/.svelte files are read
+as CSS values (hex, colour functions, and named colours after a CSS property); in this mode finding no
+artifact is not an error.
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+NAMED = {  # CSS Color Module 4 named colours -> (r, g, b)
+    "aliceblue": (240, 248, 255), "antiquewhite": (250, 235, 215), "aqua": (0, 255, 255), "aquamarine": (127, 255, 212),
+    "azure": (240, 255, 255), "beige": (245, 245, 220), "bisque": (255, 228, 196), "black": (0, 0, 0),
+    "blanchedalmond": (255, 235, 205), "blue": (0, 0, 255), "blueviolet": (138, 43, 226), "brown": (165, 42, 42),
+    "burlywood": (222, 184, 135), "cadetblue": (95, 158, 160), "chartreuse": (127, 255, 0), "chocolate": (210, 105, 30),
+    "coral": (255, 127, 80), "cornflowerblue": (100, 149, 237), "cornsilk": (255, 248, 220), "crimson": (220, 20, 60),
+    "cyan": (0, 255, 255), "darkblue": (0, 0, 139), "darkcyan": (0, 139, 139), "darkgoldenrod": (184, 134, 11),
+    "darkgray": (169, 169, 169), "darkgreen": (0, 100, 0), "darkgrey": (169, 169, 169), "darkkhaki": (189, 183, 107),
+    "darkmagenta": (139, 0, 139), "darkolivegreen": (85, 107, 47), "darkorange": (255, 140, 0), "darkorchid": (153, 50, 204),
+    "darkred": (139, 0, 0), "darksalmon": (233, 150, 122), "darkseagreen": (143, 188, 143), "darkslateblue": (72, 61, 139),
+    "darkslategray": (47, 79, 79), "darkslategrey": (47, 79, 79), "darkturquoise": (0, 206, 209), "darkviolet": (148, 0, 211),
+    "deeppink": (255, 20, 147), "deepskyblue": (0, 191, 255), "dimgray": (105, 105, 105), "dimgrey": (105, 105, 105),
+    "dodgerblue": (30, 144, 255), "firebrick": (178, 34, 34), "floralwhite": (255, 250, 240), "forestgreen": (34, 139, 34),
+    "fuchsia": (255, 0, 255), "gainsboro": (220, 220, 220), "ghostwhite": (248, 248, 255), "gold": (255, 215, 0),
+    "goldenrod": (218, 165, 32), "gray": (128, 128, 128), "green": (0, 128, 0), "greenyellow": (173, 255, 47),
+    "grey": (128, 128, 128), "honeydew": (240, 255, 240), "hotpink": (255, 105, 180), "indianred": (205, 92, 92),
+    "indigo": (75, 0, 130), "ivory": (255, 255, 240), "khaki": (240, 230, 140), "lavender": (230, 230, 250),
+    "lavenderblush": (255, 240, 245), "lawngreen": (124, 252, 0), "lemonchiffon": (255, 250, 205), "lightblue": (173, 216, 230),
+    "lightcoral": (240, 128, 128), "lightcyan": (224, 255, 255), "lightgoldenrodyellow": (250, 250, 210), "lightgray": (211, 211, 211),
+    "lightgreen": (144, 238, 144), "lightgrey": (211, 211, 211), "lightpink": (255, 182, 193), "lightsalmon": (255, 160, 122),
+    "lightseagreen": (32, 178, 170), "lightskyblue": (135, 206, 250), "lightslategray": (119, 136, 153), "lightslategrey": (119, 136, 153),
+    "lightsteelblue": (176, 196, 222), "lightyellow": (255, 255, 224), "lime": (0, 255, 0), "limegreen": (50, 205, 50),
+    "linen": (250, 240, 230), "magenta": (255, 0, 255), "maroon": (128, 0, 0), "mediumaquamarine": (102, 205, 170),
+    "mediumblue": (0, 0, 205), "mediumorchid": (186, 85, 211), "mediumpurple": (147, 112, 219), "mediumseagreen": (60, 179, 113),
+    "mediumslateblue": (123, 104, 238), "mediumspringgreen": (0, 250, 154), "mediumturquoise": (72, 209, 204),
+    "mediumvioletred": (199, 21, 133), "midnightblue": (25, 25, 112), "mintcream": (245, 255, 250), "mistyrose": (255, 228, 225),
+    "moccasin": (255, 228, 181), "navajowhite": (255, 222, 173), "navy": (0, 0, 128), "oldlace": (253, 245, 230),
+    "olive": (128, 128, 0), "olivedrab": (107, 142, 35), "orange": (255, 165, 0), "orangered": (255, 69, 0),
+    "orchid": (218, 112, 214), "palegoldenrod": (238, 232, 170), "palegreen": (152, 251, 152), "paleturquoise": (175, 238, 238),
+    "palevioletred": (219, 112, 147), "papayawhip": (255, 239, 213), "peachpuff": (255, 218, 185), "peru": (205, 133, 63),
+    "pink": (255, 192, 203), "plum": (221, 160, 221), "powderblue": (176, 224, 230), "purple": (128, 0, 128),
+    "rebeccapurple": (102, 51, 153), "red": (255, 0, 0), "rosybrown": (188, 143, 143), "royalblue": (65, 105, 225),
+    "saddlebrown": (139, 69, 19), "salmon": (250, 128, 114), "sandybrown": (244, 164, 96), "seagreen": (46, 139, 87),
+    "seashell": (255, 245, 238), "sienna": (160, 82, 45), "silver": (192, 192, 192), "skyblue": (135, 206, 235),
+    "slateblue": (106, 90, 205), "slategray": (112, 128, 144), "slategrey": (112, 128, 144), "snow": (255, 250, 250),
+    "springgreen": (0, 255, 127), "steelblue": (70, 130, 180), "tan": (210, 180, 140), "teal": (0, 128, 128),
+    "thistle": (216, 191, 216), "tomato": (255, 99, 71), "turquoise": (64, 224, 208), "violet": (238, 130, 238),
+    "wheat": (245, 222, 179), "white": (255, 255, 255), "whitesmoke": (245, 245, 245), "yellow": (255, 255, 0),
+    "yellowgreen": (154, 205, 50),
+}
+CHROMATIC_NAMES = sorted((n for n, (r, g, b) in NAMED.items() if not r == g == b), key=len, reverse=True)
+NAME_RE = re.compile(r"(?<![\w-])(" + "|".join(CHROMATIC_NAMES) + r")(?![\w-])", re.I)
+HEX_RE = re.compile(r"(?<![\w&(\x27\x22])#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-zA-Z_-])")
+FUNC_RE = re.compile(r"\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(\s*([^)]*)\)", re.I)
+ATTR_RE = re.compile(r"\b(fill|stroke|color|stop-color|flood-color|lighting-color|background|bgcolor|style)\s*=\s*(\"[^\"]*\"|'[^']*')", re.I)
+STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>(.*?)</style>", re.I | re.S)
+ARTIFACT_EXTS = {".svg", ".html", ".htm", ".xhtml", ".css"}
+TOKEN_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".vue", ".svelte"}
+STRING_RE = re.compile(r"""(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1""")
+PROP_NAME_RE = re.compile(r"(?:fill|stroke|color|background(?:-color)?|border(?:-[a-z]+)?-color|stop-color|outline-color)\s*:\s*([a-z]+)", re.I)
+
+
+def num(tok, scale=255.0):
+    tok = tok.strip()
+    if tok.endswith("%"):
+        return float(tok[:-1]) / 100.0 * scale
+    return float(tok)
+
+
+def chromatic_func(name, body):
+    parts = [p for p in re.split(r"[\s,/]+", body.strip()) if p]
+    name = name.lower()
+    try:
+        if name in ("rgb", "rgba"):
+            r, g, b = (round(num(p)) for p in parts[:3])
+            return not r == g == b
+        if name in ("hsl", "hsla"):
+            s, l = num(parts[1], 100.0), num(parts[2], 100.0)
+            return s > 0 and 0 < l < 100
+        if name == "hwb":
+            w, bl = num(parts[1], 100.0), num(parts[2], 100.0)
+            return w + bl < 100
+        if name in ("lab", "oklab"):
+            return abs(num(parts[1], 1.0)) > 1e-9 or abs(num(parts[2], 1.0)) > 1e-9
+        if name in ("lch", "oklch"):
+            return abs(num(parts[1], 1.0)) > 1e-9
+        if name == "color":
+            vals = [num(p, 1.0) for p in parts[1:4]]
+            return len(vals) == 3 and not vals[0] == vals[1] == vals[2]
+    except (ValueError, IndexError):
+        return False  # var(), calc(), none: not a literal colour
+    return False
+
+
+def scan_css(text, offset, full, rel, rep):
+    for m in HEX_RE.finditer(text):
+        h = m.group(1)
+        h = "".join(c * 2 for c in h[:3]) if len(h) in (3, 4) else h[:6]
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        if not r == g == b:
+            rep.add(rel, fmscan.line_of(full, offset + m.start()), "chroma", f"#{m.group(1)} has chroma > 0")
+    for m in FUNC_RE.finditer(text):
+        if chromatic_func(m.group(1), m.group(2)):
+            rep.add(rel, fmscan.line_of(full, offset + m.start()), "chroma", f"{m.group(0)[:60]} has chroma > 0")
+    for m in NAME_RE.finditer(text):
+        rep.add(rel, fmscan.line_of(full, offset + m.start()), "chroma", f"named colour '{m.group(1)}' has chroma > 0")
+
+
+def css_values(text):
+    """Yield (offset, value) of declaration values in a stylesheet, skipping selectors and comments."""
+    clean = re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), text, flags=re.S)
+    for m in re.finditer(r"(?<![\w-])([-\w]+)\s*:\s*([^;{}]*)", clean):
+        if clean[m.end():m.end() + 1] == "{":
+            continue  # a selector with a pseudo-class (a:hover {) or a media query, not a declaration
+        yield m.start(2), m.group(2)
+
+
+def scan_tokens(text, rel, rep):
+    for m in STRING_RE.finditer(text):
+        body, off = m.group(2), m.start(2)
+        for h in HEX_RE.finditer(body):
+            x = h.group(1)
+            x = "".join(c * 2 for c in x[:3]) if len(x) in (3, 4) else x[:6]
+            if not int(x[0:2], 16) == int(x[2:4], 16) == int(x[4:6], 16):
+                rep.add(rel, fmscan.line_of(text, off + h.start()), "chroma-token", f"#{h.group(1)} has chroma > 0")
+        for f in FUNC_RE.finditer(body):
+            if chromatic_func(f.group(1), f.group(2)):
+                rep.add(rel, fmscan.line_of(text, off + f.start()), "chroma-token", f"{f.group(0)[:60]} has chroma > 0")
+        for n in PROP_NAME_RE.finditer(body):
+            rgb = NAMED.get(n.group(1).lower())
+            if rgb and not rgb[0] == rgb[1] == rgb[2]:
+                rep.add(rel, fmscan.line_of(text, off + n.start()), "chroma-token", f"named colour '{n.group(1)}' has chroma > 0")
+
+
+def main(argv):
+    tokens = "--tokens" in argv
+    root, paths = fmscan.parse_cli([a for a in argv if a != "--tokens"], __doc__)
+    rep = fmscan.Report("artifact_chroma")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        ext = os.path.splitext(rel)[1].lower()
+        if tokens and ext in TOKEN_EXTS:
+            text = fmscan.read_text(root, rel)
+            if text is not None:
+                scan_tokens(text, rel, rep)
+            continue
+        if ext not in ARTIFACT_EXTS:
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        if ext == ".css":
+            for off, val in css_values(text):
+                scan_css(val, off, text, rel, rep)
+            continue
+        for m in STYLE_BLOCK_RE.finditer(text):
+            for off, val in css_values(m.group(1)):
+                scan_css(val, m.start(1) + off, text, rel, rep)
+        for m in ATTR_RE.finditer(text):
+            val = m.group(2)[1:-1]
+            scan_css(val, m.start(2) + 1, text, rel, rep)
+    if checked == 0 and not tokens:
+        rep.add(".", 0, "no-artifacts", "no SVG/HTML/CSS artifact found under the scanned paths")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

@@ -1,0 +1,58 @@
+export type {
+  AndroidBridgeObjectLike,
+  AndroidWebViewTransportOptions,
+  AppDataResponse,
+  BridgeEndpoint,
+  BridgeEventListener,
+  BridgeEventMap,
+  BridgeEventType,
+  BridgeRequestHandler,
+  BridgeRequestMap,
+  BridgeRequestType,
+  BridgeTransport,
+  BrowserDirectTransportOptions,
+  BrowserMessageTargetLike,
+  HostBridgeTransport,
+  HostKind,
+  HostTransportConfig,
+  LoadDocumentRequest,
+  LoadDocumentResponse,
+  RecentLedgerRequest,
+  TauriIpcBridgeTransport,
+  TauriIpcTransportOptions,
+  WKScriptMessageHandlerLike,
+  WKWebViewLike,
+  WKWebViewTransportOptions,
+} from './protocol.ts';
+
+export {
+  assertValidBridgeEnvelope,
+  assertValidBridgePayload,
+  BRIDGE_EVENT_TYPES,
+  BRIDGE_PROTOCOL_VERSION,
+  BRIDGE_REQUEST_TYPES,
+  cloneWireValue,
+  createAndroidWebViewTransport,
+  createBridgeInvalidError,
+  createBrowserDirectTransport,
+  createCodedBridgeError,
+  createHostTransport,
+  createIOSWKWebViewTransport,
+  createMacOSWKWebViewTransport,
+  createTauriIpcTransport,
+  createTransportBridgeEndpoint,
+  HOST_KINDS,
+  isPlainObject,
+  validateBridgeMessage,
+  validateBridgePayload,
+} from './protocol.ts';
+
+export type {
+  MemoryBridge,
+  MemoryBridgeOptions,
+  MemoryHost,
+  MemoryHostOptions,
+  MemoryHostStats,
+} from './memory_bridge.ts';
+
+export { createMemoryBridge, createMemoryHost } from './memory_bridge.ts';

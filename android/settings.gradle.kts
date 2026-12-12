@@ -14,7 +14,8 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        if (providers.gradleProperty("fastmd.useChinaMavenMirror").map(String::toBoolean).getOrElse(false)) {
+        val useMirror = providers.gradleProperty("fastmd.useChinaMavenMirror").map(String::toBoolean).getOrElse(false)
+        if (useMirror || gradle.startParameter.isOffline) {
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/central")
         }
@@ -30,5 +31,11 @@ include(
     ":core",
     ":feature:reader",
     ":feature:library",
+    ":feature:history",
     ":feature:settings",
 )
+
+gradle.beforeProject {
+    val rel = if (path == ":") "root" else path.removePrefix(":").replace(':', '/')
+    layout.buildDirectory.set(java.io.File(rootDir, ".build/$rel"))
+}

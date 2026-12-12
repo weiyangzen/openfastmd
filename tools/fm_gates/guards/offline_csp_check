@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""offline_csp_check <root> [path ...]
+
+Strict offline CSP (CANON-SECURITY-NONREGRESSION, coupled_canvas_linkage_spec.md section 3) for every
+HTML document (and every tauri*.conf.json security.csp) under the scanned paths:
+  * a CSP is declared (<meta http-equiv="Content-Security-Policy" content=...> / tauri app.security.csp);
+  * default-src is present and only 'none' or 'self' (plus nonces/hashes);
+  * effective connect-src, frame-src and object-src are 'none';
+  * no directive allows a remote source: *, http:, https:, ws:, wss:, ftp:, a host name, or any
+    http(s)/ws(s) URL ('self', 'none', nonces/hashes, data:, blob: and custom app schemes are local);
+  * no 'unsafe-eval' anywhere and no 'unsafe-inline' in script-src;
+  * no remote <script src>, <link href>, <img src>, <iframe src>, @import or url(http...) in HTML or in
+    CSS files next to it; no eval( / new Function( / string setTimeout in inline <script> blocks or on*= handlers.
+Fails when no HTML document is found at all (nothing was built).
+"""
+import json
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+META = re.compile(r"""<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>""", re.I)
+CONTENT = re.compile(r"""content\s*=\s*("([^"]*)"|'([^']*)')""", re.I)
+REMOTE_TAG = re.compile(r"""<(script|link|img|iframe|source|video|audio|embed|object)\b[^>]*\b(src|href|data)\s*=\s*["']?\s*((?:https?:)?//[^"'\s>]+)""", re.I)
+REMOTE_CSS = re.compile(r"""@import\s+(?:url\()?\s*["']?(?:https?:)?//|url\(\s*["']?(?:https?:)?//""", re.I)
+INLINE_SCRIPT = re.compile(r"<script\b(?![^>]*\bsrc\s*=)[^>]*>(.*?)</script>", re.I | re.S)
+HANDLER = re.compile(r"""\son\w+\s*=\s*("[^"]*"|'[^']*')""", re.I)
+EVAL = re.compile(r"(?<![\w$.])eval\s*\(|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['\"`]")
+LOCAL_SOURCES = {"'self'", "'none'", "data:", "blob:", "'strict-dynamic'", "'report-sample'", "'unsafe-hashes'"}
+REMOTE_SCHEMES = ("http:", "https:", "ws:", "wss:", "ftp:")
+NONE_REQUIRED = ("connect-src", "frame-src", "object-src")
+
+
+def parse_csp(policy):
+    out = {}
+    for part in policy.split(";"):
+        toks = part.split()
+        if toks:
+            out.setdefault(toks[0].lower(), [t for t in toks[1:]])
+    return out
+
+
+def check_policy(policy, where, line, rep):
+    d = parse_csp(policy)
+    default = d.get("default-src")
+    if default is None:
+        rep.add(where, line, "csp-default", "default-src missing")
+    elif not default or any(t.lower() not in ("'none'", "'self'") and not t.startswith(("'nonce-", "'sha")) for t in default):
+        rep.add(where, line, "csp-default", f"default-src must be 'none' or 'self', got {' '.join(default)}")
+    for name in NONE_REQUIRED:
+        eff = d[name] if name in d else d.get("child-src", default) if name == "frame-src" else default
+        if eff is None or [t.lower() for t in eff] != ["'none'"]:
+            rep.add(where, line, "csp-none", f"effective {name} must be 'none', got {' '.join(eff or ['<unset>'])}")
+    for name, toks in d.items():
+        for t in toks:
+            tl = t.lower()
+            if tl == "'unsafe-eval'":
+                rep.add(where, line, "csp-eval", f"{name} allows 'unsafe-eval'")
+            elif tl == "'unsafe-inline'" and name in ("script-src", "script-src-elem", "script-src-attr", "default-src"):
+                rep.add(where, line, "csp-inline", f"{name} allows 'unsafe-inline'")
+            elif tl in LOCAL_SOURCES or tl.startswith(("'nonce-", "'sha")) or tl.startswith("'"):
+                continue
+            elif tl == "*" or tl.startswith(REMOTE_SCHEMES) or tl.startswith("//") or "." in tl or tl.startswith("*"):
+                rep.add(where, line, "csp-remote", f"{name} allows remote source {t}")
+            elif not re.match(r"^[a-z][a-z0-9+.-]*:$", tl):
+                rep.add(where, line, "csp-remote", f"{name} allows host source {t}")
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    rep = fmscan.Report("offline_csp_check")
+    docs = 0
+    for rel in fmscan.list_files(root, paths):
+        base = os.path.basename(rel).lower()
+        ext = os.path.splitext(base)[1]
+        if ext not in (".html", ".htm", ".css") and not re.match(r"tauri.*\.conf\.json$", base):
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        if ext == ".css":
+            for m in REMOTE_CSS.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), "remote-css", m.group(0)[:60])
+            continue
+        if base.endswith(".json"):
+            try:
+                conf = json.loads(text)
+            except ValueError:
+                rep.add(rel, 1, "tauri-csp", "unparseable tauri configuration")
+                continue
+            sec = (conf.get("app") or {}).get("security") or conf.get("tauri", {}).get("security") or {}
+            if "csp" not in sec and base != "tauri.conf.json":
+                continue  # platform overlays (tauri.<os>.conf.json) inherit the base CSP
+            csp = sec.get("csp")
+            if isinstance(csp, dict):
+                csp = "; ".join(f"{k} {' '.join(v) if isinstance(v, list) else v}" for k, v in csp.items())
+            if not csp:
+                rep.add(rel, 1, "tauri-csp", "app.security.csp is missing or null")
+            else:
+                check_policy(csp, rel, 1, rep)
+            continue
+        docs += 1
+        metas = list(META.finditer(text))
+        if not metas:
+            rep.add(rel, 1, "csp-missing", "no <meta http-equiv=Content-Security-Policy>")
+        for m in metas:
+            c = CONTENT.search(m.group(0))
+            check_policy((c.group(2) or c.group(3) or "") if c else "", rel, fmscan.line_of(text, m.start()), rep)
+        for m in REMOTE_TAG.finditer(text):
+            rep.add(rel, fmscan.line_of(text, m.start()), "remote-resource", f"<{m.group(1)} {m.group(2)}={m.group(3)[:50]}>")
+        for m in REMOTE_CSS.finditer(text):
+            rep.add(rel, fmscan.line_of(text, m.start()), "remote-css", m.group(0)[:60])
+        for m in INLINE_SCRIPT.finditer(text):
+            for e in EVAL.finditer(m.group(1)):
+                rep.add(rel, fmscan.line_of(text, m.start(1) + e.start()), "inline-eval", e.group(0))
+        for m in HANDLER.finditer(text):
+            if EVAL.search(m.group(1)):
+                rep.add(rel, fmscan.line_of(text, m.start()), "inline-eval", m.group(0).strip()[:60])
+    if docs == 0:
+        rep.add(".", 0, "no-html", "no HTML document found under the scanned paths")
+    rep.finish(docs)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

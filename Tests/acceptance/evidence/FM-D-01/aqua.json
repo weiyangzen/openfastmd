@@ -1,0 +1,60 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-D-01",
+  "host_os": "macos",
+  "host_version": "macOS 26.5.2",
+  "host_arch": "arm64",
+  "session": "aqua",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.mac",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "trigger": "select-space",
+  "recorded_at": "2026-12-09T16:08:28Z",
+  "recorder": "automation",
+  "driver": "ax-cgevent-aqua-probe",
+  "commit": "e060328f191c29c4cf539f38bccb977b7ed3d117",
+  "notes": "Verified against OpenRelease universal build (WebBundle + HostBridge) and concurrent ClosedRelease peer instance on macOS Aqua with Accessibility and Input Monitoring enabled.",
+  "scenarios": [
+    {
+      "name": "selection-change-no-read",
+      "result": "pass",
+      "observation": "Cycled Finder selection across sample.md, other.md, and sample.md without pressing Space; FinderSelectionResolver updated generation snapshots while zero preview windows opened and zero document reads occurred."
+    },
+    {
+      "name": "space-previews-single-md",
+      "result": "pass",
+      "observation": "Pressed Space on single selected sample.md in Finder; OpenFastMD opened one floating preview panel and WKWebView AXWebArea rendered heading, body text, and Mallard diagram badge from WebBundle."
+    },
+    {
+      "name": "space-closes-preview",
+      "result": "pass",
+      "observation": "Pressed Space while sample.md preview was visible; OpenFastMD logged Space toggle close and closed the preview window cleanly (AXWindows count=0)."
+    },
+    {
+      "name": "space-released-zero-selection",
+      "result": "released",
+      "observation": "Cleared Finder selection (selection count=0) and pressed Space; OpenFastMD yielded the key back to Finder without opening any preview window."
+    },
+    {
+      "name": "space-released-multi-selection",
+      "result": "released",
+      "observation": "Selected sample.md and note.txt simultaneously (ambiguousSelection) and pressed Space; OpenFastMD released the key and kept AXWindows count=0."
+    },
+    {
+      "name": "space-released-non-md",
+      "result": "released",
+      "observation": "Selected non-Markdown note.txt (nonMarkdown) and pressed Space; OpenFastMD released Space to Finder Quick Look and kept AXWindows count=0."
+    },
+    {
+      "name": "space-released-text-editing",
+      "result": "released",
+      "observation": "Focused Finder search AXTextField and pressed Space; Finder search field value updated from empty string to single space while OpenFastMD stayed at AXWindows count=0."
+    },
+    {
+      "name": "second-edition-no-trigger",
+      "result": "pass",
+      "observation": "Launched ClosedRelease FastMD while OpenFastMD held fastmd.trigger.v1 mutex; secondary edition logged that OpenFastMD holds the mutex and exited Space listener installation cleanly."
+    }
+  ]
+}

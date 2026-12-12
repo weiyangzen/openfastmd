@@ -1,0 +1,17 @@
+{
+  "name": "@fastmd/history",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Offline local history ledger, Trie prefix + BM25 search index, and path-redacted diagnostics for FastMD hosts.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastmd/diagram-port": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  }
+}

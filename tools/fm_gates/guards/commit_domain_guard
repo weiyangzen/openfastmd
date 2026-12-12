@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""commit_domain_guard <root> [<rev-range>]
+
+canon/three_repo_sync_contract.md section 3: every commit touches exactly one domain
+  mallard  = mallard/
+  private  = closed/, Docs/refactor/, Docs/zenlayout/, sync/
+  open     = every other path
+and the message of every commit touching the open or mallard domain passes the leak patterns of
+head_leak_scan plus closed package/scope names and closed preset ids (closed_symbol_scan).
+Commits reachable from tag archive/pre-mallard-refactor-v0 (inclusive) are exempt. Merge commits are
+checked against their first parent. Default <rev-range>: archive/pre-mallard-refactor-v0..HEAD
+(a missing tag is an error, never a silent pass).
+
+Case-file mode (the guard's own fixtures, only when no <rev-range> is given and <root> is not a git
+work-tree top level): <root>/commits.json = [{"id": .., "message": .., "paths": [..]}, ...].
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+TAG = "archive/pre-mallard-refactor-v0"
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_guard(name):
+    loader = importlib.machinery.SourceFileLoader(name, os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def domain(path):
+    if path.startswith("mallard/"):
+        return "mallard"
+    if path.startswith(fmscan.PRIVATE_PREFIXES):
+        return "private"
+    return "open"
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, check=True,
+                          errors="replace").stdout
+
+
+def commits_from_git(root, rng):
+    try:
+        if TAG not in rng:
+            git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{TAG}^{{commit}}")
+        revs = git(root, "rev-list", "--reverse", rng, "--not", f"refs/tags/{TAG}").split()
+    except subprocess.CalledProcessError as e:
+        fmscan.die(f"commit_domain_guard: cannot resolve {rng} / tag {TAG}: {e.stderr.strip()}")
+    out = []
+    for c in revs:
+        msg = git(root, "log", "-1", "--format=%B", c)
+        paths = git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "--diff-merges=first-parent", c).split("\n")
+        out.append({"id": c[:12], "message": msg, "paths": sorted({p for p in paths if p})})
+    return out
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        fmscan.die(__doc__)
+    root = os.path.abspath(argv[1])
+    if len(argv) >= 3:
+        commits = commits_from_git(root, argv[2])
+    elif not fmscan.is_repo_root(root) and os.path.isfile(os.path.join(root, "commits.json")):
+        commits = json.load(open(os.path.join(root, "commits.json"), encoding="utf-8"))
+    else:
+        commits = commits_from_git(root, f"{TAG}..HEAD")
+    leak = load_guard("head_leak_scan")
+    closed = load_guard("closed_symbol_scan")
+    presets = fmscan.closed_preset_ids(root)
+    closed_rules = [rx for _, rx in closed.RULES[:2]]
+    if presets:
+        closed_rules.append(re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, presets)) + r")(?![\w-])"))
+    rep = fmscan.Report("commit_domain_guard")
+    for c in commits:
+        doms = sorted({domain(p) for p in c["paths"]})
+        if len(doms) > 1:
+            rep.add(c["id"], 0, "multi-domain", f"touches {', '.join(doms)}: " + ", ".join(c["paths"][:4]))
+        if set(doms) & {"open", "mallard"}:
+            for _off, rule, match in leak.leaks(c["message"]):
+                rep.add(c["id"], 0, f"message-{rule}", match[:60])
+            for rx in closed_rules:
+                for m in rx.finditer(c["message"]):
+                    rep.add(c["id"], 0, "message-closed-symbol", m.group(0)[:60])
+    rep.finish(len(commits))
+
+
+if __name__ == "__main__":
+    main(sys.argv)

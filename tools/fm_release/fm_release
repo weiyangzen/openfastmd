@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""fm_release: the single derivation of version and edition identity (canon/build_matrix.md section 5).
+
+Sources: VERSION (SemVer 2.0.0) and release/identity.json; cells come from release/matrix.json.
+Every toolchain identifier and version is derived here; nothing is hand-written elsewhere.
+
+  fm_release check [--strict] [--json]
+      Validate VERSION, release/identity.json and release/matrix.json, then report version/identifier
+      drift of the product manifests (Cargo, Tauri, Xcode/Info.plist, Android Gradle, ui/ and the Tauri
+      package.json). Exit 1 on a malformed source; drift is reported but only fails with --strict.
+  fm_release derive --edition <open|closed> --host <host> [--arch <arch>] [--format env|json]
+      Print the derived identity/version of one (edition, host).
+  fm_release apply --edition <e> --host <h> --target <dir> [--arch <a>]
+      Write the derived values into a build staging copy: fastmd-release.json, host override files
+      (tauri.conf.override.json, xcodebuild.args, fastmd-gradle.properties) and every recognised manifest
+      found under <dir>. Refuses any target inside the source tree except below build/.
+  fm_release cells [--all] [--runner <name>]      cell ids (ship cells unless --all), one per line
+  fm_release cell --cell <id> [--edition <e>] [--format env|json]   one cell plus its derived identity
+  fm_release cell-json --cell <id> [--edition <e>]                  the cell.json of Tests/acceptance/API_CONTRACT.md
+"""
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+
+sys.dont_write_bytecode = True
+ROOT = os.path.abspath(os.environ.get("FM_REPO_ROOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+                    r"(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?"
+                    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
+ID_FIELDS = ["macosBundleId", "iosBundleId", "androidApplicationId", "tauriIdentifier"]
+EDITION_FIELDS = ["displayName", "idPrefix", *ID_FIELDS, "debPackage", "installerBasename", "logDirName", "appDataDirName"]
+REVERSE_DNS = re.compile(r"^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$")
+HOST_APP_ID = {"macos": "macosBundleId", "ios": "iosBundleId", "android": "androidApplicationId",
+               "windows": "tauriIdentifier", "ubuntu": "tauriIdentifier", "web": None}
+TAURI_HOSTS = {"windows", "ubuntu"}
+APPLE_HOSTS = {"macos", "ios"}
+
+
+class SourceError(Exception):
+    pass
+
+
+def rel(*parts):
+    return os.path.join(ROOT, *parts)
+
+
+def read_json(path):
+    try:
+        with open(rel(path), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise SourceError(f"{path}: {e}")
+
+
+def load_version():
+    try:
+        text = open(rel("VERSION"), encoding="utf-8").read()
+    except OSError as e:
+        raise SourceError(f"VERSION: {e}")
+    v = text.strip()
+    if text != v + "\n" and text != v:
+        raise SourceError("VERSION: must hold exactly one version string")
+    m = SEMVER.match(v)
+    if not m:
+        raise SourceError(f"VERSION: {v!r} is not SemVer 2.0.0")
+    return v, m
+
+
+def build_number(m):
+    """Monotonic integer for Android versionCode / Apple CFBundleVersion: MMmmpp + 2-digit pre-release slot (99 = release)."""
+    major, minor, patch, pre = int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4)
+    if minor > 99 or patch > 99:
+        raise SourceError("VERSION: minor and patch must be <= 99 to derive a build number")
+    slot = 99
+    if pre:
+        nums = [int(p) for p in pre.split(".") if p.isdigit()]
+        slot = min(nums[-1], 98) if nums else 0
+    return ((major * 100 + minor) * 100 + patch) * 100 + slot
+
+
+def check_identity(identity):
+    errs = []
+    if identity.get("schema_version") != 1:
+        errs.append("schema_version must be 1")
+    if identity.get("version_source") != "VERSION":
+        errs.append("version_source must be VERSION")
+    derivation = identity.get("derivation")
+    if not isinstance(derivation, dict) or set(derivation) != set(ID_FIELDS):
+        errs.append(f"derivation must define exactly {ID_FIELDS}")
+        derivation = {}
+    for field, tmpl in derivation.items():
+        if not isinstance(tmpl, str) or not re.fullmatch(r"\{idPrefix\}\.[a-z][a-z0-9]*", tmpl):
+            errs.append(f"derivation.{field} must be '{{idPrefix}}.<lowercase suffix>'")
+    eds = identity.get("editions")
+    if not isinstance(eds, dict) or set(eds) != {"open", "closed"}:
+        return errs + ["editions must be exactly {open, closed}"]
+    for name, block in eds.items():
+        if not isinstance(block, dict):
+            errs.append(f"editions.{name} must be an object")
+            continue
+        missing = [k for k in EDITION_FIELDS if not isinstance(block.get(k), str) or not block.get(k)]
+        extra = sorted(set(block) - set(EDITION_FIELDS))
+        if missing or extra:
+            errs.append(f"editions.{name}: missing/empty {missing}, unknown {extra}")
+            continue
+        for field in ["idPrefix", *ID_FIELDS]:
+            if not REVERSE_DNS.match(block[field]):
+                errs.append(f"editions.{name}.{field} {block[field]!r} is not a lowercase reverse-DNS identifier")
+        for field, tmpl in derivation.items():
+            want = tmpl.replace("{idPrefix}", block["idPrefix"])
+            if block[field] != want:
+                errs.append(f"editions.{name}.{field} {block[field]!r} != derived {want!r}")
+        for field in ("debPackage", "installerBasename"):
+            if not re.fullmatch(r"[a-z0-9][a-z0-9+.-]+", block[field]):
+                errs.append(f"editions.{name}.{field} {block[field]!r} is not a valid package name")
+    if not errs:
+        shared = [k for k in EDITION_FIELDS if eds["open"][k] == eds["closed"][k]]
+        if shared:
+            errs.append(f"open and closed share identity fields {shared} (the editions must coexist)")
+    return errs
+
+
+def check_matrix(matrix, identity):
+    errs = []
+    editions, hosts, runners = set(matrix.get("editions", [])), set(matrix.get("hosts", [])), set(matrix.get("runners", {}))
+    if editions != set(identity.get("editions", {})):
+        errs.append("matrix editions differ from identity.json editions")
+    if set(hosts) != set(HOST_APP_ID):
+        errs.append(f"matrix hosts must be {sorted(HOST_APP_ID)}")
+    seen = set()
+    for c in matrix.get("cells", []):
+        cid = c.get("id", "?")
+        if cid in seen:
+            errs.append(f"duplicate cell id {cid}")
+        seen.add(cid)
+        if c.get("edition") not in editions | {"any"}:
+            errs.append(f"{cid}: unknown edition {c.get('edition')!r}")
+        if c.get("host") not in hosts:
+            errs.append(f"{cid}: unknown host {c.get('host')!r}")
+        for key in ("build_runner", "verify_runner", "build_fallback_runner"):
+            if key in c and c[key] not in runners:
+                errs.append(f"{cid}: {key} {c[key]!r} is not a declared runner")
+        if c.get("status") not in ("ship", "dev"):
+            errs.append(f"{cid}: status must be ship or dev")
+    return errs
+
+
+def sources():
+    version, m = load_version()
+    identity, matrix = read_json("release/identity.json"), read_json("release/matrix.json")
+    errs = check_identity(identity) + check_matrix(matrix, identity)
+    if errs:
+        raise SourceError("; ".join(errs))
+    return version, m, identity, matrix
+
+
+def derive(edition, host, arch=None):
+    version, m, identity, _ = sources()
+    if edition not in identity["editions"]:
+        raise SourceError(f"unknown edition {edition!r}")
+    if host not in HOST_APP_ID:
+        raise SourceError(f"unknown host {host!r}")
+    e = identity["editions"][edition]
+    app_field = HOST_APP_ID[host]
+    out = {
+        "edition": edition, "host": host, "version": version,
+        "versionCore": ".".join(m.group(i) for i in (1, 2, 3)), "buildNumber": build_number(m),
+        "displayName": e["displayName"], "idPrefix": e["idPrefix"], "appId": e[app_field] if app_field else "",
+        "debPackage": e["debPackage"], "installerBasename": e["installerBasename"],
+        "logDirName": e["logDirName"], "appDataDirName": e["appDataDirName"],
+    }
+    if arch:
+        out["arch"] = arch
+        out["artifactBasename"] = f"{e['installerBasename']}-{version}-{arch}"
+    return out
+
+
+def env_name(key):
+    return "FASTMD_" + re.sub(r"(?<!^)([A-Z])", r"_\1", key).upper()
+
+
+def emit(data, fmt):
+    if fmt == "json":
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        for k, v in data.items():
+            if not isinstance(v, (list, dict)):
+                print(f"{env_name(k)}={shlex.quote(str(v))}")
+
+
+# ---------------------------------------------------------------- manifests (check drift / apply to a copy)
+
+def toml_section_values(text, key):
+    """[(section, value, span)] of `key = "..."` per TOML table."""
+    out, section = [], ""
+    for m in re.finditer(r"(?m)^\s*\[([^\]]+)\]\s*$|^\s*" + re.escape(key) + r"\s*=\s*\"([^\"]*)\"", text):
+        if m.group(1) is not None:
+            section = m.group(1).strip()
+        else:
+            out.append((section, m.group(2), m.span(2)))
+    return out
+
+
+def workspace_members():
+    text = open(rel("Cargo.toml"), encoding="utf-8").read()
+    block = re.search(r"members\s*=\s*\[(.*?)\]", text, re.S)
+    return re.findall(r"\"([^\"]+)\"", block.group(1)) if block else []
+
+
+def manifest_values():
+    """Yield (manifest, field, kind, value): kind is 'version', 'version-core' or an identity field."""
+    def opt(path):
+        return os.path.isfile(rel(path))
+    if opt("Cargo.toml"):
+        for sec, val, _ in toml_section_values(open(rel("Cargo.toml"), encoding="utf-8").read(), "version"):
+            if sec == "workspace.package":
+                yield "Cargo.toml", "workspace.package.version", "version", val
+        for member in workspace_members():
+            p = f"{member}/Cargo.toml"
+            if opt(p):
+                for sec, val, _ in toml_section_values(open(rel(p), encoding="utf-8").read(), "version"):
+                    if sec == "package":
+                        yield p, "package.version", "version", val
+    tauri = "apps/desktop-tauri/src-tauri/tauri.conf.json"
+    if opt(tauri):
+        t = read_json(tauri)
+        yield tauri, "version", "version", t.get("version", "")
+        yield tauri, "identifier", "tauriIdentifier", t.get("identifier", "")
+    for p in ("ui/package.json", "apps/desktop-tauri/package.json"):
+        if opt(p):
+            yield p, "version", "version", read_json(p).get("version", "")
+    for p, field in (("apps/macos/FastMD.xcodeproj/project.pbxproj", "macosBundleId"), ("ios/FastMDMobile.xcodeproj/project.pbxproj", "iosBundleId")):
+        if opt(p):
+            text = open(rel(p), encoding="utf-8").read()
+            for val in sorted(set(re.findall(r"MARKETING_VERSION = \"?([^\";]+)\"?;", text))):
+                yield p, "MARKETING_VERSION", "version-core", val
+            for val in sorted(set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = \"?([^\";]+)\"?;", text))):
+                if not val.lower().endswith("tests"):
+                    yield p, "PRODUCT_BUNDLE_IDENTIFIER", field, val
+    if opt("Scripts/generate_xcodeproj.rb"):
+        for val in re.findall(r"MARKETING_VERSION'\]\s*=\s*'([^']+)'", open(rel("Scripts/generate_xcodeproj.rb"), encoding="utf-8").read()):
+            yield "Scripts/generate_xcodeproj.rb", "MARKETING_VERSION", "version-core", val
+    for p in ("apps/macos/Info.plist",):
+        if opt(p):
+            text = open(rel(p), encoding="utf-8").read()
+            m = re.search(r"<key>CFBundleShortVersionString</key>\s*<string>([^<]*)</string>", text)
+            if m and "$(" not in m.group(1):
+                yield p, "CFBundleShortVersionString", "version-core", m.group(1)
+    gradle = "android/app/build.gradle.kts"
+    if opt(gradle):
+        text = open(rel(gradle), encoding="utf-8").read()
+        for m in re.finditer(r"versionName\s*=\s*\"([^\"]*)\"", text):
+            yield gradle, "versionName", "version", m.group(1)
+        for m in re.finditer(r"applicationId\s*=\s*\"([^\"]*)\"", text):
+            yield gradle, "applicationId", "androidApplicationId", m.group(1)
+
+
+def drift_report(version, m, identity):
+    core = ".".join(m.group(i) for i in (1, 2, 3))
+    rows = []
+    for path, field, kind, val in manifest_values():
+        if kind == "version":
+            want, ok = version, val == version
+        elif kind == "version-core":
+            want, ok = core, val == core
+        else:
+            allowed = sorted(identity["editions"][e][kind] for e in identity["editions"])
+            want, ok = " | ".join(allowed) + " (injected per cell)", val in allowed
+        rows.append({"manifest": path, "field": field, "value": val, "expected": want, "drift": not ok})
+    return rows
+
+
+def cmd_check(args):
+    try:
+        version, m, identity, matrix = sources()
+    except SourceError as e:
+        print(f"fm_release check: FAIL {e}", file=sys.stderr)
+        return 1
+    rows = drift_report(version, m, identity)
+    drift = [r for r in rows if r["drift"]]
+    ship = sum(1 for c in matrix["cells"] if c["status"] == "ship")
+    if args.json:
+        print(json.dumps({"version": version, "ship_cells": ship, "manifests": rows, "drift": len(drift)}, indent=2))
+    else:
+        print(f"VERSION {version} (SemVer ok); identity.json ok (open/closed, derivation rules hold); matrix.json ok ({ship} ship cells)")
+        for r in rows:
+            print(f"  {'DRIFT' if r['drift'] else 'ok   '} {r['manifest']} {r['field']} = {r['value']!r} (expected {r['expected']})")
+        print(f"{len(drift)} drifting value(s) of {len(rows)}" + (" -> FAIL (--strict)" if drift and args.strict else
+              ("; reported only (use --strict to fail)" if drift else "")))
+    return 1 if (args.strict and drift) else 0
+
+
+def inside(path, parent):
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return path == parent or path.startswith(parent + os.sep)
+
+
+def patch_file(path, subs):
+    """subs: [(regex, replacement-fn)]; returns True when the file changed."""
+    text = open(path, encoding="utf-8").read()
+    new = text
+    for rx, fn in subs:
+        new = re.sub(rx, fn, new)
+    if new != text:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new)
+    return new != text
+
+
+def apply_manifests(target, d):
+    changed = []
+    app_id, ver, core, num = d["appId"], d["version"], d["versionCore"], str(d["buildNumber"])
+    keep = lambda m, val: m.group(1) + val + m.group(3)  # noqa: E731
+    for dirpath, dirnames, files in os.walk(target):
+        dirnames[:] = [x for x in dirnames if x not in ("node_modules", "target", ".git", ".build", "build", "DerivedData")]
+        for name in files:
+            p = os.path.join(dirpath, name)
+            subs = []
+            if name == "tauri.conf.json":
+                conf = json.load(open(p, encoding="utf-8"))
+                conf.update({"version": ver, "productName": d["displayName"]})
+                if app_id and d["host"] in TAURI_HOSTS:
+                    conf["identifier"] = app_id
+                json.dump(conf, open(p, "w", encoding="utf-8"), indent=2)
+                changed.append(p)
+                continue
+            if name == "package.json":
+                subs = [(r'(\A\{[^{}]*?"version"\s*:\s*")([^"]*)(")', lambda m: keep(m, ver))]
+            elif name == "Cargo.toml":
+                subs = [(r'(?ms)^(\[(?:package|workspace\.package)\][^\[]*?^version\s*=\s*")([^"]*)(")', lambda m: keep(m, ver))]
+            elif name == "Info.plist":
+                vals = {"CFBundleShortVersionString": core, "CFBundleVersion": num, "CFBundleDisplayName": d["displayName"]}
+                if app_id and d["host"] in APPLE_HOSTS:
+                    vals["CFBundleIdentifier"] = app_id
+                subs = [(r"(<key>" + k + r"</key>\s*<string>)([^<]*)(</string>)", (lambda v: lambda m: keep(m, v))(v)) for k, v in vals.items()]
+            elif name == "project.pbxproj":
+                subs = [(r"(MARKETING_VERSION = \"?)([^\";]+)(\"?;)", lambda m: keep(m, core)),
+                        (r"(CURRENT_PROJECT_VERSION = \"?)([^\";]+)(\"?;)", lambda m: keep(m, num))]
+                if app_id and d["host"] in APPLE_HOSTS:
+                    subs.append((r"(PRODUCT_BUNDLE_IDENTIFIER = \"?)([^\";]+)(\"?;)",
+                                 lambda m: keep(m, app_id + ".tests" if m.group(2).lower().endswith("tests") else app_id)))
+            elif name == "build.gradle.kts":
+                subs = [(r'(versionName\s*=\s*")([^"]*)(")', lambda m: keep(m, ver)),
+                        (r"(versionCode\s*=\s*)(\d+)()", lambda m: keep(m, num))]
+                if app_id and d["host"] == "android":
+                    subs.append((r'(applicationId\s*=\s*")([^"]*)(")', lambda m: keep(m, app_id)))
+            if subs and patch_file(p, subs):
+                changed.append(p)
+    return changed
+
+
+def cmd_apply(args):
+    target = os.path.abspath(args.target)
+    if inside(target, ROOT) and not inside(target, rel("build")):
+        print(f"fm_release apply: refusing {target}: inside the source tree (use a staging copy under build/ or outside the repo)", file=sys.stderr)
+        return 2
+    d = derive(args.edition, args.host, args.arch)
+    os.makedirs(target, exist_ok=True)
+    changed = apply_manifests(target, d)
+    written = [os.path.join(target, "fastmd-release.json")]
+    json.dump(d, open(written[0], "w", encoding="utf-8"), indent=2)
+    if args.host in TAURI_HOSTS:
+        written.append(os.path.join(target, "tauri.conf.override.json"))
+        json.dump({"productName": d["displayName"], "version": d["version"], "identifier": d["appId"]}, open(written[-1], "w"), indent=2)
+    if args.host in APPLE_HOSTS:
+        written.append(os.path.join(target, "xcodebuild.args"))
+        with open(written[-1], "w") as f:
+            f.write(f"MARKETING_VERSION={d['versionCore']}\nCURRENT_PROJECT_VERSION={d['buildNumber']}\n"
+                    f"PRODUCT_BUNDLE_IDENTIFIER={d['appId']}\nINFOPLIST_KEY_CFBundleDisplayName={d['displayName']}\n")
+    if args.host == "android":
+        written.append(os.path.join(target, "fastmd-gradle.properties"))
+        with open(written[-1], "w") as f:
+            f.write(f"fastmd.applicationId={d['appId']}\nfastmd.versionName={d['version']}\nfastmd.versionCode={d['buildNumber']}\n"
+                    f"fastmd.displayName={d['displayName']}\n")
+    for p in written + changed:
+        print(os.path.relpath(p, target))
+    return 0
+
+
+def find_cell(matrix, cid):
+    for c in matrix["cells"]:
+        if c["id"] == cid:
+            return c
+    raise SourceError(f"unknown cell {cid!r} (see release/matrix.json)")
+
+
+def cell_edition(cell, override):
+    if cell["edition"] != "any":
+        if override and override != cell["edition"]:
+            raise SourceError(f"{cell['id']} is a {cell['edition']} cell")
+        return cell["edition"]
+    return override or "open"
+
+
+def cmd_cells(args):
+    _, _, _, matrix = sources()
+    for c in matrix["cells"]:
+        if (args.all or c["status"] == "ship") and (not args.runner or c["build_runner"] == args.runner):
+            print(c["id"])
+    return 0
+
+
+def cmd_cell(args):
+    _, _, identity, matrix = sources()
+    c = find_cell(matrix, args.cell)
+    edition = cell_edition(c, args.edition)
+    if args.cmd == "cell-json":
+        out = {"id": c["id"], "edition": edition, "host": c["host"], "arch": c["arch"],
+               "version": derive(edition, c["host"])["version"], "identity": identity["editions"][edition]}
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+    flat = {"cellId": c["id"], "cellArch": c["arch"], "shell": c["shell"], "buildRunner": c["build_runner"],
+            "buildFallbackRunner": c.get("build_fallback_runner", ""), "verifyRunner": c["verify_runner"],
+            "verifyMode": c["verify_mode"], "buildMode": c.get("build_mode", "native"), "status": c["status"],
+            "artifacts": " ".join(c.get("artifacts", [])), "slices": " ".join(c.get("slices", []) or c.get("abis", []))}
+    flat.update(derive(edition, c["host"], c["arch"]))
+    emit(flat, args.format)
+    return 0
+
+
+def main(argv):
+    p = argparse.ArgumentParser(prog="fm_release", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("--strict", action="store_true")
+    c.add_argument("--json", action="store_true")
+    for name in ("derive", "apply"):
+        s = sub.add_parser(name)
+        s.add_argument("--edition", required=True, choices=["open", "closed"])
+        s.add_argument("--host", required=True, choices=sorted(HOST_APP_ID))
+        s.add_argument("--arch")
+        if name == "derive":
+            s.add_argument("--format", choices=["env", "json"], default="env")
+        else:
+            s.add_argument("--target", required=True)
+    s = sub.add_parser("cells")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--runner")
+    for name in ("cell", "cell-json"):
+        s = sub.add_parser(name)
+        s.add_argument("--cell", required=True)
+        s.add_argument("--edition", choices=["open", "closed"])
+        s.add_argument("--format", choices=["env", "json"], default="env")
+    args = p.parse_args(argv)
+    try:
+        if args.cmd == "check":
+            return cmd_check(args)
+        if args.cmd == "derive":
+            emit(derive(args.edition, args.host, args.arch), args.format)
+            return 0
+        if args.cmd == "apply":
+            return cmd_apply(args)
+        if args.cmd == "cells":
+            return cmd_cells(args)
+        return cmd_cell(args)
+    except SourceError as e:
+        print(f"fm_release {args.cmd}: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,24 @@
+{
+  "name": "@mallard/mermaid-compat",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard full Mermaid@11.14.0 compatible dialect parsers, IR codecs, forward-alias table, and lossless round-trip serializers across all 30 upstream diagram types.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*",
+    "@mallard/envelope": "*"
+  },
+  "scripts": {
+    "test": "node --test src/charts-hierarchy/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

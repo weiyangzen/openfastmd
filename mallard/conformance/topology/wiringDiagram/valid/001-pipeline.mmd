@@ -1,0 +1,7 @@
+wiringDiagram LR
+  box planner "Planner" (in prompt: Text, in ctx: State) -> (out plan: PlanTree, out cost: Float)
+  box executor "Executor" (in input: PlanTree) -> (out result: Report)
+  box reviewer "Reviewer" (in report: Report, in cost: Float) -> (out verdict: Verdict)
+  wire planner.plan -> executor.input
+  wire executor.result -> reviewer.report
+  wire planner.cost -> reviewer.cost

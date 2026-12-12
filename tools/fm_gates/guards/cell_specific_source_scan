@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""cell_specific_source_scan <root> [path ...]
+
+canon/build_matrix.md section 2: cell-specific source = 0. No source file may be selected by both an
+edition predicate and a host predicate.
+  path rule     a source file whose path carries an edition marker (a `closed` path token, or open-bw /
+                openfastmd / open-edition / edition-open / closed-edition style tokens) AND a host marker
+                (path token macos, osx, windows, win32, win64, ubuntu, linux, ios, android, tauri;
+                the web host is ui/web/, covered by the host-root clause), or that lives under a host root (apps/ crates/ ui/ ios/ android/
+                packages/endpoints/) with an edition marker, or under closed/ with a host marker.
+  content rule  inside host roots: edition compile conditions (#if CLOSED / OPEN / *_EDITION, Rust
+                cfg(feature = "closed"|"open"...)), edition/flavor/colorMode comparisons against
+                "open"/"closed"/"polychrome"/"monochrome-bw", `case "open"|"closed"`, and edition
+                environment reads (process.env.*EDITION*, import.meta.env.*EDITION*, BuildConfig.EDITION).
+Only source files count (resources such as Android res/ XML or asset bundles are not source).
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+SRC = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".swift", ".rs", ".kt", ".kts", ".java",
+       ".c", ".h", ".m", ".mm", ".cpp", ".py", ".rb", ".sh", ".ps1", ".css", ".scss", ".html"}
+HOST_ROOTS = ("apps/", "crates/", "ui/", "ios/", "android/", "packages/endpoints/")
+HOST_TOKENS = {"macos", "osx", "windows", "win32", "win64", "ubuntu", "linux", "ios", "android", "tauri"}
+EDITION_RE = re.compile(r"(?:^|[/_.\-])(closed)(?:$|[/_.\-])|open[-_]?(?:bw|fastmd|edition)|edition[-_]?(?:open|closed)|closed[-_]?edition", re.I)
+CONTENT = [
+    re.compile(r"(?m)^\s*#\s*(?:if|elseif)\b[^\n]*\b(?:CLOSED|OPEN|\w*_EDITION|EDITION_\w*)\b"),
+    re.compile(r"cfg\s*\([^)]*feature\s*=\s*\"(?:closed|open)(?:[-_]edition)?\""),
+    re.compile(r"\b(?:edition|EDITION|flavor|FLAVOR|colorMode|Edition)\b[^\n;]{0,40}?(?:===?|!==?)\s*['\"](?:open|closed|polychrome|monochrome-bw)['\"]"),
+    re.compile(r"['\"](?:open|closed|polychrome|monochrome-bw)['\"]\s*(?:===?|!==?)\s*[\w.]*\b(?:edition|EDITION|flavor|FLAVOR|colorMode)\b"),
+    re.compile(r"\bcase\s+['\"](?:open|closed)['\"]\s*[:\-=]"),
+    re.compile(r"process\.env\.\w*EDITION\w*|import\.meta\.env\.\w*EDITION\w*|BuildConfig\.(?:EDITION|IS_CLOSED|IS_OPEN)\b"),
+]
+
+
+def tokens(rel):
+    out = set()
+    for seg in rel.lower().replace("\\", "/").split("/"):
+        out.update(t for t in re.split(r"[^a-z0-9]+", seg) if t)
+    # camelCase file names (ClosedWindowsHost.swift)
+    for seg in rel.replace("\\", "/").split("/"):
+        out.update(t.lower() for t in re.findall(r"[A-Z]?[a-z0-9]+", seg))
+    return out
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    rep = fmscan.Report("cell_specific_source_scan")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        if os.path.splitext(rel)[1].lower() not in SRC or "/res/" in f"/{rel}":
+            continue
+        checked += 1
+        toks = tokens(rel)
+        camel_closed = re.search(r"Closed[A-Z0-9]|[a-z0-9]Closed\b|^closed", os.path.basename(rel)) is not None
+        edition = EDITION_RE.search(rel) is not None or camel_closed
+        host = bool(toks & HOST_TOKENS)
+        in_host = rel.startswith(HOST_ROOTS)
+        in_closed = rel.startswith("closed/")
+        if (edition and host) or (in_host and edition) or (in_closed and host):
+            rep.add(rel, 1, "cell-path", "path selected by both an edition predicate and a host predicate")
+        if not in_host:
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        for rx in CONTENT:
+            for m in rx.finditer(text):
+                rep.add(rel, fmscan.line_of(text, m.start()), "cell-content", m.group(0).strip()[:70])
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

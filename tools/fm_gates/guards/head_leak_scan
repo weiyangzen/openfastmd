@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""head_leak_scan <root> [path ...] [--all]
+
+Leak patterns (canon/three_repo_sync_contract.md section 3, purge ledger section 5, master decision 19):
+personal home paths (/Users/<name>, /home/<name>, C:\\Users\\<name>), the private slide-asset tree marker
+('AJ-' followed by 'slides'), and private IPv4 addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x).
+Neutral placeholders are allowed: <name> in {example, user, username, you, someone, placeholder,
+shared, public, runner, linuxbrew, demo, test, tester, alice, bob, reader} (case-insensitive) and anything starting with '$', '<' or '{'.
+Scope: the open projection, i.e. every scanned file except closed/, Docs/refactor/, Docs/zenlayout/,
+sync/ (the four private roots of canon/three_repo_sync_contract.md section 2); --all scans them too.
+The patterns are also exported as `leaks(text)` for commit_domain_guard.
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+PLACEHOLDERS = {"example", "user", "username", "you", "someone", "placeholder", "shared", "public", "runner", "linuxbrew",
+                "demo", "test", "tester", "alice", "bob", "reader"}
+NAME = r"([A-Za-z0-9._-]+)"
+PATTERNS = [
+    ("home-path", re.compile(r"/" + "Users" + r"/" + NAME)),
+    ("home-path", re.compile(r"(?<![\w.])/" + "home" + r"/" + NAME)),
+    ("home-path", re.compile(r"\b[A-Za-z]:(?:\\\\|\\|/)" + "Users" + r"(?:\\\\|\\|/)" + NAME, re.I)),
+    ("asset-tree", re.compile("AJ-" + "slides")),
+]
+OCT = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+IPV4 = re.compile(r"(?<![\d.])(" + OCT + r")\.(" + OCT + r")\.(" + OCT + r")\.(" + OCT + r")(?![\d.]|\.\d)")
+
+
+def private_ip(a, b):
+    return a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168)
+
+
+def leaks(text):
+    """[(offset, rule, match)] for every leak pattern hit in text."""
+    hits = []
+    for rule, rx in PATTERNS:
+        for m in rx.finditer(text):
+            if rule == "home-path" and m.group(1).lower().rstrip(".") in PLACEHOLDERS:
+                continue
+            hits.append((m.start(), rule, m.group(0)))
+    for m in IPV4.finditer(text):
+        if private_ip(int(m.group(1)), int(m.group(2))):
+            hits.append((m.start(), "private-ipv4", m.group(0)))
+    return sorted(hits)
+
+
+def main(argv):
+    scan_all = "--all" in argv
+    root, paths = fmscan.parse_cli([a for a in argv if a != "--all"], __doc__)
+    rep = fmscan.Report("head_leak_scan")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        if not scan_all and not fmscan.open_projection(rel):
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        checked += 1
+        for off, rule, match in leaks(text):
+            rep.add(rel, fmscan.line_of(text, off), rule, match[:80])
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

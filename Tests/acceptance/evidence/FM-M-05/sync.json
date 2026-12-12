@@ -1,0 +1,49 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-M-05",
+  "host_os": "linux",
+  "host_version": "Ubuntu 24.04.4 LTS",
+  "host_arch": "x86_64",
+  "session": "cli",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.desktop",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "recorded_at": "2026-12-11T21:42:46Z",
+  "recorder": "automation",
+  "driver": "j12-bare-remote-sync-suite",
+  "commit": "eff3d3919043408826f78665f18c13f2806325ee",
+  "notes": "Verified Scripts/sync_open_mallard.sh and Scripts/sync_openfastmd.sh against local bare remotes via Tests/acceptance/journeys/J-12/FM-M-05.test.ts.",
+  "scenarios": [
+    {
+      "name": "export-check:mallard",
+      "result": "pass",
+      "observation": "Scripts/sync_open_mallard.sh export-check exported mallard/ subtree, verified MIT LICENSE, 0 leak/closed/chroma hits, offline npm install, all 8 @mallard/* tests, and monochrome CLI svg."
+    },
+    {
+      "name": "export-check:openfastmd",
+      "result": "pass",
+      "observation": "Scripts/sync_openfastmd.sh export-check proved empty single-distinction git diff outside excluded roots, verified MIT LICENSE, 0 leak/closed/dep-graph hits across 1310 files, and open workspace tests."
+    },
+    {
+      "name": "community-pr:mallard",
+      "result": "pass",
+      "observation": "Imported community PR #1 from bare weiyangzen/mallard remote onto isolated worktree, ran dual-edition regression, merged to hub main, and pushed updated subtree forward."
+    },
+    {
+      "name": "community-pr:openfastmd",
+      "result": "pass",
+      "observation": "Imported community PR #1 from bare weiyangzen/openfastmd remote onto isolated worktree, ran dual-edition regression, merged to hub main, and pushed updated complement projection forward."
+    },
+    {
+      "name": "push-no-loop",
+      "result": "pass",
+      "observation": "After initial push and post-PR push, both sync scripts updated sync/upstream_pins.json cursors and reported pending: 0 on push --dry-run."
+    },
+    {
+      "name": "excluded-path-patch-rejected",
+      "result": "pass",
+      "observation": "Community PRs touching Docs/refactor/evil.md and closed/evil.txt were rejected non-zero with hub HEAD and working tree completely unchanged."
+    }
+  ]
+}

@@ -185,7 +185,7 @@ $$
 ## 10. Video
 
 <video controls preload="metadata" style="width: 100%; max-width: 720px; border-radius: 14px;">
-  <source src="file:///Users/wangweiyang/Downloads/%E8%BD%AC%E8%BA%AB.mp4" type="video/mp4">
+  <source src="file:///Users/example/Downloads/%E8%BD%AC%E8%BA%AB.mp4" type="video/mp4">
   当前环境不支持视频播放。
 </video>
 

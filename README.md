@@ -1,6 +1,6 @@
 # FastMD
 
-FastMD is a macOS menu bar app for previewing and editing Markdown directly from Finder hover.
+FastMD is a macOS menu bar app for previewing and editing the Markdown file currently selected in Finder.
 
 Markdown won.
 
@@ -10,7 +10,7 @@ And yet the desktop still treats Markdown like a dead file on disk instead of a 
 
 That is the thing FastMD is angry at.
 
-Hover a file and you should see it. Double-click a rendered block and you should edit the source right there. OS-native inline editing is so f**king important because documentation work is not a separate ceremony. It is part of thinking, reviewing, debugging, shipping, and surviving.
+Select one `.md` file and press Space: you should see that exact file. Double-click a rendered block and you should edit the source right there. OS-native inline editing is so f**king important because documentation work is not a separate ceremony. It is part of thinking, reviewing, debugging, shipping, and surviving.
 
 FastMD is built out of dissatisfaction with how much friction the current world still puts between a human and a Markdown document, and out of the belief that this can be made dramatically better with a smaller, sharper tool.
 
@@ -31,7 +31,7 @@ If you want the shortest path to "does this actually work on my Mac?", do this f
 1. Launch the app.
 2. If macOS blocks it, open `System Settings -> Privacy & Security` and confirm that the app is safe / allow it to open.
 3. Then go to `System Settings -> Privacy & Security -> Accessibility` and allow FastMD to control the computer.
-4. Bring Finder to the front, switch to list view, and hover a local `.md` file for 1 second.
+4. Bring Finder to the front, select exactly one local `.md` file, and press Space.
 
 If the preview opens normally, immediately try the core interactions:
 
@@ -56,8 +56,9 @@ The first pass focuses on the narrowest viable path that still feels like a real
 
 - Finder must be frontmost
 - Accessibility permission must be granted
-- Hover over a Finder item for 1 second
-- If the hovered item resolves to a local `.md` file, show a floating preview panel near the cursor
+- Press Space with exactly one Finder item selected
+- If that one real selection is a local `.md` regular file, show a floating preview panel near the cursor
+- Let Finder/Quick Look handle zero, multiple, or non-Markdown selections
 - Keep the chosen preview size stable unless the screen truly cannot fit it
 - Allow inline block editing without forcing the user into another editor
 
@@ -67,14 +68,14 @@ This repository currently contains:
 
 - a menu bar app shell
 - accessibility permission prompting
-- hover-based Finder resolution using AX hit-testing
-- internal-display and external-display coordinate handling for Finder hover resolution
+- strict Finder single-selection resolution with immediate stale-cache invalidation
+- a dedicated Space-key event-tap thread with fail-open Quick Look behavior
 - a floating preview panel backed by `WKWebView`
 - four preview width tiers, with the largest tier targeting `1920x1440` at `4:3`
 - preview hotkeys for width changes, background toggling, and paging/scrolling
 - rich Markdown preview rendering inside the panel
 - inline block editing that writes Markdown back to the source file
-- runtime diagnostics and Finder AX capture tooling
+- bounded runtime diagnostics
 - a Stage 2 Rust workspace rooted at `Cargo.toml`
 - shared Rust crates for contracts, core semantics, render contracts, and platform traits under `crates/`
 
@@ -87,7 +88,7 @@ Stage 2 now uses one repository-root Cargo workspace for the shared product-sema
 - `crates/fastmd-contracts`
   Shared DTOs, commands, events, preview state, validation metadata, and host error envelopes.
 - `crates/fastmd-core`
-  Shared hover/open/replace/close/edit/paging semantics derived from the current macOS app.
+  Shared open/replace/close/edit/paging semantics derived from the current macOS app.
 - `crates/fastmd-render`
   Shared width tiers, theme variables, hint-chip contract, render DTOs, diagnostics DTOs, and block-mapping contracts.
 - `crates/fastmd-platform`
@@ -120,10 +121,15 @@ xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'pla
 
 The shared-crate commands above validate the current Stage 2 contracts/core/render lane without over-claiming full desktop-shell or per-platform host parity. Windows and Ubuntu parity still require their adapter-owned checks plus real-machine evidence capture before those lanes can be called complete.
 
+## Cross-platform development environments
+
+FastMD is developed on an Apple-silicon macOS host, with iOS and Android native tooling on the host plus Windows 11 and Ubuntu 24.04 GNOME validation in UTM virtual machines. The reproducible bootstrap, VM specification, and platform-specific build/test commands are in [Docs/Development_Environments.md](Docs/Development_Environments.md).
+
 ## Known limitations
 
-- Finder list-like structures are the primary target. Other Finder view modes may still need more AX mapping work.
-- Rich preview rendering now vendors its browser-side libraries locally inside the app bundle. The remaining network activity comes from Markdown documents that themselves reference remote images, links, or other remote assets.
+- Finder selection is queried through Finder automation; the trigger does not depend on list/icon/gallery hover geometry.
+- Rich preview libraries are vendored locally. The Markdown shell blocks network connections and remote subresources; explicit `http`/`https` link clicks open a separate child WebView.
+- Raw HTML inside Markdown is rendered as text. This intentionally trades embedded HTML media/widgets for a safer default.
 - Inline editing currently works at the smallest detected rendered block boundary, not arbitrary freeform text selections.
 - Packaging as a polished `.app` bundle with full signing/notarization is not done yet.
 
@@ -191,7 +197,7 @@ xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'gen
 
 The generated archive lands at `build/FastMD.xcarchive`. The project is configured to build and archive locally without requiring immediate code signing setup; signing and notarization can be added later if you want to distribute the app outside local development.
 
-## Finder Hover Debugging
+## Finder Selection Debugging
 
 The app now writes runtime diagnostics to:
 
@@ -199,13 +205,7 @@ The app now writes runtime diagnostics to:
 ~/Library/Logs/FastMD/runtime.log
 ```
 
-You can also trigger a delayed AX capture while you manually switch back to Finder:
-
-```bash
-Scripts/capture_finder_ax_snapshot.swift --delay 5
-```
-
-That script writes a JSON snapshot under `Tests/Fixtures/FinderAX/` by default. The payload now includes the raw hit-tested lineage, a row-subtree or fallback subtree, an expanded ancestor-context search, and a small `analysis` block showing whether any direct path or Markdown-looking file name was discovered.
+Selection state, generation invalidation, and Space decisions are recorded there. The old pointer hit-test/AX snapshot tooling was removed because it is not part of the Space-only runtime.
 
 ## Contributing
 

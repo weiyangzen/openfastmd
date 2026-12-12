@@ -1,0 +1,130 @@
+.chrome-action-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  min-height: 28px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-family: var(--font-ui);
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chrome-action-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.chrome-action-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.chrome-action-btn.is-active,
+.chrome-action-btn[aria-expanded="true"] {
+  background: var(--text);
+  color: var(--page-bg);
+  border-color: var(--text);
+}
+
+.chrome-action-btn:focus-visible,
+.reader-search-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.reader-search-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-strong);
+}
+
+.reader-search-bar[hidden] {
+  display: none;
+}
+
+.reader-search-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+}
+
+.reader-search-count {
+  min-width: 54px;
+  text-align: right;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+mark.reader-search-match {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 3px;
+  padding: 0 1px;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+mark.reader-search-match.is-active {
+  background: var(--text);
+  color: var(--page-bg);
+  box-shadow: none;
+}
+
+.reader-state-panel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 18px;
+}
+
+.reader-state-panel[hidden] {
+  display: none;
+}
+
+.reader-state-card {
+  width: min(460px, 100%);
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.reader-state-title {
+  margin: 0 0 6px;
+  font-family: var(--font-ui);
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.reader-state-detail {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.reader-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}

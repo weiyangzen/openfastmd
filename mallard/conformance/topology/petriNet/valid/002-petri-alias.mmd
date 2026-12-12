@@ -1,0 +1,9 @@
+petri TD
+  place idle "Idle" [tokens=1]
+  place busy "Busy"
+  transition start "Start"
+  transition stop "Stop"
+  idle --> start
+  start --> busy
+  busy --> stop
+  stop --> idle

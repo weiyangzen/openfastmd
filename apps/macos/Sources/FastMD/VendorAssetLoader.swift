@@ -3,143 +3,94 @@ import Foundation
 private final class VendorAssetBundleMarker {}
 
 enum VendorAssetLoader {
-    private static let urlsByName: [String: URL] = buildURLIndex()
-    private static let cacheLock = NSLock()
-    nonisolated(unsafe) private static var textCache: [String: String] = [:]
-    nonisolated(unsafe) private static var dataCache: [String: Data] = [:]
+    static let webBundleDirectoryName = "WebBundle"
 
-    static func text(named fileName: String) -> String {
-        cacheLock.lock()
-        if let cached = textCache[fileName] {
-            cacheLock.unlock()
-            return cached
+    static func locateWebBundleDirectory(overridePath: String? = nil) -> URL? {
+        for candidate in candidateWebBundleDirectories(overridePath: overridePath) {
+            if let resolved = validatedWebBundleDirectory(at: candidate) {
+                return resolved
+            }
         }
-        cacheLock.unlock()
+        return nil
+    }
 
-        guard let url = url(named: fileName),
-              let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8)
+    static func webBundleEntryFileURL(overridePath: String? = nil) -> URL? {
+        locateWebBundleDirectory(overridePath: overridePath)?
+            .appendingPathComponent("index.html", isDirectory: false)
+    }
+
+    private static func validatedWebBundleDirectory(at candidate: URL) -> URL? {
+        let fm = FileManager.default
+        let resolved = candidate.standardizedFileURL.resolvingSymlinksInPath()
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: resolved.path, isDirectory: &isDirectory),
+              isDirectory.boolValue
         else {
-            RuntimeLogger.log("Failed to load vendor text asset \(fileName)")
-            return ""
-        }
-
-        cacheLock.lock()
-        textCache[fileName] = text
-        cacheLock.unlock()
-        return text
-    }
-
-    static func data(named fileName: String) -> Data? {
-        cacheLock.lock()
-        if let cached = dataCache[fileName] {
-            cacheLock.unlock()
-            return cached
-        }
-        cacheLock.unlock()
-
-        guard let url = url(named: fileName) else {
-            RuntimeLogger.log("Failed to locate vendor data asset \(fileName)")
             return nil
         }
-
-        guard let data = try? Data(contentsOf: url) else {
-            RuntimeLogger.log("Failed to read vendor data asset \(fileName)")
+        let indexURL = resolved.appendingPathComponent("index.html", isDirectory: false)
+        var isIndexDir: ObjCBool = false
+        guard fm.fileExists(atPath: indexURL.path, isDirectory: &isIndexDir),
+              !isIndexDir.boolValue
+        else {
             return nil
         }
-
-        cacheLock.lock()
-        dataCache[fileName] = data
-        cacheLock.unlock()
-        return data
+        return resolved
     }
 
-    private static func url(named fileName: String) -> URL? {
-        urlsByName[fileName]
-    }
+    private static func candidateWebBundleDirectories(overridePath: String?) -> [URL] {
+        var candidates: [URL] = []
 
-    private static func buildURLIndex() -> [String: URL] {
-        var urlsByName: [String: URL] = [:]
+        if let overridePath, !overridePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            candidates.append(URL(fileURLWithPath: overridePath, isDirectory: true))
+        }
+
+        if let envDir = ProcessInfo.processInfo.environment["FASTMD_WEB_BUNDLE_DIR"],
+           !envDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            candidates.append(URL(fileURLWithPath: envDir, isDirectory: true))
+        }
 
         for bundle in candidateBundles() {
-            guard let resourceURL = bundle.resourceURL else {
-                continue
+            if let bundled = bundle.url(forResource: webBundleDirectoryName, withExtension: nil) {
+                candidates.append(bundled)
             }
-
-            let enumerator = FileManager.default.enumerator(
-                at: resourceURL,
-                includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles]
-            )
-
-            while let fileURL = enumerator?.nextObject() as? URL {
-                guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
-                      values.isRegularFile == true
-                else {
-                    continue
-                }
-                urlsByName[fileURL.lastPathComponent] = fileURL
+            if let resourceURL = bundle.resourceURL {
+                candidates.append(resourceURL.appendingPathComponent(webBundleDirectoryName, isDirectory: true))
+                candidates.append(
+                    resourceURL
+                        .appendingPathComponent("Resources", isDirectory: true)
+                        .appendingPathComponent(webBundleDirectoryName, isDirectory: true)
+                )
             }
         }
 
-        return urlsByName
+        var seen = Set<String>()
+        return candidates.filter { url in
+            seen.insert(url.standardizedFileURL.path).inserted
+        }
     }
 
     private static func candidateBundles() -> [Bundle] {
-        var bundles: [Bundle] = []
+        let markerBundle = Bundle(for: VendorAssetBundleMarker.self)
+        var bundles: [Bundle] = [
+            Bundle.main,
+            markerBundle,
+        ]
 
-        #if SWIFT_PACKAGE
-        bundles.append(Bundle.module)
-        #endif
-
-        bundles.append(Bundle.main)
-        bundles.append(Bundle(for: VendorAssetBundleMarker.self))
-        bundles.append(contentsOf: Bundle.allBundles)
-        bundles.append(contentsOf: Bundle.allFrameworks)
+        let siblingBundleDirs = [
+            Bundle.main.bundleURL.deletingLastPathComponent(),
+            markerBundle.bundleURL.deletingLastPathComponent(),
+        ]
+        for dir in siblingBundleDirs {
+            let swiftPMBundleURL = dir.appendingPathComponent("FastMD_FastMD.bundle", isDirectory: true)
+            if let swiftPMBundle = Bundle(url: swiftPMBundleURL) {
+                bundles.append(swiftPMBundle)
+            }
+        }
 
         var seen = Set<String>()
         return bundles.filter { bundle in
-            let path = bundle.bundleURL.path
-            return seen.insert(path).inserted
+            seen.insert(bundle.bundleURL.path).inserted
         }
-    }
-
-    static func inlineKaTeXCSS() -> String {
-        var css = text(named: "katex.min.css")
-        guard !css.isEmpty else {
-            return css
-        }
-
-        let pattern = #"url\((?:\.\./)?fonts/([^)]+)\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return css
-        }
-
-        let matches = regex.matches(in: css, range: NSRange(css.startIndex..<css.endIndex, in: css)).reversed()
-        for match in matches {
-            guard let fullRange = Range(match.range(at: 0), in: css),
-                  let fileRange = Range(match.range(at: 1), in: css)
-            else {
-                continue
-            }
-
-            let fileName = String(css[fileRange])
-            guard let data = data(named: fileName) else {
-                continue
-            }
-
-            let mimeType = mimeType(for: fileName)
-            let encoded = data.base64EncodedString()
-            css.replaceSubrange(fullRange, with: "url(data:\(mimeType);base64,\(encoded))")
-        }
-
-        return css
-    }
-
-    private static func mimeType(for fileName: String) -> String {
-        if fileName.hasSuffix(".woff2") { return "font/woff2" }
-        if fileName.hasSuffix(".woff") { return "font/woff" }
-        if fileName.hasSuffix(".ttf") { return "font/ttf" }
-        return "application/octet-stream"
     }
 }

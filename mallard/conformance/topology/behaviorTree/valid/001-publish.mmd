@@ -1,0 +1,14 @@
+---
+mallard:
+  view: canvas
+  style:
+    preset: slot:neutral-wireframe
+---
+behaviorTree TD
+  root: seq "Publish Release" [status=running]
+    check: cond "All Oracles Green" [status=success]
+    plan: fallback "Acquire Artifact" [status=success]
+      cache: act "Fetch Verified Build" [status=failure]
+      build: act "Compile Clean Release" [status=success]
+    gate: humanGate "Owner Sign-off" [status=blocked_human, owner=human]
+      push: act "Publish Public Tag" [status=idle]

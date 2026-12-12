@@ -12,15 +12,27 @@ let package = Package(
         .library(
             name: "FastMDMobileCore",
             targets: ["FastMDMobileCore"]
+        ),
+        .library(
+            name: "FastMDMobileHistory",
+            targets: ["FastMDMobileHistory"]
         )
     ],
     targets: [
         .target(
             name: "FastMDMobileCore"
         ),
+        .target(
+            name: "FastMDMobileHistory",
+            dependencies: ["FastMDMobileCore"]
+        ),
         .testTarget(
             name: "FastMDMobileCoreTests",
             dependencies: ["FastMDMobileCore"]
+        ),
+        .testTarget(
+            name: "FastMDMobileHistoryTests",
+            dependencies: ["FastMDMobileHistory", "FastMDMobileCore"]
         )
     ]
 )

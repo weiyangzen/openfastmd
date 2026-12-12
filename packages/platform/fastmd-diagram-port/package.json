@@ -1,0 +1,25 @@
+{
+  "name": "@fastmd/diagram-port",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "FastMD DiagramSurfacePort contract, cross-language wire-format JSON Schemas, Markdown fence linkage, offline CSP shell contract, and host bridge protocol.",
+  "type": "module",
+  "main": "./src/port/index.ts",
+  "exports": {
+    ".": "./src/port/index.ts",
+    "./port": "./src/port/index.ts",
+    "./linkage": "./src/linkage/index.ts",
+    "./shell": "./src/shell/index.ts",
+    "./bridge": "./src/bridge/index.ts",
+    "./schema/*": "./schema/*"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*",
+    "@mallard/canvas-contract": "*"
+  },
+  "scripts": {
+    "test": "node --test src/port/*.test.ts"
+  }
+}

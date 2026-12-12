@@ -1,0 +1,8 @@
+factorGraph LR
+  vertex x1 "x1" [kind=variable]
+  vertex x2 "x2" [kind=variable]
+  vertex f12 "f(x1,x2)" [kind=factor]
+  vertex f2 "g(x2)" [kind=factor]
+  hyperedge e1 { x1, f12 }
+  hyperedge e2 { x2, f12 }
+  hyperedge e3 { x2, f2 }

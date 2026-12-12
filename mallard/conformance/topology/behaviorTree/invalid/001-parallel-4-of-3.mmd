@@ -1,0 +1,6 @@
+%% expect-error: E_BT_PARALLEL_THRESHOLD
+behaviorTree TD
+  root: parallel(4/3) "Impossible Quorum"
+    a: act "A"
+    b: act "B"
+    c: act "C"

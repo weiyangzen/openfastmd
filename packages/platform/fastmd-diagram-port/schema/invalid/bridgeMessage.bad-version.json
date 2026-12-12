@@ -1,0 +1,7 @@
+{
+  "v": 2,
+  "id": "m1",
+  "kind": "request",
+  "type": "loadDocument",
+  "payload": {}
+}

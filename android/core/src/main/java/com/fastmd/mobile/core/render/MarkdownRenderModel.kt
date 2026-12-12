@@ -88,6 +88,16 @@ data class MarkdownRenderBlock(
     val inlineSpans: List<MarkdownInlineSpan> = emptyList(),
     val attributes: Map<String, String> = emptyMap(),
 ) {
+    val isDiagramBlock: Boolean
+        get() = kind == MarkdownBlockKind.Mermaid
+
+    val diagramLanguage: String?
+        get() = if (kind == MarkdownBlockKind.Mermaid) {
+            attributes["language"]?.lowercase() ?: "mermaid"
+        } else {
+            null
+        }
+
     init {
         require(ordinal >= 0) { "Block ordinal cannot be negative." }
         inlineSpans.forEach { span ->

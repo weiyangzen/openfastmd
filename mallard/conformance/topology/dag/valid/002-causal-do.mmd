@@ -1,0 +1,10 @@
+causalDag LR
+  observed X "Treatment"
+  observed Y "Outcome"
+  observed Z "Age"
+  latent U "Genetics"
+  Z --> X
+  Z --> Y
+  X --> Y
+  U <--> Y
+  do(X=1)

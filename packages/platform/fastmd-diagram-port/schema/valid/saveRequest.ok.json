@@ -1,0 +1,12 @@
+{
+  "documentId": "doc-1",
+  "expectedFingerprint": {
+    "mtimeMs": 1733400000000,
+    "byteSize": 120
+  },
+  "edit": {
+    "startLine": 2,
+    "endLine": 3,
+    "lines": ["x"]
+  }
+}

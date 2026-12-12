@@ -1,0 +1,8 @@
+{
+  "fenceIndex": 2,
+  "source": {
+    "startLine": 3,
+    "endLine": 4,
+    "lines": ["  a --> b"]
+  }
+}

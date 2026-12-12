@@ -1,1 +1,4 @@
-# Stage 1 skeleton has no consumer ProGuard rules yet.
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

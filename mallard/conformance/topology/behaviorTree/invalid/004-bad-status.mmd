@@ -1,0 +1,4 @@
+%% expect-error: E_BT_STATUS_INVALID
+behaviorTree TD
+  root: seq "Root" [status=sleeping]
+    a: act "A" [status=idle]

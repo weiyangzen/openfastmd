@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/saveRequest.schema.json",
+  "title": "SaveRequest",
+  "description": "Wire schema for shell-to-host optimistic-concurrency document save requests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "expectedFingerprint", "edit"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expectedFingerprint": {
+      "$ref": "#/$defs/Fingerprint"
+    },
+    "edit": {
+      "$ref": "#/$defs/DocumentEdit"
+    }
+  },
+  "$defs": {
+    "Fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mtimeMs", "byteSize"],
+      "properties": {
+        "mtimeMs": { "type": "number", "minimum": 0 },
+        "byteSize": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "DocumentEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startLine", "endLine", "lines"],
+      "properties": {
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "lines": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

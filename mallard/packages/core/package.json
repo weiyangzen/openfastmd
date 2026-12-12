@@ -1,0 +1,22 @@
+{
+  "name": "@mallard/core",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard unified topology IR, programmatic IR builders, graph-matrix algebraic bijections, matrix reorderings, and static invariant validators.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

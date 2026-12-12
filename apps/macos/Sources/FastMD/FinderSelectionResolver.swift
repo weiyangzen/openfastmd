@@ -11,11 +11,14 @@ import Foundation
 /// - `.unknown` — fail-open. Pass Space through to Quick Look. We have not
 ///   resolved selection yet, or we have reason to believe the cache is stale.
 /// - `.nonMarkdown` — fail-open. Pass Space through to Quick Look.
+/// - `.ambiguousSelection` — fail-open. Zero or multiple Finder items are
+///   selected, so there is no single document FastMD is allowed to claim.
 /// - `.markdown(url:)` — fail-closed. Swallow Space and dispatch a toggle to
 ///   the coordinator on the main actor.
 enum FinderSelectionState: Sendable, Equatable {
     case unknown
     case nonMarkdown
+    case ambiguousSelection
     case markdown(url: URL)
 }
 
@@ -33,15 +36,11 @@ struct FinderSelectionSnapshot: Sendable {
     /// preview triggers must pass through when this is true so the user can
     /// keep typing in the text field.
     let isFinderEditingText: Bool
-    /// Mirrors `PreferencesStore.spaceTriggerEnabled`. The tap checks this
-    /// synchronously instead of reaching across threads into the store.
-    let spaceTriggerEnabled: Bool
     /// Monotonic counter across all store operations.
     let generation: UInt64
 
-    /// Finder rename/search/path text editors must suppress both Space-key
-    /// preview toggles and hover-driven preview open/replacement until text
-    /// editing ends.
+    /// Finder rename/search/path text editors must suppress Space-key preview
+    /// toggles until text editing ends.
     var blocksPreviewTriggers: Bool {
         isFinderEditingText
     }
@@ -50,7 +49,6 @@ struct FinderSelectionSnapshot: Sendable {
         state: .unknown,
         finderPid: 0,
         isFinderEditingText: false,
-        spaceTriggerEnabled: false,
         generation: 0
     )
 }
@@ -71,10 +69,39 @@ final class SelectionSnapshotHolder: @unchecked Sendable {
         return value
     }
 
-    func store(_ new: FinderSelectionSnapshot) {
+    @discardableResult
+    func store(
+        state: FinderSelectionState,
+        finderPid: pid_t,
+        isFinderEditingText: Bool
+    ) -> FinderSelectionSnapshot {
         lock.lock()
         defer { lock.unlock() }
-        value = new
+        let snapshot = FinderSelectionSnapshot(
+            state: state,
+            finderPid: finderPid,
+            isFinderEditingText: isFinderEditingText,
+            generation: value.generation &+ 1
+        )
+        value = snapshot
+        return snapshot
+    }
+
+    /// Used directly by the event-tap thread before Finder has processed an
+    /// input that may change selection. This makes the tap fail open until the
+    /// resolver publishes a post-input query result.
+    @discardableResult
+    func invalidateSelection() -> FinderSelectionSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        let snapshot = FinderSelectionSnapshot(
+            state: .unknown,
+            finderPid: value.finderPid,
+            isFinderEditingText: value.isFinderEditingText,
+            generation: value.generation &+ 1
+        )
+        value = snapshot
+        return snapshot
     }
 }
 
@@ -89,19 +116,16 @@ final class SelectionSnapshotHolder: @unchecked Sendable {
 ///    window changed. Selection changes via keyboard arrows typically fire
 ///    focused-UI-element-changed on Finder; clicks on other rows also fire.
 ///
-/// Both paths funnel into the same 50ms debounced refresh, which runs an
-/// AppleScript query for the first .md in the current Finder selection.
-///
-/// Not covered yet: anchor geometry for the preview position policy. That
-/// lands together with coordinator wiring in a follow-up.
+/// Both paths first invalidate the cached selection, then funnel into the same
+/// 50ms debounced refresh. The AppleScript query accepts exactly one selected
+/// Finder item; zero or multiple selections always pass Space through to
+/// Quick Look.
 @MainActor
 final class FinderSelectionResolver {
     let snapshotHolder = SelectionSnapshotHolder()
     var onSnapshotChanged: ((FinderSelectionSnapshot) -> Void)?
 
-    private var generationCounter: UInt64 = 0
     private var finderPid: pid_t = 0
-    private var spaceTriggerEnabled: Bool = PreferencesStore.spaceTriggerEnabled
     private var pendingRefreshWorkItem: DispatchWorkItem?
     private var latestRefreshRequestID: UInt64 = 0
     private let refreshDebounce: TimeInterval = 0.05
@@ -142,27 +166,22 @@ final class FinderSelectionResolver {
         "AXSearchField",
     ]
 
-    /// First .md in the selection, or the first item overall if none of the
-    /// selection is Markdown. Returning a non-Markdown path lets the resolver
-    /// still mark the state `.nonMarkdown` (so the tap passes Space through)
-    /// without a second AppleScript round-trip.
+    nonisolated static let selectionCountPrefix = "__FASTMD_SELECTION_COUNT__:"
+
+    /// Resolve only the one real Finder selection. The count marker is kept
+    /// out-of-band from POSIX paths so classification can distinguish an
+    /// ambiguous selection from a query failure without another Apple event.
     private let selectionScriptSource = """
     tell application "Finder"
-        if (count of Finder windows) is 0 then return ""
         try
             set theSelection to selection
         on error
             return ""
         end try
-        if (count of theSelection) is 0 then return ""
-        repeat with theItem in theSelection
-            try
-                set itemPath to POSIX path of (theItem as alias)
-                if itemPath ends with ".md" or itemPath ends with ".MD" then
-                    return itemPath
-                end if
-            end try
-        end repeat
+        set selectionCount to count of theSelection
+        if selectionCount is not 1 then
+            return "__FASTMD_SELECTION_COUNT__:" & (selectionCount as string)
+        end if
         try
             return POSIX path of ((item 1 of theSelection) as alias)
         on error
@@ -202,16 +221,15 @@ final class FinderSelectionResolver {
         scheduleRefresh(reason: "activate")
     }
 
-    func setSpaceTriggerEnabled(_ enabled: Bool) {
-        guard spaceTriggerEnabled != enabled else { return }
-        spaceTriggerEnabled = enabled
-        scheduleRefresh(reason: "spaceTriggerEnabled=\(enabled)")
-    }
-
     /// Force a refresh on demand. Used by the coordinator right before it
     /// asks the resolver anything at startup, and by tests.
     func refreshNow(reason: String) {
+        invalidateSelection(reason: "\(reason) pending")
         performRefresh(reason: reason)
+    }
+
+    func refreshAfterFinderInput() {
+        scheduleRefresh(reason: "Finder input may have changed selection")
     }
 
     // MARK: - Workspace observers
@@ -277,6 +295,7 @@ final class FinderSelectionResolver {
 
     private func scheduleRefresh(reason: String) {
         pendingRefreshWorkItem?.cancel()
+        invalidateSelection(reason: "\(reason) pending")
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.performRefresh(reason: reason)
@@ -307,19 +326,17 @@ final class FinderSelectionResolver {
 
         let refreshID = nextRefreshRequestID()
         let currentFinderPID = finderPid
-        let currentSpaceTriggerEnabled = spaceTriggerEnabled
         let editingText = probeEditingText()
         latestIsEditingText = editingText
         let scriptSource = selectionScriptSource
 
         selectionQueryQueue.async { [weak self] in
-            let path = Self.queryFinderSelectionPath(scriptSource: scriptSource)
-            let state = Self.classify(rawPath: path)
+            let rawResult = Self.queryFinderSelectionPath(scriptSource: scriptSource)
+            let state = Self.classify(rawResult: rawResult)
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard refreshID == self.latestRefreshRequestID else { return }
                 guard currentFinderPID == self.finderPid else { return }
-                guard currentSpaceTriggerEnabled == self.spaceTriggerEnabled else { return }
                 self.storeSnapshot(state: state, isEditingText: editingText, reason: reason)
             }
         }
@@ -340,9 +357,12 @@ final class FinderSelectionResolver {
         return path.isEmpty ? nil : path
     }
 
-    private nonisolated static func classify(rawPath: String?) -> FinderSelectionState {
-        guard let rawPath else { return .nonMarkdown }
-        let url = URL(fileURLWithPath: rawPath).standardizedFileURL
+    nonisolated static func classify(rawResult: String?) -> FinderSelectionState {
+        guard let rawResult else { return .unknown }
+        if rawResult.hasPrefix(selectionCountPrefix) {
+            return .ambiguousSelection
+        }
+        let url = URL(fileURLWithPath: rawResult).standardizedFileURL
         guard url.pathExtension.lowercased() == "md" else {
             return .nonMarkdown
         }
@@ -355,31 +375,40 @@ final class FinderSelectionResolver {
         return .markdown(url: url)
     }
 
+    private func invalidateSelection(reason: String) {
+        // Supersede any AppleScript request already in flight before exposing
+        // `.unknown`. A Space event during the debounce/query window therefore
+        // falls through to Finder instead of opening a previously selected file.
+        _ = nextRefreshRequestID()
+        storeSnapshot(
+            state: .unknown,
+            isEditingText: latestIsEditingText,
+            reason: reason
+        )
+    }
+
     private func nextRefreshRequestID() -> UInt64 {
         latestRefreshRequestID &+= 1
         return latestRefreshRequestID
     }
 
     private func storeSnapshot(state: FinderSelectionState, isEditingText: Bool, reason: String) {
-        generationCounter &+= 1
-        let snapshot = FinderSelectionSnapshot(
+        let snapshot = snapshotHolder.store(
             state: state,
             finderPid: finderPid,
-            isFinderEditingText: isEditingText,
-            spaceTriggerEnabled: spaceTriggerEnabled,
-            generation: generationCounter
+            isFinderEditingText: isEditingText
         )
-        snapshotHolder.store(snapshot)
         onSnapshotChanged?(snapshot)
 
         let stateText: String
         switch state {
         case .unknown: stateText = "unknown"
         case .nonMarkdown: stateText = "nonMarkdown"
+        case .ambiguousSelection: stateText = "ambiguousSelection"
         case .markdown(let url): stateText = "markdown(\(url.lastPathComponent))"
         }
         RuntimeLogger.log(
-            "FinderSelectionResolver: gen=\(generationCounter) state=\(stateText) editingText=\(isEditingText) pid=\(finderPid) reason=\"\(reason)\""
+            "FinderSelectionResolver: gen=\(snapshot.generation) state=\(stateText) editingText=\(isEditingText) pid=\(finderPid) reason=\"\(reason)\""
         )
     }
 

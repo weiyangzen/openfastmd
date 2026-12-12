@@ -1,0 +1,11 @@
+dag dependency
+  spec "Spec"
+  core "Core"
+  mc "Mermaid Compat"
+  topo "Topology"
+  wire "Edition Wiring"
+  spec --> core
+  core --> mc
+  core --> topo
+  mc --> wire
+  topo --> wire

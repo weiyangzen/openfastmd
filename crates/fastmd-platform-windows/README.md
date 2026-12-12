@@ -18,7 +18,7 @@ This worker slice keeps the lane buildable and extends the Windows hover-open pr
 - macOS reference behavior captured as Rust constants
 - Windows-to-macOS parity status captured as validation metadata
 - host-integration seams added for frontmost Explorer detection, hovered-item resolution, coordinate translation, and diagnostics
-- local `.md` acceptance filtering implemented to mirror the current macOS `FinderItemResolver` file checks
+- local `.md` acceptance filtering implemented to mirror the current macOS document-policy checks
 - the authoritative Windows frontmost API stack is encoded explicitly
 - frontmost Explorer classification now requires a stable Explorer surface identity instead of a generic foreground-window check
 - a live Windows-only frontmost probe now captures foreground HWND, owner process image, window class, and ShellWindows HWND parity data before classification
@@ -37,9 +37,10 @@ This worker slice keeps the lane buildable and extends the Windows hover-open pr
 
 The macOS behavior reference for this lane currently lives in:
 
-- `apps/macos/Sources/FastMD/FinderHoverCoordinator.swift`
-- `apps/macos/Sources/FastMD/FinderItemResolver.swift`
-- `apps/macos/Sources/FastMD/HoverMonitorService.swift`
+- `apps/macos/Sources/FastMD/FinderPreviewCoordinator.swift`
+- `apps/macos/Sources/FastMD/FinderSelectionResolver.swift`
+- `apps/macos/Sources/FastMD/SpaceKeyMonitor.swift`
+- `apps/macos/Sources/FastMD/MarkdownDocumentPolicy.swift`
 - `apps/macos/Sources/FastMD/PreviewPanelController.swift`
 - `apps/macos/Sources/FastMD/MarkdownRenderer.swift`
 

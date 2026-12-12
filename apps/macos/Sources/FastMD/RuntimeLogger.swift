@@ -6,10 +6,24 @@ enum RuntimeLogger {
     private static let verboseDiagnosticsEnabled = ProcessInfo.processInfo.environment["FASTMD_VERBOSE_LOGS"] == "1"
     private static let perfMetricsEnabled = ProcessInfo.processInfo.environment["FASTMD_PERF_LOGS"] == "1"
     nonisolated(unsafe) private static var fileHandle: FileHandle?
+    private static let maximumLogByteCount: UInt64 = 5 * 1024 * 1024
+
+    /// Product name from the app bundle (CFBundleDisplayName, then CFBundleName), falling back
+    /// to the executable name. The FastMD bundle resolves this to "FastMD", as before.
+    static let productName: String = {
+        let info = Bundle.main.infoDictionary
+        for key in ["CFBundleDisplayName", "CFBundleName"] {
+            if let value = info?[key] as? String, !value.isEmpty {
+                return value
+            }
+        }
+        return Bundle.main.executableURL?.lastPathComponent ?? ProcessInfo.processInfo.processName
+    }()
 
     static let logFileURL: URL = {
         let base = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/FastMD", isDirectory: true)
+            .appendingPathComponent("Library/Logs", isDirectory: true)
+            .appendingPathComponent(productName, isDirectory: true)
         return base.appendingPathComponent("runtime.log", isDirectory: false)
     }()
 
@@ -32,6 +46,16 @@ enum RuntimeLogger {
             let directory = logFileURL.deletingLastPathComponent()
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
+            if let attributes = try? FileManager.default.attributesOfItem(atPath: logFileURL.path),
+               let size = attributes[.size] as? NSNumber,
+               size.uint64Value >= maximumLogByteCount {
+                try? fileHandle?.close()
+                fileHandle = nil
+                let rotatedURL = directory.appendingPathComponent("runtime.previous.log")
+                try? FileManager.default.removeItem(at: rotatedURL)
+                try? FileManager.default.moveItem(at: logFileURL, to: rotatedURL)
+            }
+
             if !FileManager.default.fileExists(atPath: logFileURL.path) {
                 try? Data().write(to: logFileURL, options: .atomic)
             }
@@ -46,7 +70,7 @@ enum RuntimeLogger {
             }
         }
 
-        print("[FastMD] \(message)")
+        print("[\(productName)] \(message)")
     }
 
     private static func isPerfMetric(_ message: String) -> Bool {

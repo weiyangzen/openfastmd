@@ -1,0 +1,22 @@
+{
+  "name": "@fastmd/ui-host",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Shared FastMD desktop/web UI host capability client and deterministic Markdown-to-HTML pipeline.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastmd/diagram-port": "*",
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.44",
+    "markdown-it": "^14.1.1",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-task-lists": "^2.1.1"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  }
+}

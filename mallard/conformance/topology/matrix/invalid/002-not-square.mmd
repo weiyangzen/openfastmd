@@ -1,0 +1,8 @@
+%% expect-error: E_MATRIX_NOT_SQUARE
+matrix adjacency
+  rows: [a, b]
+  cols: [a, b, c]
+  dense:
+    |   | a | b | c |
+    | a | 0 | 1 | 0 |
+    | b | 1 | 0 | 1 |

@@ -1,0 +1,23 @@
+# Legacy source files over the 800-LOC cap that exist on the baseline (main@faa8dc42) and are scheduled
+# for rewrite or deletion by the named item. Format: <repo-relative path> <ITEM-ID>.
+# Owned by FM-M-02 (CANON-ORACLE-NOT-BY-AUTHOR); the owning item's gate does not honour its own entries.
+ios/Tests/FastMDMobileCoreTests/FastMDMobileCoreTests.swift FM-B-01
+ios/Sources/FastMDMobileCore/IOSAutomatedValidationGates.swift FM-B-01
+ios/Sources/FastMDMobileCore/IOSReaderScreen.swift FM-B-01
+ios/Sources/FastMDMobileCore/FastMDMobileCore.swift FM-B-01
+ios/Sources/FastMDMobileCore/MarkdownNativeRenderer.swift FM-B-01
+android/feature/reader/src/main/java/com/fastmd/mobile/feature/reader/ReaderScreen.kt FM-B-02
+android/core/src/test/java/com/fastmd/mobile/core/render/RichRendererAssetPolicyTest.kt FM-B-02
+android/core/src/main/java/com/fastmd/mobile/core/render/RichRendererAssetPolicy.kt FM-B-02
+apps/macos/Sources/FastMD/MarkdownRenderer.swift FM-D-01
+apps/macos/Sources/FastMD/PreviewPanelController.swift FM-D-01
+ui/src/app.ts FM-D-02
+ui/src/app.test.ts FM-D-02
+apps/desktop-tauri/src-tauri/src/main.rs FM-D-03
+crates/fastmd-contracts/src/lib.rs FM-D-03
+crates/fastmd-core/src/lib.rs FM-D-03
+crates/fastmd-render/src/lib.rs FM-D-03
+crates/fastmd-platform-linux-nautilus/src/live_probes.rs FM-D-03
+crates/fastmd-platform-windows/src/evidence.rs FM-D-03
+crates/fastmd-platform-windows/src/hover.rs FM-D-03
+crates/fastmd-platform-windows/src/preview.rs FM-D-04

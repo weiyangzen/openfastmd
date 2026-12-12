@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""no_source_text_assertion <root> [path ...]
+
+CANON-NO-THEATER: tests must exercise behaviour, never read product source files as text to assert on
+them. A *test file* is any file under a tests/Tests/test/__tests__/spec/androidTest directory, any
+*.test.* / *.spec.* / *Tests.swift / *Test(s).kt / *_test.rs / test_*.py / *_test.py file, any Rust file
+containing #[cfg(test)] or #[test], and any test_*/audit_*/check_* shell script under a product root.
+A test file violates when it
+  * reads files (readFileSync/readFile/fs.read*, include_str!/include_bytes!, read_to_string/fs::read/
+    File::open, String(contentsOfFile:)/String(contentsOf:)/Data(contentsOf:)/FileManager contents,
+    File(..).readText()/readLines()/Files.read*, open(), grep/rg/awk/sed/cat in shell) AND
+  * names a product source path: a string literal ending in a source extension (.swift .rs .ts .tsx .js
+    .jsx .mjs .cjs .kt .kts .java .css .scss .vue .svelte .html .m .mm .c .h .cpp), outside
+    import/use/mock lines; or imports a source file with Vite's ?raw suffix.
+Fixture/data paths are fine: literals containing fixture(s)/Fixtures/testdata/__fixtures__/
+test-fixtures/golden/__snapshots__ are ignored.
+"""
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True  # keep the work tree clean (no __pycache__)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import fmscan  # noqa: E402
+
+SRC_EXT = r"(?:swift|rs|ts|tsx|js|jsx|mjs|cjs|kt|kts|java|css|scss|vue|svelte|html|m|mm|c|h|cpp)"
+LITERAL = re.compile(r"""(["'`])((?:(?!\1)[^\n\\]|\\.){1,300}?\.""" + SRC_EXT + r""")\1""")
+RAW_IMPORT = re.compile(r"""['"][^'"\n]+\.""" + SRC_EXT + r"""\?raw['"]""")
+FIXTURE = re.compile(r"fixtures?|Fixtures|testdata|__fixtures__|test-fixtures|golden|__snapshots__", re.I)
+IMPORT_LINE = re.compile(r"""^\s*(?:import\b|export\b[^\n]*\bfrom\b|from\s+\S+\s+import\b|use\s|pub\s+use\s|mod\s|#\[path|@testable\s+import|(?:vi|jest)\.(?:mock|doMock|importActual)\(|(?:const|let|var)\s+[^=]+=\s*(?:await\s+)?(?:require|import)\()""")
+READ = re.compile(r"readFileSync|readFile\s*\(|promises\.readFile|\bfs\.read|readTextFile|Bun\.file|include_str!|include_bytes!|read_to_string|fs::read\b|File::open|String\(\s*contentsOf|Data\(\s*contentsOf|contentsOfFile|FileManager\.default\.contents|\.readText\(|\.readLines\(|\.readBytes\(|Files\.(?:read|lines)|bufferedReader\(|getResourceAsStream|\bopen\(")
+SHELL_READ = re.compile(r"(?m)(?:^|[|;&(]\s*|\$\(\s*)(?:grep|rg|ag|awk|sed|cat|head|tail|perl)\b")
+TEST_DIR = re.compile(r"(?:^|/)(?:tests?|Tests|__tests__|specs?|androidTest|testFixtures)/")
+TEST_NAME = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$|Tests?\.swift$|Tests?\.kt$|Test\.java$|_test\.rs$|(?:^|/)test_[^/]*\.py$|_test\.py$")
+SHELL_NAME = re.compile(r"(?:^|/)(?:test|audit|check)_[^/]*\.sh$")
+PRODUCT = ("apps/", "crates/", "ui/", "ios/", "android/", "packages/", "mallard/", "closed/", "Scripts/")
+
+
+def main(argv):
+    root, paths = fmscan.parse_cli(argv, __doc__)
+    rep = fmscan.Report("no_source_text_assertion")
+    checked = 0
+    for rel in fmscan.list_files(root, paths):
+        if rel.startswith("verify/"):
+            continue  # oracles, not tests (they are reviewed under CANON-ORACLE-NOT-BY-AUTHOR)
+        is_shell = rel.endswith(".sh")
+        if is_shell and not (SHELL_NAME.search(rel) and (rel.startswith(PRODUCT) or not fmscan.is_repo_root(root))):
+            continue
+        text = fmscan.read_text(root, rel)
+        if text is None:
+            continue
+        is_test = bool(TEST_DIR.search(rel) or TEST_NAME.search(rel) or is_shell
+                       or (rel.endswith(".rs") and re.search(r"#\[(?:cfg\()?test\)?\]", text)))
+        if not is_test or os.path.splitext(rel)[1].lower() in (".md", ".json", ".txt", ".yml", ".yaml", ".toml"):
+            continue
+        if FIXTURE.search(rel):
+            continue
+        checked += 1
+        for m in RAW_IMPORT.finditer(text):
+            rep.add(rel, fmscan.line_of(text, m.start()), "raw-import", f"source imported as text: {m.group(0)[:70]}")
+        if not (SHELL_READ if is_shell else READ).search(text):
+            continue
+        for m in LITERAL.finditer(text):
+            lit = m.group(2)
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            line = text[line_start:text.find("\n", m.start()) if "\n" in text[m.start():] else len(text)]
+            if FIXTURE.search(lit) or IMPORT_LINE.match(line) or "://" in lit:
+                continue
+            rep.add(rel, fmscan.line_of(text, m.start()), "source-text", f"test reads product source {lit[-70:]}")
+    rep.finish(checked)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

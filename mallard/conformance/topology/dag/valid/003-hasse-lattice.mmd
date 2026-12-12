@@ -1,0 +1,9 @@
+dag lattice
+  bottom bot "⊥"
+  a "{a}"
+  b "{b}"
+  top ab "{a,b}"
+  bot --> a
+  bot --> b
+  a --> ab
+  b --> ab

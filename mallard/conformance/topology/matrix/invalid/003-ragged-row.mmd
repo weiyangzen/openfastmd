@@ -1,0 +1,8 @@
+%% expect-error: E_MATRIX_DIMENSION
+matrix dsm
+  axes: [a, b, c]
+  dense:
+    |   | a | b | c |
+    | a | 0 | 1 | 0 |
+    | b | 0 | 0 |
+    | c | 1 | 0 | 0 |

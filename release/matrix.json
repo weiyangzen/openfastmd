@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "description": "Declarative build matrix (canon/build_matrix.md section 3). Scripts/build_matrix.sh expands these cells; there is no per-cell build script. Runner fields hold logical names only; host addresses and accounts come from environment variables.",
+  "version_source": "VERSION",
+  "identity_source": "release/identity.json",
+  "editions": [
+    "closed",
+    "open"
+  ],
+  "hosts": [
+    "macos",
+    "windows",
+    "ubuntu",
+    "ios",
+    "android",
+    "web"
+  ],
+  "runners": {
+    "mac-host": "Apple Silicon macOS host; also hosts the UTM VMs, iOS simulator and Android emulators",
+    "utm-win11-arm64": "UTM Windows 11 ARM64 VM",
+    "utm-ubuntu2404-arm64": "UTM Ubuntu 24.04 ARM64 VM",
+    "ci-linux-x64": "Local x86_64 Linux CI runner (address supplied by environment, never committed)"
+  },
+  "triggers": {
+    "select-space": "canon/trigger_contract.md: exactly one local .md selected in the file manager, then Space",
+    "open-with": "file association / Open With / context menu only (Ubuntu downgrade path)",
+    "picker": "file picker, drag-and-drop or system Open In",
+    "explicit-path": "explicit path argument (development only)"
+  },
+  "cells": [
+    {
+      "id": "closed-macos-universal",
+      "edition": "closed",
+      "host": "macos",
+      "arch": "universal",
+      "slices": [
+        "arm64",
+        "x86_64"
+      ],
+      "shell": "native-swift",
+      "artifacts": [
+        "app",
+        "dmg"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "status": "ship"
+    },
+    {
+      "id": "closed-windows-x64",
+      "edition": "closed",
+      "host": "windows",
+      "arch": "x64",
+      "shell": "tauri",
+      "artifacts": [
+        "nsis-installer"
+      ],
+      "build_runner": "ci-linux-x64",
+      "build_fallback_runner": "utm-win11-arm64",
+      "verify_runner": "utm-win11-arm64",
+      "verify_mode": "emulated",
+      "tier": "T2",
+      "trigger": "select-space",
+      "build_mode": "cross-compile-experimental",
+      "notes": "No Windows x64 VM exists on any runner (canon/build_matrix.md section 4): build is cross-compiled on ci-linux-x64 (fallback: x64 target on utm-win11-arm64) and run-verified under x64 emulation on utm-win11-arm64; the closure report must flag this cell as emulated verification.",
+      "status": "ship"
+    },
+    {
+      "id": "closed-windows-arm64",
+      "edition": "closed",
+      "host": "windows",
+      "arch": "arm64",
+      "shell": "tauri",
+      "artifacts": [
+        "nsis-installer"
+      ],
+      "build_runner": "utm-win11-arm64",
+      "verify_runner": "utm-win11-arm64",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "status": "ship"
+    },
+    {
+      "id": "closed-ubuntu-amd64",
+      "edition": "closed",
+      "host": "ubuntu",
+      "arch": "amd64",
+      "shell": "tauri",
+      "artifacts": [
+        "deb"
+      ],
+      "build_runner": "ci-linux-x64",
+      "verify_runner": "ci-linux-x64",
+      "verify_mode": "headless",
+      "tier": "T1",
+      "trigger": "select-space",
+      "trigger_fallback": "open-with",
+      "notes": "Nautilus real-session acceptance runs on the arm64 cell; trigger becomes open-with only if FM-D-05 verification fails and the owner signs off.",
+      "status": "ship"
+    },
+    {
+      "id": "closed-ubuntu-arm64",
+      "edition": "closed",
+      "host": "ubuntu",
+      "arch": "arm64",
+      "shell": "tauri",
+      "artifacts": [
+        "deb"
+      ],
+      "build_runner": "utm-ubuntu2404-arm64",
+      "verify_runner": "utm-ubuntu2404-arm64",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "trigger_fallback": "open-with",
+      "sessions": [
+        "gnome-wayland",
+        "gnome-x11"
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "closed-ios-arm64",
+      "edition": "closed",
+      "host": "ios",
+      "arch": "arm64",
+      "shell": "native-swift",
+      "artifacts": [
+        "simulator-app",
+        "unsigned-xcarchive"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "simulator",
+      "tier": "T1",
+      "trigger": "picker",
+      "devices": [
+        "iphone-simulator"
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "closed-android-multi-abi",
+      "edition": "closed",
+      "host": "android",
+      "arch": "multi-abi",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "shell": "native-kotlin",
+      "artifacts": [
+        "apk",
+        "aab"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "emulator",
+      "tier": "T1",
+      "trigger": "picker",
+      "api_levels": [
+        27,
+        35
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "closed-web-noarch",
+      "edition": "closed",
+      "host": "web",
+      "arch": "noarch",
+      "shell": "static-web",
+      "artifacts": [
+        "static-site"
+      ],
+      "build_runner": "ci-linux-x64",
+      "verify_runner": "ci-linux-x64",
+      "verify_mode": "headless-browser",
+      "tier": "T1",
+      "trigger": "picker",
+      "status": "ship"
+    },
+    {
+      "id": "open-macos-universal",
+      "edition": "open",
+      "host": "macos",
+      "arch": "universal",
+      "slices": [
+        "arm64",
+        "x86_64"
+      ],
+      "shell": "native-swift",
+      "artifacts": [
+        "app",
+        "dmg"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "status": "ship"
+    },
+    {
+      "id": "open-windows-x64",
+      "edition": "open",
+      "host": "windows",
+      "arch": "x64",
+      "shell": "tauri",
+      "artifacts": [
+        "nsis-installer"
+      ],
+      "build_runner": "ci-linux-x64",
+      "build_fallback_runner": "utm-win11-arm64",
+      "verify_runner": "utm-win11-arm64",
+      "verify_mode": "emulated",
+      "tier": "T2",
+      "trigger": "select-space",
+      "build_mode": "cross-compile-experimental",
+      "notes": "No Windows x64 VM exists on any runner (canon/build_matrix.md section 4): build is cross-compiled on ci-linux-x64 (fallback: x64 target on utm-win11-arm64) and run-verified under x64 emulation on utm-win11-arm64; the closure report must flag this cell as emulated verification.",
+      "status": "ship"
+    },
+    {
+      "id": "open-windows-arm64",
+      "edition": "open",
+      "host": "windows",
+      "arch": "arm64",
+      "shell": "tauri",
+      "artifacts": [
+        "nsis-installer"
+      ],
+      "build_runner": "utm-win11-arm64",
+      "verify_runner": "utm-win11-arm64",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "status": "ship"
+    },
+    {
+      "id": "open-ubuntu-amd64",
+      "edition": "open",
+      "host": "ubuntu",
+      "arch": "amd64",
+      "shell": "tauri",
+      "artifacts": [
+        "deb"
+      ],
+      "build_runner": "ci-linux-x64",
+      "verify_runner": "ci-linux-x64",
+      "verify_mode": "headless",
+      "tier": "T1",
+      "trigger": "select-space",
+      "trigger_fallback": "open-with",
+      "notes": "Nautilus real-session acceptance runs on the arm64 cell; trigger becomes open-with only if FM-D-05 verification fails and the owner signs off.",
+      "status": "ship"
+    },
+    {
+      "id": "open-ubuntu-arm64",
+      "edition": "open",
+      "host": "ubuntu",
+      "arch": "arm64",
+      "shell": "tauri",
+      "artifacts": [
+        "deb"
+      ],
+      "build_runner": "utm-ubuntu2404-arm64",
+      "verify_runner": "utm-ubuntu2404-arm64",
+      "verify_mode": "native",
+      "tier": "T2",
+      "trigger": "select-space",
+      "trigger_fallback": "open-with",
+      "sessions": [
+        "gnome-wayland",
+        "gnome-x11"
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "open-ios-arm64",
+      "edition": "open",
+      "host": "ios",
+      "arch": "arm64",
+      "shell": "native-swift",
+      "artifacts": [
+        "simulator-app",
+        "unsigned-xcarchive"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "simulator",
+      "tier": "T1",
+      "trigger": "picker",
+      "devices": [
+        "iphone-simulator"
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "open-android-multi-abi",
+      "edition": "open",
+      "host": "android",
+      "arch": "multi-abi",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "shell": "native-kotlin",
+      "artifacts": [
+        "apk",
+        "aab"
+      ],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "emulator",
+      "tier": "T1",
+      "trigger": "picker",
+      "api_levels": [
+        27,
+        35
+      ],
+      "status": "ship"
+    },
+    {
+      "id": "open-web-noarch",
+      "edition": "open",
+      "host": "web",
+      "arch": "noarch",
+      "shell": "static-web",
+      "artifacts": [
+        "static-site"
+      ],
+      "build_runner": "ci-linux-x64",
+      "verify_runner": "ci-linux-x64",
+      "verify_mode": "headless-browser",
+      "tier": "T1",
+      "trigger": "picker",
+      "status": "ship"
+    },
+    {
+      "id": "dev-tauri-macos",
+      "edition": "any",
+      "host": "macos",
+      "arch": "arm64",
+      "shell": "tauri",
+      "artifacts": [],
+      "build_runner": "mac-host",
+      "verify_runner": "mac-host",
+      "verify_mode": "native",
+      "tier": "T1",
+      "trigger": "explicit-path",
+      "status": "dev",
+      "notes": "Development-only cell for working on the Tauri shell on a Mac (canon/build_matrix.md section 3); never packaged, the macOS ship cell is the native app."
+    }
+  ]
+}

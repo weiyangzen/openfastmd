@@ -1,0 +1,11 @@
+matrix dsm
+  order: topological
+  axes: [spec, core, mermaid_compat, topology, studio, open_surface]
+  symmetric: false
+  sparse:
+    (spec, core) = 1 "schema"
+    (core, mermaid_compat) = 1 "ir"
+    (core, topology) = 1 "ir"
+    (core, studio) = 1 "port"
+    (core, open_surface) = 1 "port"
+    (studio, core) = 0.5 "feedback?" [flag=cycle_violation]

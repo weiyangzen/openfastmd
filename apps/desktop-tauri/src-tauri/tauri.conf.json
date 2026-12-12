@@ -2,35 +2,33 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "FastMD",
   "version": "0.1.0",
-  "identifier": "dev.fastmd.desktop",
+  "identifier": "io.github.weiyangzen.openfastmd.desktop",
   "build": {
     "beforeDevCommand": "npm --prefix ../../ui run dev -- --host 127.0.0.1 --port 1420",
     "beforeBuildCommand": "npm --prefix ../../ui run build",
     "devUrl": "http://127.0.0.1:1420",
-    "frontendDist": "../../ui/dist"
+    "frontendDist": "../../../ui/dist"
   },
   "app": {
     "windows": [
       {
         "label": "preview",
         "title": "FastMD Preview",
-        "visible": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "focus": true,
-        "resizable": false,
-        "decorations": true,
         "width": 560,
         "height": 420,
-        "minWidth": 320,
-        "minHeight": 240
+        "visible": false,
+        "decorations": false,
+        "resizable": true,
+        "alwaysOnTop": true,
+        "focus": true
       }
     ],
     "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: fastmd-local:; media-src 'self' data: blob: fastmd-local:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
       "capabilities": ["default"]
     }
   },
   "bundle": {
-    "active": false
+    "active": true
   }
 }

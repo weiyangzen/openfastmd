@@ -1,0 +1,8 @@
+%% expect-error: E_DAG_CYCLE
+dag dependency
+  a "A"
+  b "B"
+  c "C"
+  a --> b
+  b --> c
+  c --> a

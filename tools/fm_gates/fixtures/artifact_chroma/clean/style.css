@@ -1,0 +1,4 @@
+/* red is not allowed */
+.red a:hover { color: #fff; }
+@media (hover: hover) { .x { background: hsl(0, 0%, 50%); border: 1px solid oklch(0.5 0 0); } }
+.y { fill: white; stroke: dimgray; color: color(srgb 0.2 0.2 0.2); }

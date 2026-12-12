@@ -1,0 +1,29 @@
+# External symbols that the 9 kernel files and the 11 kernel tests reference from non-kernel files
+# (MarkdownRenderer.swift, PreviewPanelController.swift). One symbol per line:
+#   <symbol-graph path> | <declaration as emitted by the Swift symbol graph (internal access level)>
+# FM-D-01 may change implementations only; check_kernel.sh compares these lines against the symbol
+# graph of a fresh `swift build`. Referenced from: FinderPreviewCoordinator (panel construction,
+# callbacks, show/hide/scroll), PreviewDocumentStore (BackgroundMode as a Hashable cache-key field),
+# kernel tests (.white/.black, drag-region statics).
+MarkdownRenderer | enum MarkdownRenderer
+MarkdownRenderer.BackgroundMode | enum BackgroundMode
+MarkdownRenderer.BackgroundMode.white | case white
+MarkdownRenderer.BackgroundMode.black | case black
+MarkdownRenderer.BackgroundMode.init(rawValue:) | init?(rawValue: String)
+MarkdownRenderer.BackgroundMode.hash(into:) | func hash(into hasher: inout Hasher)
+MarkdownOpenWidthTierBehavior | enum MarkdownOpenWidthTierBehavior
+MarkdownOpenWidthTierBehavior.bestFitCurrentScreen | case bestFitCurrentScreen
+PreviewPanelController | @MainActor final class PreviewPanelController
+PreviewPanelController.init() | @MainActor override init()
+PreviewPanelController.isVisible | @MainActor var isVisible: Bool { get }
+PreviewPanelController.isEditing | @MainActor var isEditing: Bool
+PreviewPanelController.pinned | @MainActor var pinned: Bool { get }
+PreviewPanelController.onOutsideClick | @MainActor var onOutsideClick: (() -> Void)?
+PreviewPanelController.onFrameChanged | @MainActor var onFrameChanged: ((CGRect?, Bool) -> Void)?
+PreviewPanelController.onScrollInterceptionChanged | @MainActor var onScrollInterceptionChanged: ((Bool) -> Void)?
+PreviewPanelController.showMarkdown(fileURL:near:widthTierBehavior:preferredFrame:) | @MainActor func showMarkdown(fileURL: URL, near screenPoint: NSPoint, widthTierBehavior: MarkdownOpenWidthTierBehavior = .bestFitCurrentScreen, preferredFrame: NSRect? = nil)
+PreviewPanelController.hide(force:) | @MainActor func hide(force: Bool = false)
+PreviewPanelController.scrollPreview(byExternalDelta:) | @MainActor func scrollPreview(byExternalDelta delta: CGFloat)
+PreviewPanelController.topChromeDragRegion(windowSize:) | nonisolated static func topChromeDragRegion(windowSize: NSSize) -> NSRect
+PreviewPanelController.isPointInTopChromeDragRegion(_:windowSize:) | nonisolated static func isPointInTopChromeDragRegion(_ point: NSPoint, windowSize: NSSize) -> Bool
+PreviewPanelController.isPointInTopChromeDragRegion(_:windowSize:excludedControlFrames:) | nonisolated static func isPointInTopChromeDragRegion(_ point: NSPoint, windowSize: NSSize, excludedControlFrames: [NSRect]) -> Bool

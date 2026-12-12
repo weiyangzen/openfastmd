@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/openfastmd/schemas/diagram-port/documentEdit.schema.json",
+  "title": "DocumentEdit",
+  "description": "Wire schema for 1-based half-open [startLine, endLine) line splice edits.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["startLine", "endLine", "lines"],
+  "properties": {
+    "startLine": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "endLine": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lines": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

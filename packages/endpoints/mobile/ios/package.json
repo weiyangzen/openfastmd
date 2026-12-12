@@ -1,0 +1,17 @@
+{
+  "name": "@fastmd/mobile-ios",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "FastMD iOS WKWebView offline read-only diagram bridge and sub-shell contract.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastmd/diagram-port": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  }
+}

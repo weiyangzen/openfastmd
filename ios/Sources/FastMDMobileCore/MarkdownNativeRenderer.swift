@@ -126,6 +126,7 @@ public struct NativeMarkdownCodeBlock: Equatable, Sendable {
 
 public enum NativeMarkdownRichFallbackKind: String, Equatable, Sendable {
     case mermaidDiagramSource
+    case mallardDiagramSource
     case blockMath
 }
 
@@ -421,7 +422,7 @@ public struct MarkdownNativeRenderer: Equatable, Sendable {
     }
 
     public func parseInlineRuns(_ text: String) -> [NativeMarkdownInlineRun] {
-        InlineRunParser(linkPolicy: linkPolicy).parse(text)
+        MarkdownInlineRunParser(linkPolicy: linkPolicy).parse(text)
     }
 
     private func sourceSlice(in source: String, range: MarkdownSourceRange) -> String {
@@ -611,7 +612,10 @@ public struct MarkdownNativeRenderer: Equatable, Sendable {
         var lines = source.split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
         let opening = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let language = String(opening.dropFirst(3))
+        let markerChar = opening.first
+        let markerCount = (markerChar == "`" || markerChar == "~") ? opening.prefix { $0 == markerChar }.count : 0
+        let marker = markerCount >= 3 ? String(repeating: markerChar!, count: markerCount) : ""
+        let language = String(opening.dropFirst(markerCount))
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty
 
@@ -619,7 +623,9 @@ public struct MarkdownNativeRenderer: Equatable, Sendable {
             lines.removeFirst()
         }
         if let last = lines.last?.trimmingCharacters(in: .whitespacesAndNewlines),
-           last.hasPrefix("```") || last.hasPrefix("~~~") {
+           !marker.isEmpty,
+           last.hasPrefix(marker),
+           last.allSatisfy({ $0 == markerChar }) {
             lines.removeLast()
         }
 
@@ -631,11 +637,13 @@ public struct MarkdownNativeRenderer: Equatable, Sendable {
 
     private func parseRichFallback(_ source: String) -> NativeMarkdownRichFallback {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("```") {
+        if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            let codeBlock = parseCodeFence(source)
+            let isMallard = codeBlock.language == "mallard"
             return NativeMarkdownRichFallback(
-                kind: .mermaidDiagramSource,
-                title: "Mermaid diagram source",
-                source: parseCodeFence(source).code
+                kind: isMallard ? .mallardDiagramSource : .mermaidDiagramSource,
+                title: isMallard ? "Mallard diagram source" : "Mermaid diagram source",
+                source: codeBlock.code
             )
         }
 
@@ -796,311 +804,5 @@ public struct MarkdownNativeRenderer: Equatable, Sendable {
 private extension String {
     var nilIfEmpty: String? {
         isEmpty ? nil : self
-    }
-}
-
-private struct InlineRunParser {
-    let linkPolicy: MobileLinkPolicy
-
-    func parse(_ text: String) -> [NativeMarkdownInlineRun] {
-        var runs: [NativeMarkdownInlineRun] = []
-        parse(text, inheritedStyles: [], into: &runs)
-        return coalesce(runs)
-    }
-
-    private func parse(
-        _ text: String,
-        inheritedStyles: NativeMarkdownInlineStyle,
-        into runs: inout [NativeMarkdownInlineRun]
-    ) {
-        var index = text.startIndex
-        var literal = ""
-
-        func flushLiteral() {
-            guard !literal.isEmpty else {
-                return
-            }
-            runs.append(NativeMarkdownInlineRun(text: literal, styles: inheritedStyles))
-            literal = ""
-        }
-
-        while index < text.endIndex {
-            if text[index] == "\\" {
-                let next = text.index(after: index)
-                if next < text.endIndex {
-                    literal.append(text[next])
-                    index = text.index(after: next)
-                } else {
-                    literal.append(text[index])
-                    index = next
-                }
-                continue
-            }
-
-            if let token = matchedToken(in: text, at: index) {
-                flushLiteral()
-
-                switch token.kind {
-                case .styled(let style):
-                    parse(
-                        token.content,
-                        inheritedStyles: inheritedStyles.union(style),
-                        into: &runs
-                    )
-
-                case .link(let destination):
-                    parseLinkedText(
-                        token.content,
-                        destination: destination,
-                        inheritedStyles: inheritedStyles,
-                        into: &runs
-                    )
-
-                case .autolink(let destination):
-                    runs.append(
-                        NativeMarkdownInlineRun(
-                            text: token.content,
-                            styles: inheritedStyles,
-                            linkDecision: linkPolicy.decision(for: destination)
-                        )
-                    )
-                }
-
-                index = token.endIndex
-                continue
-            }
-
-            literal.append(text[index])
-            index = text.index(after: index)
-        }
-
-        flushLiteral()
-    }
-
-    private func parseLinkedText(
-        _ text: String,
-        destination: String,
-        inheritedStyles: NativeMarkdownInlineStyle,
-        into runs: inout [NativeMarkdownInlineRun]
-    ) {
-        let decision = linkPolicy.decision(for: destination)
-        let nestedRuns = InlineRunParser(linkPolicy: linkPolicy).parse(text)
-
-        if nestedRuns.isEmpty {
-            runs.append(
-                NativeMarkdownInlineRun(
-                    text: text,
-                    styles: inheritedStyles,
-                    linkDecision: decision
-                )
-            )
-            return
-        }
-
-        runs.append(
-            contentsOf: nestedRuns.map { run in
-                NativeMarkdownInlineRun(
-                    text: run.text,
-                    styles: inheritedStyles.union(run.styles),
-                    linkDecision: decision
-                )
-            }
-        )
-    }
-
-    private func matchedToken(in text: String, at index: String.Index) -> InlineToken? {
-        if let token = markdownLink(in: text, at: index) {
-            return token
-        }
-        if let token = autolink(in: text, at: index) {
-            return token
-        }
-        if let token = pairedToken(in: text, at: index, delimiter: "`", style: .inlineCode) {
-            return token
-        }
-        if let token = htmlStyledToken(in: text, at: index, tag: "mark", style: .highlight) {
-            return token
-        }
-        if let token = htmlStyledToken(in: text, at: index, tag: "sub", style: .subscriptText) {
-            return token
-        }
-        if let token = htmlStyledToken(in: text, at: index, tag: "sup", style: .superscriptText) {
-            return token
-        }
-        if let token = inlineMath(in: text, at: index) {
-            return token
-        }
-        if let token = pairedToken(in: text, at: index, delimiter: "***", style: [.bold, .italic]) {
-            return token
-        }
-        if let token = pairedToken(in: text, at: index, delimiter: "~~", style: .strikethrough) {
-            return token
-        }
-        if let token = pairedToken(in: text, at: index, delimiter: "**", style: .bold) {
-            return token
-        }
-        if let token = pairedToken(in: text, at: index, delimiter: "*", style: .italic) {
-            return token
-        }
-        return nil
-    }
-
-    private func inlineMath(in text: String, at index: String.Index) -> InlineToken? {
-        guard text[index] == "$" else {
-            return nil
-        }
-
-        let contentStart = text.index(after: index)
-        guard contentStart < text.endIndex,
-              text[contentStart] != "$",
-              let close = text[contentStart...].firstIndex(of: "$"),
-              close > contentStart else {
-            return nil
-        }
-
-        return InlineToken(
-            kind: .styled(.inlineMath),
-            content: String(text[contentStart..<close]),
-            endIndex: text.index(after: close)
-        )
-    }
-
-    private func pairedToken(
-        in text: String,
-        at index: String.Index,
-        delimiter: String,
-        style: NativeMarkdownInlineStyle
-    ) -> InlineToken? {
-        guard text[index...].hasPrefix(delimiter) else {
-            return nil
-        }
-
-        let contentStart = text.index(index, offsetBy: delimiter.count)
-        guard let closeRange = text[contentStart...].range(of: delimiter) else {
-            return nil
-        }
-
-        return InlineToken(
-            kind: .styled(style),
-            content: String(text[contentStart..<closeRange.lowerBound]),
-            endIndex: closeRange.upperBound
-        )
-    }
-
-    private func htmlStyledToken(
-        in text: String,
-        at index: String.Index,
-        tag: String,
-        style: NativeMarkdownInlineStyle
-    ) -> InlineToken? {
-        let opening = "<\(tag)>"
-        let closing = "</\(tag)>"
-
-        guard let openRange = text[index...].range(
-            of: opening,
-            options: [.caseInsensitive, .anchored]
-        ) else {
-            return nil
-        }
-
-        let contentStart = openRange.upperBound
-        guard let closeRange = text[contentStart...].range(of: closing, options: .caseInsensitive) else {
-            return nil
-        }
-
-        return InlineToken(
-            kind: .styled(style),
-            content: String(text[contentStart..<closeRange.lowerBound]),
-            endIndex: closeRange.upperBound
-        )
-    }
-
-    private func markdownLink(in text: String, at index: String.Index) -> InlineToken? {
-        guard text[index] == "[" else {
-            return nil
-        }
-
-        let labelStart = text.index(after: index)
-        guard let labelClose = text[labelStart...].firstIndex(of: "]") else {
-            return nil
-        }
-
-        let destinationOpen = text.index(after: labelClose)
-        guard destinationOpen < text.endIndex, text[destinationOpen] == "(" else {
-            return nil
-        }
-
-        let destinationStart = text.index(after: destinationOpen)
-        guard let destinationClose = text[destinationStart...].firstIndex(of: ")") else {
-            return nil
-        }
-
-        let destination = String(text[destinationStart..<destinationClose])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return InlineToken(
-            kind: .link(destination: destination),
-            content: String(text[labelStart..<labelClose]),
-            endIndex: text.index(after: destinationClose)
-        )
-    }
-
-    private func autolink(in text: String, at index: String.Index) -> InlineToken? {
-        guard text[index] == "<" else {
-            return nil
-        }
-
-        let contentStart = text.index(after: index)
-        guard let close = text[contentStart...].firstIndex(of: ">") else {
-            return nil
-        }
-
-        let content = String(text[contentStart..<close])
-        let destination: String
-        if content.contains("://") {
-            destination = content
-        } else if content.contains("@"), !content.contains(" ") {
-            destination = "mailto:\(content)"
-        } else {
-            return nil
-        }
-
-        return InlineToken(
-            kind: .autolink(destination: destination),
-            content: content,
-            endIndex: text.index(after: close)
-        )
-    }
-
-    private func coalesce(_ runs: [NativeMarkdownInlineRun]) -> [NativeMarkdownInlineRun] {
-        var coalesced: [NativeMarkdownInlineRun] = []
-
-        for run in runs where !run.text.isEmpty {
-            if let last = coalesced.last,
-               last.styles == run.styles,
-               last.linkDecision == run.linkDecision {
-                coalesced[coalesced.count - 1] = NativeMarkdownInlineRun(
-                    text: last.text + run.text,
-                    styles: last.styles,
-                    linkDecision: last.linkDecision
-                )
-            } else {
-                coalesced.append(run)
-            }
-        }
-
-        return coalesced
-    }
-}
-
-private struct InlineToken {
-    let kind: Kind
-    let content: String
-    let endIndex: String.Index
-
-    enum Kind {
-        case styled(NativeMarkdownInlineStyle)
-        case link(destination: String)
-        case autolink(destination: String)
     }
 }

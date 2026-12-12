@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":feature:history"))
 
     implementation(libs.androidx.core.ktx)
     implementation(platform(libs.androidx.compose.bom))

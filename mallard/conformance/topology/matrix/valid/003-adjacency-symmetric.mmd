@@ -1,0 +1,11 @@
+matrix adjacency
+  order: rcm
+  axes: [a, b, c, d]
+  symmetric: true
+  sparse:
+    (a, b) = 1
+    (b, a) = 1
+    (b, c) = 2 "heavy"
+    (c, b) = 2 "heavy"
+    (c, d) = 1
+    (d, c) = 1

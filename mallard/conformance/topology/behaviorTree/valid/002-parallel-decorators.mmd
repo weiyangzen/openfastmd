@@ -1,0 +1,8 @@
+behaviorTree TD
+  root: parallel(2/3) "Gather Evidence" [status=running]
+    a: retry(3) "Retry Fetch"
+      fetch: act "Fetch Logs" [status=running]
+    b: timeout(5000) "Bounded Probe"
+      probe: act "Probe Host" [status=success]
+    c: inverter "Not Blocked"
+      blocked: cond "Is Blocked" [status=failure]

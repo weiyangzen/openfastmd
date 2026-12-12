@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://weiyangzen.github.io/mallard/schemas/mallard-style-slots.v1.schema.json",
+  "title": "Mallard Style Slot Contract v1",
+  "description": "Declarative style slot contract separating open monochrome-bw reference slots from host-supplied polychrome extension slots.",
+  "type": "object",
+  "required": ["edition", "colorMode", "polarity", "preset", "slots"],
+  "properties": {
+    "edition": {
+      "enum": ["open", "closed"]
+    },
+    "colorMode": {
+      "enum": ["monochrome-bw", "polychrome"]
+    },
+    "polarity": {
+      "enum": ["light", "dark"]
+    },
+    "preset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "background": {
+      "type": "string",
+      "minLength": 1
+    },
+    "chromaMax": {
+      "type": "number",
+      "minimum": 0
+    },
+    "slots": {
+      "$ref": "#/$defs/ColorTokens"
+    },
+    "monochromeMarkers": {
+      "$ref": "#/$defs/MonochromeMarkers"
+    }
+  },
+  "if": {
+    "properties": {
+      "colorMode": { "const": "monochrome-bw" }
+    }
+  },
+  "then": {
+    "properties": {
+      "chromaMax": { "const": 0 },
+      "slots": {
+        "properties": {
+          "background": { "$ref": "#/$defs/NeutralHex" },
+          "surface": { "$ref": "#/$defs/NeutralHex" },
+          "text": { "$ref": "#/$defs/NeutralHex" },
+          "edge": { "$ref": "#/$defs/NeutralHex" },
+          "accent": { "$ref": "#/$defs/NeutralHex" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "NeutralHex": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{2})\\1\\1$"
+    },
+    "ColorHex": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "ColorTokens": {
+      "type": "object",
+      "required": ["background", "surface", "text", "edge", "accent"],
+      "properties": {
+        "background": { "$ref": "#/$defs/ColorHex" },
+        "surface": { "$ref": "#/$defs/ColorHex" },
+        "text": { "$ref": "#/$defs/ColorHex" },
+        "edge": { "$ref": "#/$defs/ColorHex" },
+        "accent": { "$ref": "#/$defs/ColorHex" }
+      },
+      "additionalProperties": false
+    },
+    "MonochromeMarkers": {
+      "type": "object",
+      "properties": {
+        "cycleBadge": { "type": "string", "default": "[CYCLE]" },
+        "principalVariationBadge": { "type": "string", "default": "[PV]" },
+        "humanGateBadge": { "type": "string", "default": "[HUMAN]" },
+        "doubleBorder": { "type": "boolean", "default": true },
+        "dashedStroke": { "type": "string", "default": "4 3" },
+        "hatchPattern": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    }
+  }
+}

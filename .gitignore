@@ -4,10 +4,13 @@
 /ios/.build
 /target
 /build
-/Packages
+# /Packages omitted: conflicts with /packages/ on case-insensitive macOS
 /.cron
 /.ops
 /node_modules
+/closed/node_modules
+/mallard/node_modules
+**/node_modules
 /.npm
 /.pnpm-store
 /dist
@@ -18,6 +21,7 @@
 /apps/desktop-tauri/src-tauri/target
 /ui/node_modules
 /ui/dist
+/ui/dist-web
 /ui/.vite
 xcuserdata/
 DerivedData/
@@ -28,11 +32,13 @@ DerivedData/
 *.log
 *.orig
 *.rej
+Docs/zenlayout/**/_source/.chrome-*/
 .swiftpm/configuration/registries.json
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
 .env
 .env.*
+!.envrc.example
 codex-session-id
 
 # Local codex session state

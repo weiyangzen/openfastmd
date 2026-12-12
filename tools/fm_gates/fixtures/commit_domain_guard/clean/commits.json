@@ -1,0 +1,26 @@
+[
+ {
+  "id": "c1",
+  "message": "Add mallard parser\n",
+  "paths": [
+   "mallard/dialects/a.ts",
+   "mallard/dialects/b.ts"
+  ]
+ },
+ {
+  "id": "c2",
+  "message": "Private note mentions /Users/jane-fixture (private domain, not exported)\n",
+  "paths": [
+   "closed/notes.md",
+   "sync/upstream_pins.json"
+  ]
+ },
+ {
+  "id": "c3",
+  "message": "UI fix\n",
+  "paths": [
+   "ui/src/app.ts",
+   "README.md"
+  ]
+ }
+]

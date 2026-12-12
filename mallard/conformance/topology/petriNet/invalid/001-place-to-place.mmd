@@ -1,0 +1,7 @@
+%% expect-error: E_PETRI_NOT_BIPARTITE
+petriNet LR
+  place p_a "A" [tokens=1]
+  place p_b "B"
+  transition t "T"
+  p_a --> t
+  p_a --> p_b

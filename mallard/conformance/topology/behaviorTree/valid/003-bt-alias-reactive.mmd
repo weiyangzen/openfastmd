@@ -1,0 +1,7 @@
+bt LR
+  root: reactiveSeq "Keep Safe"
+    safe: guard(battery > 20) "Battery Guard"
+      ok: cond "Battery OK" [status=success]
+    work: reactiveFallback "Do Work"
+      fast: act "Fast Path" [status=failure]
+      slow: act "Slow Path" [status=running]

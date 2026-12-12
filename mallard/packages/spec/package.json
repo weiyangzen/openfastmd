@@ -1,0 +1,20 @@
+{
+  "name": "@mallard/spec",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Mallard open diagram standard: versioned JSON Schemas, shared lexer, SourceSpan, diagnostics, dialect codec registry, opaque passthrough, and forward aliases.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas/*": "./schemas/*"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

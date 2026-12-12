@@ -1,76 +1,31 @@
-# FastMD Architecture Notes
+# FastMD macOS Architecture Notes
 
-These notes describe the actual prototype architecture currently implemented in the repository. They are intentionally narrow and should be updated as the Finder resolver and release workflow mature.
+Updated: 2026-08-03
 
-## Layer 1 Runtime Shape
+## Runtime shape
 
-FastMD is a macOS accessory app with a menu bar status item. The runtime is built around a single coordinator that listens for hover pauses, resolves the hovered Finder item into a Markdown file path, and displays a floating preview panel.
+FastMD is a macOS accessory app with a menu-bar status item. Its Finder runtime has one invocation path: press unmodified Space while Finder targets exactly one selected local `.md` file.
 
-## Current Execution Flow
+1. `AppDelegate` starts `FinderPreviewCoordinator` after Accessibility trust is available.
+2. `FinderSelectionResolver` observes Finder activation and AX selection/focus notifications.
+3. Every relevant notification immediately stores `.unknown`, so Space falls through while the 50 ms coalesced AppleScript query is pending.
+4. The query accepts exactly one Finder selection. Zero selections, multiple selections, non-`.md` items, directories, and failed queries never become previewable.
+5. `SpaceKeyMonitor` runs its CG event tap on a dedicated thread. It performs no AX, AppleScript, file, or WebKit work in the callback.
+6. A valid Space event carries the exact immutable selection snapshot to `FinderPreviewCoordinator`; a generation check rejects callbacks made stale by a newer Finder event.
+7. Only then does `PreviewPanelController` read the selected file and render it. Selection changes never read or pre-render Markdown.
 
-1. `FastMDApp` boots the app and hands control to `AppDelegate`.
-2. `AppDelegate` sets the activation policy to `.accessory`, creates the menu bar item, and starts the `FinderHoverCoordinator`.
-3. `FinderHoverCoordinator.start()` requests Accessibility trust before starting mouse monitoring.
-4. `HoverMonitorService` installs global and local monitors for:
-   - `mouseMoved`
-   - `leftMouseDragged`
-   - `rightMouseDragged`
-   - `scrollWheel`
-5. Every mouse activity event hides the current preview and resets a 1-second debounce timer.
-6. When the timer fires, the coordinator asks `FinderItemResolver` to resolve the hovered item at the current screen coordinate.
-7. If resolution succeeds and the item differs from the current one, `PreviewPanelController` reads the file, renders HTML with `MarkdownRenderer`, and shows a floating `NSPanel` near the cursor.
-8. If resolution fails, file loading fails, Finder loses focus, or monitoring stops, the preview is hidden.
+Escape is intercepted only while a FastMD preview is visible. Modifier shortcuts, autorepeat, Finder text editing, non-Markdown selections, and ambiguous selections fail open to Finder/Quick Look.
 
-## Finder Resolution Strategy
+## Document and web boundaries
 
-The current Finder list-view path resolution is intentionally simple:
+- `MarkdownDocumentPolicy` accepts local regular `.md` files, valid UTF-8, and at most 8 MiB.
+- Symlinks are resolved before validation and access.
+- Saves revalidate the original modification-date/size fingerprint to avoid overwriting an external change.
+- Raw Markdown HTML is disabled. Mermaid uses strict security mode.
+- The shell declares a CSP and cannot connect to the network or create frames/objects/forms.
+- WKWebView may read only its shell cache directory. Relative document assets use `fastmd-local://document/`, whose handler canonicalizes every path and confines it to the active document directory.
+- Activated links allow local regular files, `http`, `https`, and `mailto`; other schemes are rejected.
 
-1. Confirm Finder is the frontmost app.
-2. Perform an accessibility hit-test using `AXUIElementCopyElementAtPosition`.
-3. Attempt direct path extraction from `AXFilename`, `AXPath`, or `AXDocument`.
-4. If no direct path is available, walk up the parent chain for up to 10 elements.
-5. Take the first non-empty value from `AXTitle`, `AXValue`, or `AXDescription`.
-6. Ask Finder, via AppleScript, for the target directory of the front Finder window.
-7. Join `front window target directory + hovered item title`.
-8. For the fallback branch only, require `FileManager.default.fileExists(atPath:)`.
-9. Return the result only when the resolved extension lowercases to `md`.
+## Structure and follow-up
 
-This strategy is enough for a first prototype, but it is not yet a dedicated Finder list-row implementation. It is still a heuristic parent-walk that assumes Finder exposes a usable row title and that the front Finder window target directory matches the hovered list item.
-
-## Preview and Rendering Path
-
-- `PreviewPanelController` owns a floating `NSPanel` and a `WKWebView`.
-- File loading currently happens inline in the preview layer rather than behind a dedicated loader abstraction.
-- File reads currently assume UTF-8.
-- `MarkdownRenderer` is a lightweight line-oriented renderer that supports:
-  - headings
-  - paragraphs
-  - inline code
-  - fenced code blocks
-  - blockquotes
-  - unordered lists
-  - emphasis / strong
-  - links
-
-The renderer is deliberately small and readable, but it is not yet a full Markdown implementation.
-
-## Current Safety Boundaries
-
-- Monitoring does not start without Accessibility trust.
-- Preview display is suppressed when Finder is not frontmost.
-- Preview display fails closed when path resolution or UTF-8 file loading fails.
-- Re-hovering the same resolved item does not repeatedly reopen the panel while the cursor is stationary.
-
-## Known Gaps
-
-- No Escape-key dismissal exists yet.
-- No explicit Finder list-row role map or AX fixture capture exists yet.
-- The direct-path resolution branch does not currently verify path existence before returning.
-- The fallback branch checks only path existence, not whether the target is a readable regular file.
-- No support exists yet for Finder icon view, column view, gallery view, or Desktop hover.
-- No non-UTF-8 decoding fallback or file-size guardrail exists yet.
-- The repository has only minimal automated test coverage for the renderer and no committed Finder integration evidence.
-
-## Practical Implication
-
-The current architecture is suitable for proving the closed-loop concept on one machine, but it is not yet release-hard. Future Layer 1 work should focus on turning the Finder resolver from a permissive heuristic into a role-aware, fixture-backed implementation with manual test evidence and explicit failure logging.
+The trigger path is separated into selection resolution, event interception, coordination, document policy, local asset policy, preview hosting, and rendering. The largest remaining maintainability issue is `PreviewPanelController`/`MarkdownRenderer`: window layout, navigation, editing, and a large embedded HTML/CSS/JS shell should eventually move into smaller native services and bundled static resources. This is a structural follow-up, not a trigger correctness gap.
