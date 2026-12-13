@@ -1,0 +1,31 @@
+{
+  "bundle": {
+    "targets": ["deb"],
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown"],
+        "name": "Markdown",
+        "description": "Markdown Document",
+        "mimeType": "text/markdown",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "priority": "optional",
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0",
+          "shared-mime-info",
+          "desktop-file-utils"
+        ],
+        "desktopTemplate": "linux/fastmd.desktop.hbs",
+        "postInstallScript": "linux/postinst.sh",
+        "preRemoveScript": "linux/prerm.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}
