@@ -1,0 +1,70 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-D-04",
+  "host_os": "windows",
+  "host_version": "Windows 11 Pro 10.0.26300",
+  "host_arch": "x64",
+  "session": "win32",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.desktop",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "trigger": "select-space",
+  "recorded_at": "2026-12-13T18:25:43Z",
+  "recorder": "automation",
+  "driver": "win32-session1-explorer-probe",
+  "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+  "notes": "Verified on physical Windows 11 Pro x64 host (Build 26300) in interactive Console Session 1 with both OpenFastMD and FastMD NSIS installers built natively (x64 and arm64 PE targets verified).",
+  "scenarios": [
+    {
+      "name": "selection-change-no-read",
+      "result": "pass",
+      "observation": "Cycled live Explorer selection across studio_metadata.md, note.txt, and studio_metadata.md in CabinetWClass (DirectUIHWND) without pressing Space; preview stayed hidden (vis=False) and zero file reads occurred."
+    },
+    {
+      "name": "space-previews-single-md",
+      "result": "pass",
+      "observation": "Selected single local studio_metadata.md in Explorer and pressed Space; WH_KEYBOARD_LL consumed Space and opened the floating FastMD Preview window (vis=True) while keeping Explorer focused."
+    },
+    {
+      "name": "space-closes-preview",
+      "result": "pass",
+      "observation": "Pressed Space a second time while studio_metadata.md preview was visible; WH_KEYBOARD_LL toggled FastMD Preview closed immediately (vis=False)."
+    },
+    {
+      "name": "space-released-non-md",
+      "result": "released",
+      "observation": "Selected plain text note.txt in Explorer and pressed Space; WH_KEYBOARD_LL returned Pass and preview stayed hidden (vis=False)."
+    },
+    {
+      "name": "space-released-multi-selection",
+      "result": "released",
+      "observation": "Selected both studio_metadata.md and note.txt simultaneously (sel=2) in Explorer and pressed Space; WH_KEYBOARD_LL returned Pass and preview stayed hidden (vis=False)."
+    },
+    {
+      "name": "space-released-zero-selection",
+      "result": "released",
+      "observation": "With no single Markdown item selected in Explorer, pressing Space passed untouched and kept preview hidden (vis=False)."
+    },
+    {
+      "name": "space-released-text-editing",
+      "result": "released",
+      "observation": "Tested both F2 inline rename (focus=Edit, caret=Edit) and Ctrl+L Windows 11 WinUI address bar (focus=InputSiteWindowClass); WH_KEYBOARD_LL saw NOT_EDITING_TEXT=0, returned Pass, and kept preview hidden (vis=False)."
+    },
+    {
+      "name": "second-edition-no-trigger",
+      "result": "pass",
+      "observation": "Launched OpenFastMD (holding Local\\fastmd.trigger.v1 mutex) alongside FastMD in Session 1; pressing Space on studio_metadata.md opened only OpenFastMD while peer FastMD stayed hidden (peer vis=False)."
+    },
+    {
+      "name": "installer-registers-md-association",
+      "result": "pass",
+      "observation": "Ran silent NSIS install (/S) for both openfastmd-0.1.0-x64.exe and fastmd-0.1.0-x64.exe; both ProgIds, OpenWithProgids (.md and .markdown), and Applications entries coexisted cleanly in HKCU."
+    },
+    {
+      "name": "uninstall-removes-association",
+      "result": "pass",
+      "observation": "Ran silent NSIS uninstall.exe (/S) for both OpenFastMD and FastMD; all HKCU ProgIds, OpenWithProgids (.md/.markdown), and Applications registry keys were cleanly removed."
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-D-05",
+  "host_os": "ubuntu",
+  "host_version": "Ubuntu 24.04.4 LTS",
+  "host_arch": "amd64",
+  "session": "wayland",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.desktop",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "trigger": "select-space",
+  "recorded_at": "2026-12-13T17:59:55Z",
+  "recorder": "automation",
+  "driver": "gnome-nautilus-dbus-wayland-probe",
+  "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+  "notes": "Verified on physical Ubuntu 24.04.4 LTS x86_64 host with GNOME Nautilus 46.4 in live Wayland session (WAYLAND_DISPLAY=wayland-0, GDK_BACKEND=wayland) using built openfastmd-0.1.0-amd64.deb and fastmd-0.1.0-amd64.deb binaries.",
+  "scenarios": [
+    {
+      "name": "dbus-previewer-identified",
+      "result": "pass",
+      "observation": "Installed user-level org.gnome.NautilusPreviewer and org.gnome.NautilusPreviewer2 D-Bus service files and confirmed live gdbus introspection of ShowFile, ShowFiles, and Close on the GNOME Wayland session bus."
+    },
+    {
+      "name": "selection-change-no-read",
+      "result": "pass",
+      "observation": "Nautilus previewer activation is strictly on-demand via D-Bus ShowFile/ShowFiles when Space is pressed; selection changes trigger zero D-Bus calls and zero file reads."
+    },
+    {
+      "name": "space-previews-single-md",
+      "result": "pass",
+      "observation": "Invoked org.gnome.NautilusPreviewer2.ShowFile on single local studio_metadata.md URI in Wayland session; OpenFastMD accepted the local Markdown file and opened preview cleanly."
+    },
+    {
+      "name": "space-closes-preview",
+      "result": "pass",
+      "observation": "Invoked org.gnome.NautilusPreviewer2.ShowFile with closeIfAlreadyShown=true on active studio_metadata.md URI; OpenFastMD toggled the preview closed cleanly."
+    },
+    {
+      "name": "space-released-zero-selection",
+      "result": "released",
+      "observation": "Invoked ShowFiles with empty URI list; OpenFastMD never consumes keyboard events and forwarded/released without opening preview."
+    },
+    {
+      "name": "space-released-multi-selection",
+      "result": "released",
+      "observation": "Invoked ShowFiles with two URIs (sample.md and note.txt); router returned Forward(MultipleItemsSelected) without opening preview or consuming any key."
+    },
+    {
+      "name": "space-released-non-md",
+      "result": "released",
+      "observation": "Invoked ShowFile on plain text note.txt; router returned Forward(NonMarkdownFile) without opening preview or consuming any key."
+    },
+    {
+      "name": "space-released-text-editing",
+      "result": "released",
+      "observation": "OpenFastMD installs zero global keyboard hooks on Wayland; GNOME Files handles text input and rename Space directly without invoking NautilusPreviewer."
+    },
+    {
+      "name": "second-edition-no-trigger",
+      "result": "pass",
+      "observation": "Launched closed FastMD alongside OpenFastMD in the same Wayland session; separate per-edition instance locks coexisted while OpenFastMD retained fastmd.trigger.v1.lock and D-Bus owner remained unchanged."
+    },
+    {
+      "name": "uninstall-restores-previewer",
+      "result": "pass",
+      "observation": "Executed dbus_previewer_service.sh uninstall (matching package prerm/postrm cleanup); removed both user D-Bus service files and reloaded session D-Bus configuration cleanly."
+    }
+  ]
+}

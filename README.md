@@ -138,8 +138,8 @@ FastMD is developed and validated directly on physical hosts: an Apple-silicon m
 The macOS Swift package now lives under `apps/macos/`. Build it from the repository root like this:
 
 ```bash
-git clone https://github.com/weiyangzen/fastmd.git
-cd fastmd
+git clone https://github.com/weiyangzen/openfastmd.git
+cd openfastmd
 swift build --package-path apps/macos
 swift run --package-path apps/macos
 ```

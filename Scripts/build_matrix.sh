@@ -182,7 +182,9 @@ build_ios() {
   app=$(find "$stage/derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
   [[ -n $app ]] || fm_die "xcodebuild produced no simulator .app"
   ditto "$app" "$out/$FASTMD_DISPLAY_NAME-simulator.app"
-  xcodebuild "${common[@]}" -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$out/$FASTMD_ARTIFACT_BASENAME.xcarchive" archive
+  xcodebuild "${common[@]}" -sdk iphoneos -destination 'generic/platform=iOS' DEBUG_INFORMATION_FORMAT=dwarf \
+    -archivePath "$out/$FASTMD_ARTIFACT_BASENAME.xcarchive" archive
+  rm -rf "$out/$FASTMD_ARTIFACT_BASENAME.xcarchive"/dSYMs/*/Contents/Resources/Relocations
 }
 
 build_android() {

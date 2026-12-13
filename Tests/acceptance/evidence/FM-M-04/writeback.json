@@ -1,0 +1,89 @@
+[
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "macos",
+    "host_version": "macOS 26.5.2",
+    "host_arch": "arm64",
+    "session": "aqua",
+    "app_name": "FastMD",
+    "app_id": "ai.zenkit.fastmd.mac",
+    "app_version": "0.1.0",
+    "edition": "closed",
+    "recorded_at": "2026-12-13T18:01:16Z",
+    "recorder": "automation",
+    "driver": "macos-swift-hostbridge-writeback",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified closed FastMD.app universal build and DocumentBridgeService real-filesystem canvas patch writeback and reopen on mac-host.",
+    "scenarios": [
+      {
+        "name": "j08-canvas-writeback-reopen",
+        "result": "pass",
+        "observation": "DocumentBridgeService opened a temporary copy of studio_metadata.md, applied an in-fence diagram patch with matching fingerprint, persisted the updated fence, and reopened cleanly with zero errors."
+      },
+      {
+        "name": "j08-no-extra-files",
+        "result": "pass",
+        "observation": "Verified the working directory contained only the original Markdown file after save and reopen with zero sidecar or temporary files left behind."
+      }
+    ]
+  },
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "windows",
+    "host_version": "Windows 11 Pro 10.0.26300",
+    "host_arch": "x64",
+    "session": "win32",
+    "app_name": "FastMD",
+    "app_id": "ai.zenkit.fastmd.desktop",
+    "app_version": "0.1.0",
+    "edition": "closed",
+    "recorded_at": "2026-12-13T18:04:22Z",
+    "recorder": "automation",
+    "driver": "windows-tauri-writeback-probe",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified installed closed FastMD Tauri binary on physical Windows 11 Pro x64 host (Build 26300) in Console Session 1.",
+    "scenarios": [
+      {
+        "name": "j08-canvas-writeback-reopen",
+        "result": "pass",
+        "observation": "Installed fastmd.exe applied an in-fence mallard canvas coordinate patch to writeback.md (patchStatus=saved, updated fingerprint), persisted the edited line on disk, and reopened cleanly."
+      },
+      {
+        "name": "j08-no-extra-files",
+        "result": "pass",
+        "observation": "Verified directory listing after save contained only writeback.md with zero extra sidecar or temporary files."
+      }
+    ]
+  },
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "ubuntu",
+    "host_version": "Ubuntu 24.04.4 LTS",
+    "host_arch": "amd64",
+    "session": "wayland",
+    "app_name": "FastMD",
+    "app_id": "ai.zenkit.fastmd.desktop",
+    "app_version": "0.1.0",
+    "edition": "closed",
+    "recorded_at": "2026-12-13T18:00:24Z",
+    "recorder": "automation",
+    "driver": "ubuntu-tauri-writeback-probe",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified closed fastmd binary extracted from fastmd-0.1.0-amd64.deb on physical Ubuntu 24.04.4 LTS x86_64 host.",
+    "scenarios": [
+      {
+        "name": "j08-canvas-writeback-reopen",
+        "result": "pass",
+        "observation": "Closed fastmd binary applied an in-fence mallard canvas patch to line 18 of writeback.md (patchStatus=saved), persisted the updated node coordinates, and reopened cleanly."
+      },
+      {
+        "name": "j08-no-extra-files",
+        "result": "pass",
+        "observation": "Verified directory listing after writeback contained only writeback.md with zero extra files."
+      }
+    ]
+  }
+]

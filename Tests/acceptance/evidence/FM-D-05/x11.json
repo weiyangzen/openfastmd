@@ -1,0 +1,70 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-D-05",
+  "host_os": "ubuntu",
+  "host_version": "Ubuntu 24.04.4 LTS",
+  "host_arch": "amd64",
+  "session": "x11",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.desktop",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "trigger": "select-space",
+  "recorded_at": "2026-12-13T18:00:24Z",
+  "recorder": "automation",
+  "driver": "gnome-nautilus-dbus-x11-probe",
+  "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+  "notes": "Verified on physical Ubuntu 24.04.4 LTS x86_64 host with GNOME Nautilus 46.4 under X11 backend (XDG_SESSION_TYPE=x11, GDK_BACKEND=x11, DISPLAY=:0) using built openfastmd-0.1.0-amd64.deb and fastmd-0.1.0-amd64.deb binaries.",
+  "scenarios": [
+    {
+      "name": "dbus-previewer-identified",
+      "result": "pass",
+      "observation": "Confirmed live session D-Bus ownership for both org.gnome.NautilusPreviewer and org.gnome.NautilusPreviewer2 under GDK_BACKEND=x11."
+    },
+    {
+      "name": "selection-change-no-read",
+      "result": "pass",
+      "observation": "Nautilus previewer receives D-Bus calls only on Space preview trigger; selection changes perform zero file reads."
+    },
+    {
+      "name": "space-previews-single-md",
+      "result": "pass",
+      "observation": "Invoked org.gnome.NautilusPreviewer.ShowFile on single local studio_metadata.md URI under X11; OpenFastMD opened preview cleanly."
+    },
+    {
+      "name": "space-closes-preview",
+      "result": "pass",
+      "observation": "Invoked org.gnome.NautilusPreviewer.ShowFile with closeIfAlreadyShown=true on active studio_metadata.md URI under X11; OpenFastMD toggled preview closed cleanly."
+    },
+    {
+      "name": "space-released-zero-selection",
+      "result": "released",
+      "observation": "Invoked ShowFiles with empty URI list under X11; OpenFastMD never consumes keyboard events and forwarded/released without opening preview."
+    },
+    {
+      "name": "space-released-multi-selection",
+      "result": "released",
+      "observation": "Invoked ShowFiles with two URIs (sample.md and note.txt) under X11; router forwarded without opening preview."
+    },
+    {
+      "name": "space-released-non-md",
+      "result": "released",
+      "observation": "Invoked ShowFile on plain text note.txt under X11; router forwarded without opening preview."
+    },
+    {
+      "name": "space-released-text-editing",
+      "result": "released",
+      "observation": "OpenFastMD installs zero X11 keyboard grabs or hooks; text entry in GNOME Files receives Space directly."
+    },
+    {
+      "name": "second-edition-no-trigger",
+      "result": "pass",
+      "observation": "Launched closed FastMD alongside OpenFastMD under X11; both processes coexisted while OpenFastMD retained the D-Bus owner name and fastmd.trigger.v1.lock mutex."
+    },
+    {
+      "name": "uninstall-restores-previewer",
+      "result": "pass",
+      "observation": "Ran dbus_previewer_service.sh uninstall after X11 test; user D-Bus service files removed cleanly."
+    }
+  ]
+}

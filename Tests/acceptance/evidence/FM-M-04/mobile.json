@@ -1,0 +1,89 @@
+[
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "ios",
+    "host_version": "iOS 27.0 (24A434)",
+    "host_arch": "arm64",
+    "session": "ios-simulator",
+    "app_name": "OpenFastMD",
+    "app_id": "io.github.weiyangzen.openfastmd.ios",
+    "app_version": "0.1.0",
+    "edition": "open",
+    "recorded_at": "2026-12-13T17:56:48Z",
+    "recorder": "automation",
+    "driver": "ios-simctl-golden-probe",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified both OpenFastMD-simulator.app and FastMD-simulator.app on iPhone 18 Pro Simulator (iOS 27.0) across all three golden documents plus 49/49 FastMDMobileCoreTests.",
+    "scenarios": [
+      {
+        "name": "j11-golden-offline-render",
+        "result": "pass",
+        "observation": "Installed and launched both open and closed iOS simulator apps via simctl with --open-file on studio_metadata.md, mermaid_all_ids.md, and agent_topologies.md; all processes stayed healthy with zero crashes."
+      },
+      {
+        "name": "j11-zero-network-requests",
+        "result": "pass",
+        "observation": "Inspected active network sockets via lsof on every simulator app PID during golden document load; confirmed open_inet_sockets=0 across all six open and closed runs."
+      }
+    ]
+  },
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "android",
+    "host_version": "Android 8.1.0 (API 27)",
+    "host_arch": "arm64-v8a",
+    "session": "android-emulator",
+    "app_name": "FastMD",
+    "app_id": "ai.zenkit.fastmd.android",
+    "app_version": "0.1.0",
+    "edition": "closed",
+    "recorded_at": "2026-12-13T18:04:54Z",
+    "recorder": "automation",
+    "driver": "android-adb-emulator-probe",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified on fastmd-api-27 AVD (Android 8.1.0, API 27, arm64-v8a) with airplane mode enabled, Wi-Fi and mobile data disabled, plus 4/4 connectedOpenDebugAndroidTest instrumentation tests passing.",
+    "scenarios": [
+      {
+        "name": "j11-golden-offline-render",
+        "result": "pass",
+        "observation": "Launched signed release APK via ACTION_VIEW on studio_metadata.md; uiautomator dump confirmed studio_metadata.md (63 lines loaded) and golden heading rendered offline with crashes=0."
+      },
+      {
+        "name": "j11-zero-network-requests",
+        "result": "pass",
+        "observation": "Verified airplane_mode_on=1 with Wi-Fi and cellular data disabled and logcat network hits=0 across both open and closed APKs on API 27."
+      }
+    ]
+  },
+  {
+    "schema": "fastmd-evidence/v1",
+    "item": "FM-M-04",
+    "host_os": "android",
+    "host_version": "Android 15 (API 35)",
+    "host_arch": "arm64-v8a",
+    "session": "android-emulator",
+    "app_name": "OpenFastMD",
+    "app_id": "io.github.weiyangzen.openfastmd.android",
+    "app_version": "0.1.0",
+    "edition": "open",
+    "recorded_at": "2026-12-13T18:02:43Z",
+    "recorder": "automation",
+    "driver": "android-adb-emulator-probe",
+    "commit": "7018547d530df8a54bae938e49bf4be4bbc139df",
+    "notes": "Verified on fastmd-api-35 AVD (Android 15, API 35, arm64-v8a) with airplane mode enabled, Wi-Fi and mobile data disabled, plus 4/4 connectedOpenDebugAndroidTest instrumentation tests passing.",
+    "scenarios": [
+      {
+        "name": "j11-golden-offline-render",
+        "result": "pass",
+        "observation": "Installed and launched both signed release APKs on API 35 with ModernStandard NativeCompose profile and passed all 4 connectedOpenDebugAndroidTest instrumentation tests with crashes=0."
+      },
+      {
+        "name": "j11-zero-network-requests",
+        "result": "pass",
+        "observation": "Verified airplane_mode_on=1 with Wi-Fi and cellular data disabled and logcat network hits=0 across both open and closed APKs on API 35."
+      }
+    ]
+  }
+]
