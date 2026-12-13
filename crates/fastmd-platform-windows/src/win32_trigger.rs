@@ -271,6 +271,9 @@ unsafe extern "system" fn ll_keyboard_proc(
 
     let alt_flag = (kb.flags.0 & LLKHF_ALTDOWN.0) != 0;
     let async_mods = current_async_modifiers();
+    if matches!(key, HookKeyKind::Space | HookKeyKind::Escape) {
+        slot.processor.sync_held_modifiers(async_mods);
+    }
     let outcome = if matches!(key, HookKeyKind::Space | HookKeyKind::Escape)
         && transition == KeyTransition::Press
         && async_mods != 0

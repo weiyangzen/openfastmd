@@ -135,6 +135,7 @@ impl DesktopShellState {
         self.open_document(&path, OpenVia::ExplicitPath)
     }
 
+    #[cfg(test)]
     pub fn last_opened_event(&self) -> Option<DocumentOpened> {
         let inner = self.0.lock().ok()?;
         inner

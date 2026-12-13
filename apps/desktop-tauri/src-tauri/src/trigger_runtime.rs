@@ -89,14 +89,18 @@ pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bo
         .lock()
         .ok()
         .and_then(|inner| inner.last_opened_bridge_event.clone());
-    if let Some(window) = app.get_webview_window("preview") {
-        let _ = window.emit(SHELL_STATE_EVENT, &payload.shell_state);
-        if let Some(evt) = bridge_evt {
-            let _ = window.emit(BRIDGE_MESSAGE_EVENT, &evt);
+    let app_main = app.clone();
+    let shell_state = payload.shell_state;
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = app_main.get_webview_window("preview") {
+            let _ = window.emit(SHELL_STATE_EVENT, &shell_state);
+            if let Some(evt) = bridge_evt {
+                let _ = window.emit(BRIDGE_MESSAGE_EVENT, &evt);
+            }
+            let _ = window.show();
+            let _ = window.set_focus();
         }
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    });
     true
 }
 
@@ -105,15 +109,19 @@ pub fn dispatch_close_to_window(app: &AppHandle, reason: &str) -> bool {
     if !state.request_close() {
         return false;
     }
-    if let Some(window) = app.get_webview_window("preview") {
-        let _ = window.hide();
-        let _ = window.emit(
-            CLOSE_REQUESTED_EVENT,
-            CloseRequestDto {
-                reason: reason.to_string(),
-            },
-        );
-    }
+    let app_main = app.clone();
+    let reason_owned = reason.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = app_main.get_webview_window("preview") {
+            let _ = window.hide();
+            let _ = window.emit(
+                CLOSE_REQUESTED_EVENT,
+                CloseRequestDto {
+                    reason: reason_owned,
+                },
+            );
+        }
+    });
     true
 }
 
