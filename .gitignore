@@ -19,6 +19,7 @@
 /apps/desktop-tauri/dist
 /apps/desktop-tauri/.vite
 /apps/desktop-tauri/src-tauri/target
+/apps/desktop-tauri/src-tauri/gen/schemas/
 /ui/node_modules
 /ui/dist
 /ui/dist-web
