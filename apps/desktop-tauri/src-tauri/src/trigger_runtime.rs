@@ -91,6 +91,7 @@ pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bo
         .and_then(|inner| inner.last_opened_bridge_event.clone());
     let app_main = app.clone();
     let shell_state = payload.shell_state;
+    let should_focus = via != OpenVia::Space;
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = app_main.get_webview_window("preview") {
             let _ = window.emit(SHELL_STATE_EVENT, &shell_state);
@@ -98,12 +99,14 @@ pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bo
                 let _ = window.emit(BRIDGE_MESSAGE_EVENT, &evt);
             }
             let _ = window.show();
-            let _ = window.set_focus();
+            if should_focus {
+                let _ = window.set_focus();
+            }
             #[cfg(target_os = "windows")]
             if let Ok(guard) = app_main.state::<RuntimeBridgeState>().win_cache.lock() {
                 if let Some(cache) = guard.as_ref() {
                     cache.set_preview_visible(true);
-                    cache.set_foreground_self_preview(true);
+                    cache.set_foreground_self_preview(should_focus);
                 }
             }
         }
