@@ -99,6 +99,13 @@ pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bo
             }
             let _ = window.show();
             let _ = window.set_focus();
+            #[cfg(target_os = "windows")]
+            if let Ok(guard) = app_main.state::<RuntimeBridgeState>().win_cache.lock() {
+                if let Some(cache) = guard.as_ref() {
+                    cache.set_preview_visible(true);
+                    cache.set_foreground_self_preview(true);
+                }
+            }
         }
     });
     true
