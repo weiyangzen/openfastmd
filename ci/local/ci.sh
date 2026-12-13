@@ -86,8 +86,8 @@ cmd_probe() {
     kv nsis "$(command -v makensis >/dev/null && echo yes || echo no)"
     kv nautilus "$(ver nautilus --version)"
     kv dpkg_deb "$(command -v dpkg-deb >/dev/null && echo yes || echo no)"
-    kv wayland_session "$(ls /usr/share/wayland-sessions/*ubuntu* /usr/share/wayland-sessions/*gnome* 2>/dev/null | head -n 1 | grep -q . && echo yes || echo no)"
-    kv x11_session "$(ls /usr/share/xsessions/*ubuntu* /usr/share/xsessions/*gnome* 2>/dev/null | head -n 1 | grep -q . && echo yes || echo no)"
+    kv wayland_session "$(find /usr/share/wayland-sessions -maxdepth 1 -type f \( -name "*ubuntu*" -o -name "*gnome*" \) 2>/dev/null | grep -q . && echo yes || echo no)"
+    kv x11_session "$(find /usr/share/xsessions -maxdepth 1 -type f \( -name "*ubuntu*" -o -name "*gnome*" \) 2>/dev/null | grep -q . && echo yes || echo no)"
   ')
   mkdir -p "$LOCAL"
   printf '%s\n' "$raw" | python3 -c '
