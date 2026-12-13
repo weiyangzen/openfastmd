@@ -1,0 +1,29 @@
+{
+  "schema": "fastmd-evidence/v1",
+  "item": "FM-M-06",
+  "host_os": "macos",
+  "host_version": "macOS 26.5.2",
+  "host_arch": "arm64",
+  "session": "cli",
+  "app_name": "OpenFastMD",
+  "app_id": "io.github.weiyangzen.openfastmd.mac",
+  "app_version": "0.1.0",
+  "edition": "open",
+  "recorded_at": "2026-12-13T19:28:00Z",
+  "recorder": "automation",
+  "driver": "closure-full-gate-and-journey-sweep",
+  "commit": "082b595a7e5d10e50aa5fe2c1452418aff870413",
+  "notes": "Full 42/42 non-closure gates (FM-B-01..05, FM-D-01..07, FM-M-01..05,07..09, FM-MC-01..04, FM-MT-01..04, FM-O-01..02, FM-P-01..07, FM-S-01..05), all 16 ship cells assembled from physical mac-host, win-host-x64, and ci-linux-x64 runners, and all 16 journeys (J-01..J-16) passed cleanly on commit 082b595a7e5d10e50aa5fe2c1452418aff870413.",
+  "scenarios": [
+    {
+      "name": "closure-all-gates",
+      "result": "pass",
+      "observation": "All 42 non-closure gates passed on commit 082b595a7e5d10e50aa5fe2c1452418aff870413, including 16/16 ship cells (8 local mac-host/noarch + 4 Windows NSIS from win-host-x64 + 4 Ubuntu deb from ci-linux-x64), macOS kernel non-regression (verify/keep), 46/46 ui Vitest tests, 50/50 workspace Rust tests, 17/17 macOS Swift tests, 49/49 iOS Swift tests, real-host T2 evidence (FM-D-01, FM-D-04, FM-D-05, FM-M-04, FM-M-05), and 0 leak/chroma/closed-symbol/domain violations."
+    },
+    {
+      "name": "closure-all-journeys",
+      "result": "pass",
+      "observation": "All 16 journeys J-01 through J-16 passed cleanly on commit 082b595a7e5d10e50aa5fe2c1452418aff870413 via Tests/acceptance/run.sh, with Docs/refactor/UNIFIED_REFACTOR_CLOSURE.md listing all 10 non-native verify_mode ship cells alongside their exact manifest modes."
+    }
+  ]
+}
