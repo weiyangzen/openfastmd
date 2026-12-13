@@ -26,6 +26,8 @@ import shlex
 import sys
 
 sys.dont_write_bytecode = True
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(newline="\n")
 ROOT = os.path.abspath(os.environ.get("FM_REPO_ROOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
                     r"(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?"

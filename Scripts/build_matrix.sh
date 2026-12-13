@@ -236,7 +236,23 @@ PY
   [[ $bundles == none ]] && args+=(--no-bundle) || args+=(--bundles "$bundles")
   (cd "$FM_ROOT/apps/desktop-tauri" && ./node_modules/.bin/tauri "${args[@]}")
   for f in "$FM_ROOT"/target/"$triple"/release/bundle/deb/*.deb "$FM_ROOT"/target/"$triple"/release/bundle/nsis/*.exe; do
-    [[ -e $f ]] && cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.${f##*.}"
+    if [[ -e $f ]]; then
+      local dest="$out/$FASTMD_ARTIFACT_BASENAME.${f##*.}"
+      cp "$f" "$dest"
+      if [[ $FASTMD_HOST == ubuntu && ${f##*.} == deb && $(dpkg-deb -f "$dest" Package) != "$FASTMD_DEB_PACKAGE" ]]; then
+        local deb_tmp="$stage/deb-repack"
+        rm -rf "$deb_tmp"
+        dpkg-deb -R "$dest" "$deb_tmp"
+        python3 - "$deb_tmp/DEBIAN/control" "$FASTMD_DEB_PACKAGE" <<'PY'
+import re, sys
+p, pkg = sys.argv[1], sys.argv[2]
+txt = open(p, encoding="utf-8").read()
+txt = re.sub(r"(?m)^Package:\s*.*$", f"Package: {pkg}", txt, count=1)
+open(p, "w", encoding="utf-8").write(txt)
+PY
+        dpkg-deb -b "$deb_tmp" "$dest" >/dev/null
+      fi
+    fi
   done
   return 0
 }
@@ -389,7 +405,7 @@ main() {
   [[ -n $mode ]] || usage
   local sel=(cells); [[ -z $runner ]] || sel+=(--runner "$runner")
   if [[ $mode == list ]]; then "$FM_RELEASE" "${sel[@]}"; return; fi
-  if [[ $mode == all ]]; then cells=(); while IFS= read -r c; do cells+=("$c"); done < <("$FM_RELEASE" "${sel[@]}"); fi
+  if [[ $mode == all ]]; then cells=(); while IFS= read -r c; do c=${c%$'\r'}; [[ -z $c ]] || cells+=("$c"); done < <("$FM_RELEASE" "${sel[@]}"); fi
   [[ ${#cells[@]} -gt 0 ]] || fm_die "no cells selected"
   local built=() failed=() dispatch=() action kind missing
   for c in "${cells[@]}"; do
