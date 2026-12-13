@@ -1,0 +1,17 @@
+{
+  "name": "@fastmd/windows",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "FastMD Windows 11 host endpoint bridging Explorer select-Space trigger status, Open With file association handling, and @fastmd/diagram-port.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastmd/diagram-port": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  }
+}
