@@ -6,10 +6,9 @@ Android, Web), expanded by architecture. Every cell is declared once in `release
 
 | Runner | Machine | Builds / verifies |
 | --- | --- | --- |
-| `mac-host` | Apple silicon macOS host (Xcode, Swift, Rust stable, Node 24, JDK 17, Android SDK, UTM) | macOS universal app + dmg (both editions), iOS simulator build + unsigned archive, Android apk + aab, Swift/Vitest suites; hosts the two UTM VMs, the iOS simulator and the Android emulators |
-| `utm-win11-arm64` | Windows 11 ARM64 VM in UTM (Explorer, WebView2, MSVC ARM64 Build Tools) | Windows arm64 NSIS installers; Explorer selection + Space acceptance; x64 installers run under emulation |
-| `utm-ubuntu2404-arm64` | Ubuntu 24.04 ARM64 VM in UTM (GNOME, Nautilus) | Ubuntu arm64 `.deb`; Nautilus acceptance in GNOME Wayland and X11 |
-| `ci-linux-x64` | Local x86_64 Linux CI machine (Ubuntu 24.04, docker) | amd64 lane: Rust/TS suites, Ubuntu amd64 `.deb`, Windows x64 cross-build (experimental), Web static sites |
+| `mac-host` | Physical Apple Silicon macOS host (Xcode, Swift, Rust stable, Node 24, JDK 17, Android SDK) | macOS universal app + dmg (both editions), iOS simulator build + unsigned archive, Android apk + aab, Swift/Vitest suites; hosts the iOS simulator and Android emulators |
+| `win-host-x64` | Physical Windows 11 x64 host (Explorer, WebView2, VS 2022 Build Tools x64 + ARM64) | Windows x64 NSIS installers + real-machine Explorer selection + Space T2 acceptance; Windows arm64 NSIS cross-compile |
+| `ci-linux-x64` | Physical x86_64 Ubuntu 24.04 Desktop/CI host (GNOME Wayland + X11, Nautilus, Docker) | amd64 lane: Rust/TS suites, Ubuntu amd64 `.deb` + real-machine GNOME Wayland/X11 Nautilus T2 acceptance, Ubuntu arm64 `.deb` cross-compile, Web static sites, optional Windows x64 cross-compile fallback |
 
 Runner addresses and accounts are never written into the repository. They come from environment variables
 (see `.envrc.example`); this document, `release/matrix.json`, `Scripts/` and `ci/local/` name runners only.
@@ -56,8 +55,8 @@ Where a cell is built:
 - on `ci-linux-x64` when `FM_CI_*` is configured: all such cells go to the runner as one merged batch through
   `ci/local/ci.sh` and their `build/matrix/<cell>/` directories are copied back;
 - otherwise the driver prints `needs-runner <name> <cell>`: run `Scripts/build_matrix.sh --all --runner <name>` on
-  that runner and copy its `build/matrix/<cell>/` back; `--all` accepts such a cell when its `build.json` names the
-  current `HEAD` (clean tree) and every artifact hash matches.
+  that physical runner (`win-host-x64` or `ci-linux-x64`) and copy its `build/matrix/<cell>/` back; `--all` accepts
+  such a cell when its `build.json` names the current `HEAD` (clean tree) and every artifact hash matches.
 
 Hosts whose packages do not exist yet fail loudly with the missing path and its owning blueprint item (for
 example `packages/endpoints/desktop/web` and `ui/web/index.html`, owner FM-D-06); no placeholder artifact is
@@ -67,7 +66,7 @@ produced. `--list` and `--dry-run` always succeed; `--all` exits non-zero while 
 
 ```bash
 export FM_CI_HOST=... FM_CI_USER=...        # or FM_CI_SSH / FM_CI_SCP command overrides
-ci/local/ci.sh probe                        # JSON: arch, os, cores, memory, docker, kvm, cargo, node, Windows x64 VM
+ci/local/ci.sh probe                        # JSON: arch, os, cores, memory, docker, cargo, node, GNOME sessions, nautilus
 id=$(ci/local/ci.sh submit HEAD)            # git bundle + SHA-256 -> ~/local-ci/fastmd/candidates/<id>/, clean clone in runs/<id>/
 ci/local/ci.sh run "$id" 'cargo test --workspace --exclude fastmd-desktop-tauri'   # build/ci/<id>/result.json + run.log
 ci/local/ci.sh fetch "$id" build/matrix     # copy run outputs to build/ci/<id>/tree/
@@ -79,8 +78,8 @@ remote side written `REMOTE:<path>` (relative to the runner's home). The driver 
 exit status: remote commands report theirs through a sentinel line, uploads are verified by hash on the runner and
 downloads by their presence locally. Only committed `HEAD` (or the given revision) is submitted. The protocol
 directory is `~/local-ci/fastmd/` (`FM_CI_ROOT` overrides it); other repositories' directories under `~/local-ci/`
-are never touched. The probe decides the Windows x64 verification level: without a Windows x64 VM on the runner,
-x64 installers are verified under emulation on `utm-win11-arm64` and flagged as such in the closure report.
+are never touched. Real-machine Windows 11 x64 verification runs natively on the physical `win-host-x64` host, and
+real-machine Ubuntu 24.04 GNOME Wayland/X11 verification runs natively on `ci-linux-x64`.
 
 ## Standard local suite
 
@@ -97,49 +96,45 @@ Scripts/run_local_checks.sh --ci   # the same batch (without Swift) on ci-linux-
 Requires Homebrew, Xcode, Android Studio with its command-line tools, and a network connection:
 
 ```bash
-Scripts/bootstrap_host_macos.sh    # Rust stable, OpenJDK 17, Node 24, UTM, Android API 27/35 + two ARM64 AVDs, npm deps
+Scripts/bootstrap_host_macos.sh    # Rust stable, OpenJDK 17, Node 24, Android API 27/35 + two ARM64 AVDs, npm deps
 Scripts/verify_host_macos.sh       # toolchains, SDK packages, AVDs, macOS tests, iOS simulator build, desktop checks
 Scripts/verify_android_emulators.sh [fastmd-api-27|fastmd-api-35]   # serial emulator instrumentation tests
-Scripts/verify_utm_vms.sh [all|ubuntu|windows]                      # UTM VM configuration, without starting a VM
 ```
 
 The iOS simulator runtime is installed from Xcode Settings > Components; check it with
 `xcrun simctl list runtimes`. The Android verifier refuses to start while another emulator or connected-test
 Gradle task is running, which prevents concurrent install/uninstall races.
 
-## utm-win11-arm64
+## win-host-x64
 
-Create an ARM64 virtualization VM in UTM from a Windows 11 ARM64 ISO obtained through a licensed Microsoft source
-(6 vCPU, 12 GB RAM or more, 100 GB NVMe disk, NAT, UEFI + TPM 2.0). The product-key, licence, account and activation
-choices belong to the licensed user and cannot be automated. Run Windows Update, eject the installation ISO, then
-clone FastMD inside the guest (never compile from a UTM shared folder) and run in PowerShell:
+On the physical Windows 11 x64 host (configured locally via `FM_WIN_HOST` / `FM_WIN_USER` in `.envrc`), clone FastMD
+and run in PowerShell:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\Scripts\bootstrap_windows.ps1    # Git, Node 24 (SHA-256 verified MSI), Rustup, WebView2, VS 2022 Build Tools (ARM64)
-.\Scripts\verify_windows.ps1       # Windows 11 ARM64, Node 24, aarch64 MSVC host, Windows SDK, WebView2, desktop checks
+.\Scripts\bootstrap_windows.ps1    # Git, Node 24 (SHA-256 verified MSI), Rustup, WebView2, VS 2022 Build Tools (x64 + ARM64)
+.\Scripts\verify_windows.ps1       # Windows 11, Node 24, MSVC host, Windows SDK, WebView2, desktop checks
 ```
 
 Sign out and in after the bootstrap so the tools are on `PATH`. Explorer acceptance is selection + Space only:
 select exactly one local `.md` file in Explorer and press Space; record the structured evidence log described in
 `Tests/acceptance/evidence/SCHEMA.md`.
 
-## utm-ubuntu2404-arm64
+## ci-linux-x64 (Ubuntu 24.04 physical desktop & CI host)
 
-Create an ARM64 VM from the official Ubuntu 24.04 LTS Desktop ISO (6 vCPU, 10 GB RAM or more, 80 GB disk, NAT),
-install to its single disk and create the developer account interactively. Clone FastMD inside the guest from your
-development remote, then:
+On the physical Ubuntu 24.04 LTS x86_64 host (configured locally via `FM_CI_HOST` / `FM_CI_USER` in `.envrc`),
+clone FastMD from your development remote, then:
 
 ```bash
 Scripts/bootstrap_ubuntu_2404.sh   # GTK/WebKit/Tauri build dependencies, Nautilus, Rust stable, Node 24, npm deps
 Scripts/verify_ubuntu.sh           # in GNOME Wayland, then again in "Ubuntu on Xorg"
 ```
 
-Nautilus acceptance is selection + Space only, recorded once per session type.
+Nautilus acceptance is selection + Space only, recorded once per session type (Wayland and X11).
 
 ## Daily routine
 
-1. On each machine, fetch and fast-forward from the development remote; never share a live checkout between host and guest.
+1. On each physical machine (`mac-host`, `win-host-x64`, `ci-linux-x64`), fetch and fast-forward from the development remote.
 2. Run `Scripts/run_local_checks.sh` (or `--ci`) before integrating.
 3. Build the cells you touched with `Scripts/build_matrix.sh --cell <id>`; host acceptance evidence goes to
    `Tests/acceptance/evidence/` as structured text logs, never screenshots.

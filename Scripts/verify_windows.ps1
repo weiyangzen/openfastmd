@@ -1,4 +1,4 @@
-# Verify the utm-win11-arm64 runner (Windows 11 ARM64 in UTM): toolchains, MSVC ARM64, Windows SDK, WebView2,
+# Verify the physical Windows 11 host (win-host-x64): toolchains, MSVC, Windows SDK, WebView2,
 # then the Windows desktop checks and the build-matrix plan of this runner (run from Git Bash's bash when present).
 [CmdletBinding()]
 param()
@@ -14,11 +14,23 @@ function Require-Command([string]$Name) {
 
 $operatingSystem = Get-CimInstance Win32_OperatingSystem
 if ($operatingSystem.Caption -notmatch 'Windows 11') {
-    throw 'FastMD Windows validation must run in Windows 11.'
+    throw 'FastMD Windows validation must run on Windows 11.'
 }
 
-if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') {
-    throw "This UTM environment must be Windows 11 ARM64; found $($env:PROCESSOR_ARCHITECTURE)."
+switch ($env:PROCESSOR_ARCHITECTURE) {
+    'AMD64' {
+        $expectedRustHost = 'x86_64-pc-windows-msvc'
+        $vsComponent = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+        $vsArch = 'amd64'
+    }
+    'ARM64' {
+        $expectedRustHost = 'aarch64-pc-windows-msvc'
+        $vsComponent = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+        $vsArch = 'arm64'
+    }
+    default {
+        throw "Unsupported Windows architecture: $($env:PROCESSOR_ARCHITECTURE). Expected AMD64 or ARM64."
+    }
 }
 
 foreach ($command in @('git', 'rustc', 'cargo', 'node', 'npm')) {
@@ -30,8 +42,8 @@ if (([int]((node --version).TrimStart('v').Split('.')[0])) -ne 24) {
 }
 
 $rustHost = (rustc -Vv | Where-Object { $_ -like 'host: *' }).Replace('host: ', '').Trim()
-if ($rustHost -ne 'aarch64-pc-windows-msvc') {
-    throw "Windows ARM64 requires the aarch64-pc-windows-msvc Rust host toolchain; found $rustHost."
+if ($rustHost -ne $expectedRustHost) {
+    throw "Windows $env:PROCESSOR_ARCHITECTURE requires the $expectedRustHost Rust host toolchain; found $rustHost."
 }
 
 $vswhereCandidates = @(
@@ -43,9 +55,9 @@ if (-not $vswhere) {
     throw 'Visual Studio 2022 Build Tools were not found. Install Desktop development with C++.'
 }
 
-$visualStudioPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+$visualStudioPath = & $vswhere -latest -products * -requires $vsComponent -property installationPath
 if (-not $visualStudioPath -or -not (Test-Path (Join-Path $visualStudioPath 'VC\Tools\MSVC'))) {
-    throw 'Visual Studio is missing the ARM64 MSVC v143 tools. Modify the Build Tools installation and add them.'
+    throw "Visual Studio is missing $vsComponent. Modify the Build Tools installation and add it."
 }
 
 $vsDevCmd = Join-Path $visualStudioPath 'Common7\Tools\VsDevCmd.bat'
@@ -53,19 +65,19 @@ if (-not (Test-Path $vsDevCmd)) {
     throw 'Visual Studio Build Tools does not contain VsDevCmd.bat.'
 }
 
-& cmd.exe /d /s /c "`"$vsDevCmd`" -no_logo -arch=arm64 -host_arch=arm64 && set" |
+& cmd.exe /d /s /c "`"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$vsArch && set" |
     ForEach-Object {
         if ($_ -match '^([^=]+)=(.*)$') {
             [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
         }
     }
 if ($LASTEXITCODE -ne 0) {
-    throw 'Unable to load the Visual Studio ARM64 developer environment.'
+    throw "Unable to load the Visual Studio $vsArch developer environment."
 }
 
 foreach ($command in @('cl', 'link', 'cmake')) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
-        throw "Visual Studio ARM64 developer environment is missing $command. Add the ARM64 MSVC and CMake tools in Build Tools."
+        throw "Visual Studio $vsArch developer environment is missing $command. Add the MSVC and CMake tools in Build Tools."
     }
 }
 
@@ -100,7 +112,7 @@ try {
     npm --prefix apps/desktop-tauri ci
     npm --prefix apps/desktop-tauri run check
     if ((Get-Command bash -ErrorAction SilentlyContinue) -and (Get-Command python3 -ErrorAction SilentlyContinue)) {
-        bash Scripts/build_matrix.sh --dry-run --all --runner utm-win11-arm64
+        bash Scripts/build_matrix.sh --dry-run --all --runner win-host-x64
     }
     Write-Host 'Windows 11 build/test checks passed. Perform the Explorer selection + Space validation in Docs/Development_Environments.md.'
 }

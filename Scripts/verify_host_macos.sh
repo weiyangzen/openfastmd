@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the mac-host runner: toolchains, UTM, Android SDK/AVDs, then the macOS/iOS/desktop build checks.
+# Verify the mac-host runner: toolchains, Android SDK/AVDs, then the macOS/iOS/desktop build checks.
 set -euo pipefail
 # shellcheck source=Scripts/build_matrix.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_matrix.sh"
@@ -7,7 +7,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_matrix.sh"
 fm_require_darwin "This verifier (mac-host)"
 fm_env_macos || exit 1
 fm_require_cmds xcodebuild swift rustc cargo node npm java sdkmanager avdmanager adb emulator
-[[ -d /Applications/UTM.app ]] || fm_die "Missing UTM.app. Run Scripts/bootstrap_host_macos.sh."
 java -version 2>&1 | head -n 1 | grep -q 'version "17\.' || fm_die "FastMD Android requires JDK 17; JAVA_HOME is $JAVA_HOME."
 fm_require_node_major 24
 
@@ -25,7 +24,6 @@ cargo --version
 node --version
 npm --version
 java -version 2>&1 | head -n 1
-defaults read /Applications/UTM.app/Contents/Info CFBundleShortVersionString
 
 fm_step "macOS package tests and iOS simulator cross-compile"
 swift test --package-path "$FM_ROOT/apps/macos"

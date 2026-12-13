@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the utm-ubuntu2404-arm64 runner inside a GNOME session (Wayland, then X11), then run its desktop checks.
+# Verify the physical Ubuntu 24.04 runner (ci-linux-x64) inside a GNOME session (Wayland, then X11), then run its desktop checks.
 set -euo pipefail
 # shellcheck source=Scripts/build_matrix.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_matrix.sh"

@@ -1,4 +1,4 @@
-# Provision the utm-win11-arm64 runner (Windows 11 ARM64 in UTM) for the Windows cells of release/matrix.json.
+# Provision the physical Windows 11 host (win-host-x64) for the Windows cells of release/matrix.json.
 [CmdletBinding()]
 param()
 
@@ -27,7 +27,7 @@ function Install-WingetPackage([string]$Id, [string[]]$AdditionalArguments = @()
     }
 }
 
-function Install-Node24 {
+function Install-Node24([string]$MsiArch) {
     $currentNode = Get-Command node -ErrorAction SilentlyContinue
     if ($currentNode -and ((& node --version) -match '^v24\.')) {
         Write-Host "==> Node 24 already available: $(& node --version)"
@@ -40,10 +40,11 @@ function Install-Node24 {
         $checksumsPath = Join-Path $temporaryDirectory 'SHASUMS256.txt'
         Invoke-WebRequest -Uri 'https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt' -OutFile $checksumsPath
 
-        $checksumMatch = Select-String -Path $checksumsPath -Pattern '^([a-fA-F0-9]{64})\s+\*?(node-v24\.\d+\.\d+-arm64\.msi)$' |
+        $pattern = "^([a-fA-F0-9]{64})\s+\*?(node-v24\.\d+\.\d+-$MsiArch\.msi)$"
+        $checksumMatch = Select-String -Path $checksumsPath -Pattern $pattern |
             Select-Object -First 1
         if (-not $checksumMatch) {
-            throw 'The official Node 24 checksum manifest did not contain an ARM64 MSI.'
+            throw "The official Node 24 checksum manifest did not contain a $MsiArch MSI."
         }
 
         $expectedChecksum = $checksumMatch.Matches[0].Groups[1].Value.ToUpperInvariant()
@@ -69,27 +70,34 @@ function Install-Node24 {
 
 $operatingSystem = Get-CimInstance Win32_OperatingSystem
 if ($operatingSystem.Caption -notmatch 'Windows 11') {
-    throw 'FastMD Windows bootstrap must run in Windows 11.'
+    throw 'FastMD Windows bootstrap must run on Windows 11.'
 }
-if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') {
-    throw "This UTM environment must be Windows 11 ARM64; found $($env:PROCESSOR_ARCHITECTURE)."
+
+$msiArch = switch ($env:PROCESSOR_ARCHITECTURE) {
+    'AMD64' { 'x64' }
+    'ARM64' { 'arm64' }
+    default { throw "Unsupported Windows architecture: $($env:PROCESSOR_ARCHITECTURE). Expected AMD64 or ARM64." }
 }
 
 Require-Command winget
 
 Install-WingetPackage 'Git.Git'
-Install-Node24
+Install-Node24 $msiArch
 Install-WingetPackage 'Rustlang.Rustup'
 Install-WingetPackage 'Microsoft.EdgeWebView2Runtime'
 Install-WingetPackage 'Microsoft.VisualStudio.2022.BuildTools' @(
     '--override',
-    '--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.CMake.Project --add Microsoft.VisualStudio.Component.Windows11SDK.26100'
+    '--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.CMake.Project --add Microsoft.VisualStudio.Component.Windows11SDK.26100'
 )
 
 Write-Host @'
 Windows tooling installation is complete. Sign out and back in (or open a new
-PowerShell window) so Git, Node, and Rustup are on PATH. Then clone FastMD and
-run:
+PowerShell window) so Git, Node, and Rustup are on PATH. To cross-compile ARM64
+installers from x64, also add the Rust target:
+
+  rustup target add aarch64-pc-windows-msvc
+
+Then clone FastMD and run:
 
   Set-ExecutionPolicy -Scope Process Bypass
   .\Scripts\verify_windows.ps1

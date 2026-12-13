@@ -13,11 +13,11 @@ export FASTMD_JAVA_HOME="${FASTMD_JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexe
 export JAVA_HOME="${FASTMD_JAVA_HOME}"
 export PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/emulator:${ANDROID_HOME}/cmdline-tools/latest/bin:${PATH}"
 
-# Build matrix: logical name of this machine (optional; Scripts/build_matrix.sh detects it otherwise).
-# One of: mac-host, utm-win11-arm64, utm-ubuntu2404-arm64, ci-linux-x64.
+# Build matrix: logical name of this physical machine (optional; Scripts/build_matrix.sh detects it otherwise).
+# One of: mac-host, win-host-x64, ci-linux-x64.
 # export FM_RUNNER=mac-host
 
-# Local CI runner `ci-linux-x64` (ci/local/ci.sh). Fill in your own values; never commit them.
+# Physical Linux host / local CI runner `ci-linux-x64` (ci/local/ci.sh). Fill in your own values; never commit them.
 # export FM_CI_HOST="<ci-runner-address>"
 # export FM_CI_USER="<ci-runner-account>"
 # Optional transport overrides (default: ssh -o BatchMode=yes / scp, building user@host: from the two values above):
@@ -26,3 +26,7 @@ export PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/emu
 # export FM_CI_SSH="<command>"
 # export FM_CI_SCP="<command>"
 # export FM_CI_ROOT="local-ci/fastmd"   # protocol root relative to the runner's home directory
+
+# Physical Windows 11 host `win-host-x64`. Fill in your own values; never commit them.
+# export FM_WIN_HOST="<win-runner-address>"
+# export FM_WIN_USER="<win-runner-account>"

@@ -21,10 +21,11 @@ Run on the release commit from a clean checkout:
 - [ ] `bash Tests/acceptance/run.sh --all` exits 0 (acceptance journeys).
 - [ ] Every artifact in `release/matrix.json` builds from the clean checkout on its runner.
 
-Runners are referred to by logical name only: `mac-host` (Apple Silicon macOS host: macOS, iOS, Android),
-`ci-linux-x64` (local x86_64 Linux CI machine: Linux, Web, Windows x64 cross build) and the UTM virtual machines
-`utm-win11-arm64` and `utm-ubuntu2404-arm64`. Host addresses and login accounts come from environment variables and
-never appear in the repository, in logs or in release notes.
+Runners are referred to by logical name only: `mac-host` (physical Apple Silicon macOS host: macOS, iOS, Android),
+`win-host-x64` (physical Windows 11 x64 host: Windows x64 native build/acceptance and Windows arm64 cross-compile),
+and `ci-linux-x64` (physical x86_64 Ubuntu 24.04 Linux host and local CI runner: Ubuntu amd64 native build/GNOME
+Wayland & X11 acceptance, Ubuntu arm64 cross-compile, Web static sites). Host addresses and login accounts come from
+environment variables and never appear in the repository, in logs or in release notes.
 
 ## 3. Desktop Trigger Gate (select, then Space)
 

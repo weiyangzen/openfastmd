@@ -9,7 +9,6 @@ command -v brew >/dev/null 2>&1 || fm_die "Homebrew is required. Install it from
 
 fm_step "Installing host toolchains"
 brew install rustup openjdk@17 node@24
-brew install --cask utm
 "$(brew --prefix rustup)/bin/rustup" default stable
 
 fm_env_macos

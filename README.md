@@ -123,7 +123,7 @@ The shared-crate commands above validate the current Stage 2 contracts/core/rend
 
 ## Cross-platform development environments
 
-FastMD is developed on an Apple-silicon macOS host, with iOS and Android native tooling on the host plus Windows 11 and Ubuntu 24.04 GNOME validation in UTM virtual machines. The reproducible bootstrap, VM specification, and platform-specific build/test commands are in [Docs/Development_Environments.md](Docs/Development_Environments.md).
+FastMD is developed and validated directly on physical hosts: an Apple-silicon macOS host (`mac-host`, with iOS simulator and Android emulator tooling), a physical Windows 11 x64 host (`win-host-x64`), and a physical Ubuntu 24.04 GNOME/CI host (`ci-linux-x64`). The reproducible bootstrap, runner matrix, and platform-specific build/test commands are in [Docs/Development_Environments.md](Docs/Development_Environments.md).
 
 ## Known limitations
 

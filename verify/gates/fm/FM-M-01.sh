@@ -85,7 +85,7 @@ try:
 except OSError:
     bad("VERSION missing")
 
-RUNNERS = {"mac-host", "utm-win11-arm64", "utm-ubuntu2404-arm64", "ci-linux-x64"}
+RUNNERS = {"mac-host", "win-host-x64", "ci-linux-x64"}
 EDITIONS = {"open", "closed"}
 HOSTS = {"macos", "windows", "ubuntu", "ios", "android", "web"}
 EXPECTED_ARCH = {"macos": {"universal"}, "windows": {"x64", "arm64"}, "ubuntu": {"amd64", "arm64"},
@@ -137,8 +137,10 @@ if isinstance(matrix, dict):
             bad(f"{c.get('id')}: ship cell needs at least one artifact kind")
         if c.get("trigger") not in TRIGGER[h]:
             bad(f"{c.get('id')}: trigger {c.get('trigger')!r} not allowed for {h}")
-        if h == "windows" and a == "x64" and c.get("verify_mode") != "emulated":
-            bad(f"{c.get('id')}: Windows x64 must declare verify_mode 'emulated' (no x64 VM exists)")
+        if h == "windows" and a == "x64" and (c.get("verify_mode") != "native" or c.get("verify_runner") != "win-host-x64"):
+            bad(f"{c.get('id')}: Windows x64 must declare native verification on physical runner win-host-x64")
+        if h == "ubuntu" and a == "amd64" and (c.get("verify_mode") != "native" or c.get("verify_runner") != "ci-linux-x64"):
+            bad(f"{c.get('id')}: Ubuntu amd64 must declare native verification on physical runner ci-linux-x64")
     for e in EDITIONS:
         for h in HOSTS:
             if (e, h) not in pairs:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provision an Ubuntu 24.04 runner (utm-ubuntu2404-arm64, or ci-linux-x64) for the Ubuntu and web cells.
+# Provision the physical Ubuntu 24.04 x86_64 runner (ci-linux-x64) for the Ubuntu and web cells.
 set -euo pipefail
 # shellcheck source=Scripts/build_matrix.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_matrix.sh"

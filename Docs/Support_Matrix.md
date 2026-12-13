@@ -64,12 +64,12 @@ This matrix records the current Layer 1 support boundary for the repository as i
 - AX snapshots and screenshot evidence are no longer required artifacts because pointer-hover resolution was removed.
 - Any row marked `Implemented, needs validation` should be treated as provisional until corresponding manual test notes are added under `Docs/Notes/` or a future test-log directory.
 
-## Virtual Machine Compile/Test Baseline
+## Physical Host Compile/Test Baseline
 
 | Environment | Status | Notes |
 | --- | --- | --- |
-| macOS local development host | Implemented, needs validation discipline | The repository already records `swift build`, `swift test`, and `xcodebuild` commands, but Layer 8 still needs one canonical validation routine that stays aligned with the non-macOS lanes. |
-| Windows 11 validation VM | Unsupported | The repository does not yet define one canonical Windows 11 VM image, provisioning checklist, or exact compile/test command set to use before claiming Windows parity. |
-| Ubuntu 24.04 Wayland validation VM | Unsupported | The repository does not yet define one canonical Ubuntu 24.04 Wayland VM image, provisioning checklist, or exact compile/test command set to use before claiming Ubuntu Wayland parity. |
-| Ubuntu 24.04 X11 validation VM | Unsupported | The repository does not yet define one canonical Ubuntu 24.04 X11 VM image, provisioning checklist, or exact compile/test command set to use before claiming Ubuntu X11 parity. |
-| Cross-environment validation alignment | Unsupported | The repository does not yet guarantee that the local macOS host, Windows 11 VM, and Ubuntu 24.04 VM runs prove the same Stage 2 checklist items with comparable evidence. |
+| macOS physical host (`mac-host`) | Implemented, needs validation discipline | Native Swift app + `ui/` shell, `xcodebuild`, iOS simulator, and Android emulators run on Apple Silicon macOS. |
+| Windows 11 physical host (`win-host-x64`) | Implemented, needs real-machine T2 evidence | `FM-D-04` T1 code/tests landed; real Windows 11 Explorer select→Space evidence and NSIS installer build run directly on the physical Windows host. |
+| Ubuntu 24.04 Wayland physical host (`ci-linux-x64`) | Implemented, needs real-machine T2 evidence | `FM-D-05` T1 code/tests landed; GNOME Wayland Nautilus D-Bus previewer evidence runs directly on the physical Ubuntu 24.04 desktop host. |
+| Ubuntu 24.04 X11 physical host (`ci-linux-x64`) | Implemented, needs real-machine T2 evidence | `FM-D-05` T1 code/tests landed; GNOME X11 Nautilus D-Bus previewer evidence runs directly on the physical Ubuntu 24.04 desktop host. |
+| Cross-environment validation alignment | In progress | All three desktop hosts share the structured text evidence contract under `Tests/acceptance/evidence/SCHEMA.md` (zero screenshots, zero VM emulation). |

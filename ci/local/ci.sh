@@ -84,14 +84,15 @@ cmd_probe() {
     kv npm "$(ver npm --version)"; kv git "$(ver git --version)"; kv python3 "$(ver python3 --version)"
     kv xwin "$(command -v cargo-xwin >/dev/null && echo yes || echo no)"
     kv nsis "$(command -v makensis >/dev/null && echo yes || echo no)"
-    vms="$( { virsh list --all --name 2>/dev/null; ls ~/vms ~/VMs /var/lib/libvirt/images 2>/dev/null; } | grep -i -E "win(dows)?[-_ ]?(1[01]|x64|amd64)?" | head -n 3 | tr "\n" " " || true)"
-    kv windows_vm "$vms"
+    kv nautilus "$(ver nautilus --version)"
+    kv dpkg_deb "$(command -v dpkg-deb >/dev/null && echo yes || echo no)"
+    kv wayland_session "$(ls /usr/share/wayland-sessions/*ubuntu* /usr/share/wayland-sessions/*gnome* 2>/dev/null | head -n 1 | grep -q . && echo yes || echo no)"
+    kv x11_session "$(ls /usr/share/xsessions/*ubuntu* /usr/share/xsessions/*gnome* 2>/dev/null | head -n 1 | grep -q . && echo yes || echo no)"
   ')
   mkdir -p "$LOCAL"
   printf '%s\n' "$raw" | python3 -c '
 import json, sys
 kv = dict(l.split("=", 1) for l in sys.stdin.read().splitlines() if "=" in l)
-win = kv.get("windows_vm", "").strip()
 out = {"runner": sys.argv[1], "arch": kv.get("arch"), "os": kv.get("os"), "os_id": kv.get("os_id"),
        "os_version": kv.get("os_version"), "kernel": kv.get("kernel"), "cores": int(kv.get("cores") or 0),
        "mem_gb": round(int(kv.get("mem_kb") or 0) / 1048576, 1), "docker": kv.get("docker") == "yes",
@@ -99,8 +100,10 @@ out = {"runner": sys.argv[1], "arch": kv.get("arch"), "os": kv.get("os"), "os_id
        "cargo": kv.get("cargo") or None, "rustc": kv.get("rustc") or None, "node": kv.get("node") or None,
        "npm": kv.get("npm") or None, "git": kv.get("git") or None, "python3": kv.get("python3") or None,
        "cargo_xwin": kv.get("xwin") == "yes", "makensis": kv.get("nsis") == "yes",
-       "windows_x64_vm": bool(win), "windows_x64_vm_names": win.split(),
-       "windows_x64_verify": "native-vm" if win else "emulated (utm-win11-arm64), canon/build_matrix.md section 3"}
+       "nautilus": kv.get("nautilus") or None, "dpkg_deb": kv.get("dpkg_deb") == "yes",
+       "gnome_wayland_session": kv.get("wayland_session") == "yes",
+       "gnome_x11_session": kv.get("x11_session") == "yes",
+       "windows_x64_verify": "native (win-host-x64), canon/build_matrix.md section 3"}
 print(json.dumps(out, indent=2))
 ' "$RUNNER" | tee "$LOCAL/probe.json"
 }

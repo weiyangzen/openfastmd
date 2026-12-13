@@ -85,8 +85,7 @@ fm_current_runner() {
   case "$(uname -s):$(uname -m)" in
     Darwin:arm64) echo mac-host ;;
     Linux:x86_64) echo ci-linux-x64 ;;
-    Linux:aarch64) echo utm-ubuntu2404-arm64 ;;
-    MINGW*:* | MSYS*:* | CYGWIN*:*) echo utm-win11-arm64 ;;
+    MINGW*:* | MSYS*:* | CYGWIN*:*) echo win-host-x64 ;;
     *) echo unknown ;;
   esac
 }
