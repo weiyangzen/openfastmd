@@ -521,7 +521,13 @@ fn is_gui_thread_editing_text(tid: u32) -> bool {
         cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
         ..Default::default()
     };
-    if unsafe { GetGUIThreadInfo(tid, &mut info) }.is_err() || info.hwndFocus.0.is_null() {
+    if unsafe { GetGUIThreadInfo(tid, &mut info) }.is_err() {
+        return false;
+    }
+    if !info.hwndCaret.0.is_null() {
+        return true;
+    }
+    if info.hwndFocus.0.is_null() {
         return false;
     }
     let focus_class = window_class_name(info.hwndFocus).to_ascii_lowercase();
@@ -529,6 +535,10 @@ fn is_gui_thread_editing_text(tid: u32) -> bool {
         || focus_class.contains("richedit")
         || focus_class.contains("combobox")
         || focus_class.contains("searchedit")
+        || focus_class.contains("textbox")
+        || focus_class.contains("inputsite")
+        || focus_class.contains("desktopchildsitebridge")
+        || focus_class.contains("xaml")
 }
 
 /// Enumerates ShellWindows selection metadata without opening or reading any file contents.
