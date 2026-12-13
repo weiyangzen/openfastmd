@@ -31,8 +31,13 @@ fn bootstrap_shell(state: State<'_, DesktopShellState>) -> BootstrapPayloadDto {
 }
 
 #[tauri::command]
-fn set_editing_state(editing: bool, state: State<'_, DesktopShellState>) {
+fn set_editing_state(
+    editing: bool,
+    state: State<'_, DesktopShellState>,
+    runtime: State<'_, RuntimeBridgeState>,
+) {
     state.set_editing(editing);
+    runtime.mark_preview_editing(editing);
 }
 
 #[tauri::command]

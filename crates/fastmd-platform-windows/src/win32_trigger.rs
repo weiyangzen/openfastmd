@@ -376,7 +376,9 @@ unsafe extern "system" fn win_event_proc(
 
 fn refresh_selection_cache(cache: &ExplorerSelectionCache) {
     cache.mark_unknown();
-    let Some(snapshot) = probe_explorer_selection_snapshot() else {
+    let (snapshot, fg_is_self) = probe_explorer_selection_snapshot_with_self();
+    cache.set_foreground_self_preview(fg_is_self);
+    let Some(snapshot) = snapshot else {
         cache.update_from_snapshot(ExplorerSelectionSnapshot {
             foreground_is_explorer: false,
             elevated_unhookable: false,
@@ -388,25 +390,31 @@ fn refresh_selection_cache(cache: &ExplorerSelectionCache) {
     cache.update_from_snapshot(snapshot);
 }
 
-fn probe_explorer_selection_snapshot() -> Option<ExplorerSelectionSnapshot> {
+fn probe_explorer_selection_snapshot_with_self() -> (Option<ExplorerSelectionSnapshot>, bool) {
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.0.is_null() {
-        return Some(ExplorerSelectionSnapshot::default());
+        return (Some(ExplorerSelectionSnapshot::default()), false);
     }
 
     let mut pid = 0u32;
     let tid = unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     if pid == 0 || tid == 0 {
-        return Some(ExplorerSelectionSnapshot::default());
+        return (Some(ExplorerSelectionSnapshot::default()), false);
+    }
+    if pid == std::process::id() {
+        return (Some(ExplorerSelectionSnapshot::default()), true);
     }
 
     if is_process_elevated_above_self(pid) {
-        return Some(ExplorerSelectionSnapshot {
-            foreground_is_explorer: false,
-            elevated_unhookable: true,
-            editing_text: false,
-            items: Vec::new(),
-        });
+        return (
+            Some(ExplorerSelectionSnapshot {
+                foreground_is_explorer: false,
+                elevated_unhookable: true,
+                editing_text: false,
+                items: Vec::new(),
+            }),
+            false,
+        );
     }
 
     let class_name = window_class_name(hwnd);
@@ -417,22 +425,28 @@ fn probe_explorer_selection_snapshot() -> Option<ExplorerSelectionSnapshot> {
     let exe_base = image_name.rsplit(['\\', '/']).next().unwrap_or("");
     let is_explorer_exe = exe_base.eq_ignore_ascii_case(EXPLORER_APP_IDENTIFIER);
     if !is_explorer_class || !is_explorer_exe {
-        return Some(ExplorerSelectionSnapshot::default());
+        return (Some(ExplorerSelectionSnapshot::default()), false);
     }
 
     let editing_text = is_gui_thread_editing_text(tid);
     let items = if editing_text {
         Vec::new()
     } else {
-        query_explorer_selection_items(hwnd)?
+        match query_explorer_selection_items(hwnd) {
+            Some(items) => items,
+            None => return (None, false),
+        }
     };
 
-    Some(ExplorerSelectionSnapshot {
-        foreground_is_explorer: true,
-        elevated_unhookable: false,
-        editing_text,
-        items,
-    })
+    (
+        Some(ExplorerSelectionSnapshot {
+            foreground_is_explorer: true,
+            elevated_unhookable: false,
+            editing_text,
+            items,
+        }),
+        false,
+    )
 }
 
 fn window_class_name(hwnd: HWND) -> String {

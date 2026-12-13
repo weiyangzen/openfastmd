@@ -65,6 +65,15 @@ impl RuntimeBridgeState {
             }
         }
     }
+
+    pub fn mark_preview_editing(&self, _editing: bool) {
+        #[cfg(target_os = "windows")]
+        if let Ok(guard) = self.win_cache.lock() {
+            if let Some(cache) = guard.as_ref() {
+                cache.set_preview_editing(_editing);
+            }
+        }
+    }
 }
 
 pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bool {
@@ -110,18 +119,17 @@ pub fn dispatch_close_to_window(app: &AppHandle, reason: &str) -> bool {
 
 pub fn start_platform_runtime(
     app: &AppHandle,
-    runtime_dir: PathBuf,
+    _runtime_dir: PathBuf,
     primary: SingleInstancePrimary,
 ) {
     #[cfg(target_os = "windows")]
     start_windows_runtime(app, primary);
 
     #[cfg(target_os = "linux")]
-    start_linux_runtime(app, runtime_dir, primary);
+    start_linux_runtime(app, _runtime_dir, primary);
 
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        let _ = runtime_dir;
         spawn_forwarder_pump(app.clone(), primary);
     }
 }
@@ -157,6 +165,7 @@ fn start_windows_runtime(app: &AppHandle, primary: SingleInstancePrimary) {
                                 let opened =
                                     dispatch_open_to_window(&app_handle, &path, OpenVia::Space);
                                 cache.set_preview_visible(opened);
+                                cache.set_foreground_self_preview(opened);
                             }
                             TriggerEvent::Close => {
                                 if dispatch_close_to_window(&app_handle, "space-toggle") {

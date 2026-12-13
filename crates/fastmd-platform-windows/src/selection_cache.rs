@@ -9,9 +9,11 @@ const BIT_SINGLE_LOCAL_MD: u64 = 1 << 3;
 const BIT_TRIGGER_INSTALLED: u64 = 1 << 4;
 const BIT_PREVIEW_VISIBLE: u64 = 1 << 5;
 const BIT_ELEVATED_UNHOOKABLE: u64 = 1 << 6;
-const FLAG_MASK: u64 = 0xff;
-const GEN_SHIFT: u32 = 8;
-const MAX_GEN: u64 = (1u64 << 54) - 1;
+const BIT_FOREGROUND_SELF_PREVIEW: u64 = 1 << 7;
+const BIT_PREVIEW_EDITING: u64 = 1 << 8;
+const FLAG_MASK: u64 = 0x3ff;
+const GEN_SHIFT: u32 = 10;
+const MAX_GEN: u64 = (1u64 << 52) - 1;
 
 const QUEUE_CAP: usize = 32;
 const KIND_PREVIEW: u64 = 1;
@@ -191,7 +193,27 @@ impl ExplorerSelectionCache {
                 .fetch_or(BIT_PREVIEW_VISIBLE, Ordering::AcqRel);
         } else {
             self.atomic_bits
-                .fetch_and(!BIT_PREVIEW_VISIBLE, Ordering::AcqRel);
+                .fetch_and(!(BIT_PREVIEW_VISIBLE | BIT_FOREGROUND_SELF_PREVIEW), Ordering::AcqRel);
+        }
+    }
+
+    pub fn set_foreground_self_preview(&self, focused: bool) {
+        if focused {
+            self.atomic_bits
+                .fetch_or(BIT_FOREGROUND_SELF_PREVIEW, Ordering::AcqRel);
+        } else {
+            self.atomic_bits
+                .fetch_and(!BIT_FOREGROUND_SELF_PREVIEW, Ordering::AcqRel);
+        }
+    }
+
+    pub fn set_preview_editing(&self, editing: bool) {
+        if editing {
+            self.atomic_bits
+                .fetch_or(BIT_PREVIEW_EDITING, Ordering::AcqRel);
+        } else {
+            self.atomic_bits
+                .fetch_and(!BIT_PREVIEW_EDITING, Ordering::AcqRel);
         }
     }
 
@@ -204,7 +226,11 @@ impl ExplorerSelectionCache {
         }
         let mut cur = self.atomic_bits.load(Ordering::Acquire);
         loop {
-            let preserved = cur & (BIT_TRIGGER_INSTALLED | BIT_PREVIEW_VISIBLE);
+            let preserved = cur
+                & (BIT_TRIGGER_INSTALLED
+                    | BIT_PREVIEW_VISIBLE
+                    | BIT_FOREGROUND_SELF_PREVIEW
+                    | BIT_PREVIEW_EDITING);
             let generation = (((cur >> GEN_SHIFT) + 1).min(MAX_GEN)) << GEN_SHIFT;
             let next = generation | preserved;
             match self.atomic_bits.compare_exchange_weak(
@@ -254,7 +280,11 @@ impl ExplorerSelectionCache {
 
         let mut cur = self.atomic_bits.load(Ordering::Acquire);
         loop {
-            let preserved = cur & (BIT_TRIGGER_INSTALLED | BIT_PREVIEW_VISIBLE);
+            let preserved = cur
+                & (BIT_TRIGGER_INSTALLED
+                    | BIT_PREVIEW_VISIBLE
+                    | BIT_FOREGROUND_SELF_PREVIEW
+                    | BIT_PREVIEW_EDITING);
             let next = (next_gen << GEN_SHIFT) | (new_flags & FLAG_MASK) | preserved;
             match self.atomic_bits.compare_exchange_weak(
                 cur,
@@ -272,11 +302,19 @@ impl ExplorerSelectionCache {
     pub fn evaluate_space_atomic(&self) -> HookSpaceDecision {
         let mut cur = self.atomic_bits.load(Ordering::Acquire);
         loop {
-            if !allows_space_toggle(cur) {
+            let was_visible = (cur & BIT_PREVIEW_VISIBLE) != 0;
+            let can_close_self = was_visible
+                && (cur & BIT_TRIGGER_INSTALLED) != 0
+                && (cur & BIT_FOREGROUND_SELF_PREVIEW) != 0
+                && (cur & BIT_PREVIEW_EDITING) == 0;
+            if !allows_space_toggle(cur) && !can_close_self {
                 return HookSpaceDecision::Pass;
             }
-            let was_visible = (cur & BIT_PREVIEW_VISIBLE) != 0;
-            let next = cur ^ BIT_PREVIEW_VISIBLE;
+            let next = if was_visible {
+                cur & !(BIT_PREVIEW_VISIBLE | BIT_FOREGROUND_SELF_PREVIEW)
+            } else {
+                cur | BIT_PREVIEW_VISIBLE
+            };
             match self.atomic_bits.compare_exchange_weak(
                 cur,
                 next,
@@ -377,6 +415,20 @@ mod tests {
                 Some(PathBuf::from(r"C:\Notes\a.md"))
             );
         }
+        assert!(matches!(
+            cache.evaluate_space_atomic(),
+            HookSpaceDecision::Close { .. }
+        ));
+
+        // Real Windows 11 case: once FastMD preview takes foreground focus, foreground is no longer
+        // Explorer, yet pressing Space while focused in FastMD (and not editing) must close preview.
+        let reopen = cache.evaluate_space_atomic();
+        assert!(matches!(reopen, HookSpaceDecision::Preview { .. }));
+        cache.set_foreground_self_preview(true);
+        cache.update_from_snapshot(ExplorerSelectionSnapshot::default());
+        cache.set_preview_editing(true);
+        assert_eq!(cache.evaluate_space_atomic(), HookSpaceDecision::Pass);
+        cache.set_preview_editing(false);
         assert!(matches!(
             cache.evaluate_space_atomic(),
             HookSpaceDecision::Close { .. }
