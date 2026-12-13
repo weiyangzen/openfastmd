@@ -17,3 +17,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tauri = { version = "2.10.3" }
 tauri-plugin-global-shortcut = "2.3.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+fastmd-platform-windows = { path = "../../../crates/fastmd-platform-windows" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fastmd-platform-linux-nautilus = { path = "../../../crates/fastmd-platform-linux-nautilus" }
+gio = "0.18"
+glib = "0.18"

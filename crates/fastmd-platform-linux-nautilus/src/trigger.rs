@@ -127,6 +127,11 @@ impl<F: SystemPreviewerForwarder> NautilusTriggerSource<F> {
         self.preview_visible
     }
 
+    pub fn clear_active_preview(&mut self) {
+        self.preview_visible = false;
+        self.router.clear_active_preview();
+    }
+
     pub fn last_open_via(&self) -> Option<OpenVia> {
         self.last_open_via
     }

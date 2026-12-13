@@ -6,18 +6,24 @@ mod identity;
 mod probe;
 mod shell;
 mod storage;
+mod trigger_runtime;
+
+use std::path::PathBuf;
 
 use fastmd_contracts::wire::{Fingerprint, OpenVia, SaveResult};
 use fastmd_platform::{
     acquire_single_instance_or_forward, is_accepted_local_markdown_path, parse_cli_preview_paths,
-    try_acquire_trigger_mutex, SingleInstanceAcquire, SHARED_TRIGGER_MUTEX_NAME,
+    SingleInstanceAcquire,
 };
-use serde_json::Value;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+use fastmd_platform::{try_acquire_trigger_mutex, SHARED_TRIGGER_MUTEX_NAME};
+use serde_json::{json, Value};
 use shell::{
-    BootstrapPayloadDto, CloseRequestDto, DesktopShellState, ShellStateDto,
-    BRIDGE_MESSAGE_EVENT, CLOSE_REQUESTED_EVENT, HOST_CAPABILITIES_EVENT, SHELL_STATE_EVENT,
+    BootstrapPayloadDto, CloseRequestDto, DesktopShellState, ShellStateDto, BRIDGE_MESSAGE_EVENT,
+    CLOSE_REQUESTED_EVENT, HOST_CAPABILITIES_EVENT, SHELL_STATE_EVENT,
 };
 use tauri::{Emitter, Manager, State, Window};
+use trigger_runtime::{start_platform_runtime, RuntimeBridgeState};
 
 #[tauri::command]
 fn bootstrap_shell(state: State<'_, DesktopShellState>) -> BootstrapPayloadDto {
@@ -55,8 +61,10 @@ fn request_preview_close(
     reason: String,
     window: Window,
     state: State<'_, DesktopShellState>,
+    runtime: State<'_, RuntimeBridgeState>,
 ) {
     if state.request_close() {
+        runtime.mark_preview_hidden();
         let _ = window.hide();
         let _ = window.emit(CLOSE_REQUESTED_EVENT, CloseRequestDto { reason });
     }
@@ -102,20 +110,114 @@ fn open_recent_entry(
     Ok(payload)
 }
 
-fn main() {
-    let runtime_dir = identity::default_runtime_dir();
-    let cli_paths = parse_cli_preview_paths(std::env::args());
+fn maybe_run_smoke_check(
+    args: &[String],
+    product_name: &str,
+    identifier: &str,
+    version: &str,
+) -> Option<i32> {
+    let pos = args.iter().position(|a| a == "--smoke-check")?;
+    let target = args.get(pos + 1).map(PathBuf::from);
+    let Some(path) = target else {
+        eprintln!("--smoke-check requires a markdown file path");
+        return Some(2);
+    };
+    let smoke_dir = std::env::temp_dir().join(format!(
+        "fastmd-smoke-{}-{}",
+        std::process::id(),
+        identity::host_platform_key()
+    ));
+    let _ = std::fs::remove_dir_all(&smoke_dir);
+    let _ = std::fs::create_dir_all(&smoke_dir);
+    let shell_state = DesktopShellState::new(&smoke_dir);
+    let result = shell_state.open_document(&path, OpenVia::ExplicitPath);
+    let code = match result {
+        Ok(boot) => {
+            let mut report = json!({
+                "ok": true,
+                "productName": product_name,
+                "identifier": identifier,
+                "version": version,
+                "platform": identity::host_platform_key(),
+                "documentId": boot.shell_state.document_id,
+                "title": boot.shell_state.document_title,
+                "bytes": boot.shell_state.markdown.len(),
+                "fingerprint": boot.shell_state.fingerprint,
+                "canPersistPreviewEdits": boot.host_capabilities.can_persist_preview_edits,
+            });
+            if let Some(patch_pos) = args.iter().position(|a| a == "--smoke-patch-json") {
+                if let (Some(patch_json), Some(doc_id), Some(fp)) = (
+                    args.get(patch_pos + 1),
+                    boot.shell_state.document_id.as_deref(),
+                    boot.shell_state.fingerprint,
+                ) {
+                    match serde_json::from_str::<Value>(patch_json)
+                        .map_err(|e| e.to_string())
+                        .and_then(|patch| shell_state.apply_diagram_patch(doc_id, fp, &patch))
+                    {
+                        Ok(save) => {
+                            report["patchStatus"] = json!(save.status);
+                            report["patchFingerprint"] = json!(save.fingerprint);
+                        }
+                        Err(err) => {
+                            report["ok"] = json!(false);
+                            report["patchError"] = json!(err);
+                        }
+                    }
+                }
+            }
+            println!("{}", serde_json::to_string(&report).unwrap_or_default());
+            if report["ok"].as_bool() == Some(true) {
+                0
+            } else {
+                1
+            }
+        }
+        Err(err) => {
+            eprintln!("smoke-check open failed: {err}");
+            1
+        }
+    };
+    let _ = std::fs::remove_dir_all(&smoke_dir);
+    Some(code)
+}
 
-    let Ok(SingleInstanceAcquire::Primary(_instance_guard)) =
-        acquire_single_instance_or_forward(&runtime_dir, "fastmd-desktop-tauri", &cli_paths)
+fn main() {
+    let context = tauri::generate_context!();
+    let product_name = context
+        .config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "FastMD".to_string());
+    let identifier = context.config().identifier.clone();
+    let version = context
+        .config()
+        .version
+        .clone()
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+
+    let raw_args: Vec<String> = std::env::args().collect();
+    if let Some(code) = maybe_run_smoke_check(&raw_args, &product_name, &identifier, &version) {
+        std::process::exit(code);
+    }
+
+    let runtime_dir = identity::default_runtime_dir();
+    let cli_paths = parse_cli_preview_paths(raw_args.iter());
+    let instance_key = format!("fastmd-instance-{identifier}");
+
+    let Ok(SingleInstanceAcquire::Primary(primary_instance)) =
+        acquire_single_instance_or_forward(&runtime_dir, &instance_key, &cli_paths)
     else {
         return;
     };
 
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     let _trigger_mutex =
-        try_acquire_trigger_mutex(&runtime_dir, SHARED_TRIGGER_MUTEX_NAME).ok().flatten();
+        try_acquire_trigger_mutex(&runtime_dir, SHARED_TRIGGER_MUTEX_NAME)
+            .ok()
+            .flatten();
 
-    let data_dir = identity::default_app_data_dir("fastmd");
+    let data_dir = identity::default_app_data_dir(&product_name);
     let shell_state = DesktopShellState::new(&data_dir);
 
     for path in cli_paths {
@@ -125,8 +227,10 @@ fn main() {
         }
     }
 
+    let runtime_dir_for_setup = runtime_dir.clone();
     let app = tauri::Builder::default()
         .manage(shell_state)
+        .manage(RuntimeBridgeState::default())
         .invoke_handler(tauri::generate_handler![
             bootstrap_shell,
             set_editing_state,
@@ -138,7 +242,7 @@ fn main() {
             apply_diagram_patch,
             open_recent_entry,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let shell = app.state::<DesktopShellState>();
             let (visible, shell_dto, caps_dto, bridge_evt) = {
                 let guard = shell.0.lock().expect("shell state");
@@ -160,9 +264,10 @@ fn main() {
                     let _ = window.set_focus();
                 }
             }
+            start_platform_runtime(app.handle(), runtime_dir_for_setup, primary_instance);
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("build tauri shell");
 
     app.run(|_, _| {});

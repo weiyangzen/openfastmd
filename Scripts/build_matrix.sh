@@ -186,36 +186,53 @@ build_ios() {
 }
 
 build_android() {
-  local stage=$1 out=$2 props=() p f
+  local stage=$1 out=$2 props=() p f flavor
+  flavor="$(tr '[:lower:]' '[:upper:]' <<<"${FASTMD_EDITION:0:1}")${FASTMD_EDITION:1}"
   webbundle "$stage/webbundle"
   while IFS= read -r p; do [[ -z $p ]] || props+=("-P$p"); done <"$stage/fastmd-gradle.properties"
   (cd "$FM_ROOT/android" && ./gradlew --no-daemon --console=plain "${props[@]}" -Pfastmd.webBundleDir="$stage/webbundle" \
-    :app:assembleRelease :app:bundleRelease)
-  for f in "$FM_ROOT"/android/app/build/outputs/apk/release/*.apk; do [[ -e $f ]] && cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.apk"; done
-  for f in "$FM_ROOT"/android/app/build/outputs/bundle/release/*.aab; do [[ -e $f ]] && cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.aab"; done
+    ":app:assemble${flavor}Release" ":app:bundle${flavor}Release")
+  for f in "$FM_ROOT"/android/.build/app/outputs/apk/"$FASTMD_EDITION"/release/*.apk \
+           "$FM_ROOT"/android/app/build/outputs/apk/"$FASTMD_EDITION"/release/*.apk \
+           "$FM_ROOT"/android/app/build/outputs/apk/release/*.apk; do
+    [[ -e $f ]] && { cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.apk"; break; }
+  done
+  for f in "$FM_ROOT"/android/.build/app/outputs/bundle/"${FASTMD_EDITION}Release"/*.aab \
+           "$FM_ROOT"/android/app/build/outputs/bundle/"${FASTMD_EDITION}Release"/*.aab \
+           "$FM_ROOT"/android/app/build/outputs/bundle/release/*.aab; do
+    [[ -e $f ]] && { cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.aab"; break; }
+  done
   return 0
 }
 
+fm_native_path() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi
+}
+
 build_tauri() {
-  local stage=$1 out=$2 triple bundles runner=() f
+  local stage=$1 out=$2 triple bundles runner=() f host_conf="" stage_native
   case "$FASTMD_HOST:$FASTMD_CELL_ARCH" in
-    ubuntu:amd64) triple=x86_64-unknown-linux-gnu bundles=deb ;;
-    ubuntu:arm64) triple=aarch64-unknown-linux-gnu bundles=deb ;;
-    windows:x64) triple=x86_64-pc-windows-msvc bundles=nsis ;;
-    windows:arm64) triple=aarch64-pc-windows-msvc bundles=nsis ;;
+    ubuntu:amd64) triple=x86_64-unknown-linux-gnu bundles=deb host_conf="$FM_ROOT/apps/desktop-tauri/src-tauri/tauri.linux.conf.json" ;;
+    ubuntu:arm64) triple=aarch64-unknown-linux-gnu bundles=deb host_conf="$FM_ROOT/apps/desktop-tauri/src-tauri/tauri.linux.conf.json" ;;
+    windows:x64) triple=x86_64-pc-windows-msvc bundles=nsis host_conf="$FM_ROOT/apps/desktop-tauri/src-tauri/tauri.windows.conf.json" ;;
+    windows:arm64) triple=aarch64-pc-windows-msvc bundles=nsis host_conf="$FM_ROOT/apps/desktop-tauri/src-tauri/tauri.windows.conf.json" ;;
     macos:arm64) triple=aarch64-apple-darwin bundles=none ;;
     *) fm_die "no Tauri target for $FASTMD_HOST/$FASTMD_CELL_ARCH" ;;
   esac
   [[ $FASTMD_HOST == windows && $(uname -s) == Linux ]] && runner=(--runner cargo-xwin)
   webbundle "$stage/webbundle"
-  python3 - "$stage" "$bundles" <<'PY'
+  stage_native=$(fm_native_path "$stage")
+  python3 - "$stage" "$stage_native" "$bundles" <<'PY'
 import json, sys
-stage, bundles = sys.argv[1], sys.argv[2]
-conf = {"build": {"frontendDist": stage + "/webbundle", "beforeBuildCommand": ""},
+stage, stage_native, bundles = sys.argv[1], sys.argv[2], sys.argv[3]
+conf = {"build": {"frontendDist": stage_native + "/webbundle", "beforeBuildCommand": ""},
         "bundle": {"active": bundles != "none", "targets": [] if bundles == "none" else [bundles]}}
 json.dump(conf, open(stage + "/tauri.build.json", "w"), indent=2)
 PY
-  local args=(build --ci --target "$triple" "${runner[@]}" --config "$stage/tauri.conf.override.json" --config "$stage/tauri.build.json")
+  rm -rf "$FM_ROOT/target/$triple/release/bundle/deb" "$FM_ROOT/target/$triple/release/bundle/nsis"
+  local args=(build --ci --target "$triple" "${runner[@]}")
+  [[ -n $host_conf ]] && args+=(--config "$(fm_native_path "$host_conf")")
+  args+=(--config "$(fm_native_path "$stage/tauri.conf.override.json")" --config "$(fm_native_path "$stage/tauri.build.json")")
   [[ $bundles == none ]] && args+=(--no-bundle) || args+=(--bundles "$bundles")
   (cd "$FM_ROOT/apps/desktop-tauri" && ./node_modules/.bin/tauri "${args[@]}")
   for f in "$FM_ROOT"/target/"$triple"/release/bundle/deb/*.deb "$FM_ROOT"/target/"$triple"/release/bundle/nsis/*.exe; do
@@ -253,8 +270,8 @@ verify_identity() {
       for f in "$out/$FASTMD_ARTIFACT_BASENAME.apk" "$out/$FASTMD_ARTIFACT_BASENAME.aab"; do [[ -e $f ]] || { echo "missing ${f##*/}" >&2; bad=1; }; done
       if [[ -e $out/$FASTMD_ARTIFACT_BASENAME.apk && -n $aapt ]]; then
         v=$("$aapt" dump badging "$out/$FASTMD_ARTIFACT_BASENAME.apk" | head -n 1)
-        expect "apk package" "$(sed -E "s/.*name='([^']*)'.*/\1/" <<<"$v")" "$FASTMD_APP_ID"
-        expect "apk versionName" "$(sed -E "s/.*versionName='([^']*)'.*/\1/" <<<"$v")" "$FASTMD_VERSION"
+        expect "apk package" "$(sed -E "s/^package: name='([^']*)'.*/\1/" <<<"$v")" "$FASTMD_APP_ID"
+        expect "apk versionName" "$(sed -E "s/.* versionName='([^']*)'.*/\1/" <<<"$v")" "$FASTMD_VERSION"
       elif [[ -z $aapt ]]; then echo "aapt2 not found: cannot inspect the apk identity" >&2; bad=1; fi ;;
     tauri)
       if [[ $FASTMD_HOST == ubuntu ]]; then

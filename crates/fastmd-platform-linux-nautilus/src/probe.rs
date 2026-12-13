@@ -151,9 +151,17 @@ mod tests {
         );
         assert!(source.capabilities().supports_preview_trigger);
 
-        let md_uri = format!("file://{}", md.to_string_lossy());
-        let txt_uri = format!("file://{}", txt.to_string_lossy());
-        let dir_uri = format!("file://{}", md_dir.to_string_lossy());
+        let file_uri = |p: &std::path::Path| {
+            let s = p.to_string_lossy().replace('\\', "/");
+            if s.starts_with('/') {
+                format!("file://{s}")
+            } else {
+                format!("file:///{s}")
+            }
+        };
+        let md_uri = file_uri(&md);
+        let txt_uri = file_uri(&txt);
+        let dir_uri = file_uri(&md_dir);
 
         assert_eq!(
             source.handle_dbus_show_file(&md_uri, 42, false),
@@ -238,7 +246,12 @@ mod tests {
         assert!(!second.capabilities().supports_preview_trigger);
         assert_eq!(second.source_kind(), TriggerSourceKind::FileAssociation);
 
-        let md_uri = format!("file://{}", md.to_string_lossy());
+        let s = md.to_string_lossy().replace('\\', "/");
+        let md_uri = if s.starts_with('/') {
+            format!("file://{s}")
+        } else {
+            format!("file:///{s}")
+        };
         assert!(matches!(
             second.handle_dbus_show_file(&md_uri, 1, false),
             PreviewDispatchOutcome::Forward {

@@ -42,6 +42,11 @@ pub trait TriggerSource {
     ) -> Result<(), HostError>;
 }
 
+fn is_windows_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+}
+
 /// Normalize a raw CLI argument or file-association URI into a local path candidate.
 pub fn normalize_entry_path(raw: &str) -> Option<PathBuf> {
     let trimmed = raw.trim();
@@ -51,9 +56,18 @@ pub fn normalize_entry_path(raw: &str) -> Option<PathBuf> {
     if let Some(rest) = trimmed.strip_prefix("file://") {
         let decoded = percent_decode(rest);
         if let Some(after_host) = decoded.strip_prefix("localhost/") {
+            if is_windows_drive_path(after_host) {
+                return Some(PathBuf::from(after_host));
+            }
             return Some(PathBuf::from(format!("/{after_host}")));
         }
-        if decoded.starts_with('/') {
+        if let Some(after_slash) = decoded.strip_prefix('/') {
+            if is_windows_drive_path(after_slash) {
+                return Some(PathBuf::from(after_slash));
+            }
+            return Some(PathBuf::from(decoded));
+        }
+        if is_windows_drive_path(&decoded) {
             return Some(PathBuf::from(decoded));
         }
         return None;
@@ -494,6 +508,7 @@ mod tests {
             "fastmd",
             "--verbose",
             "file:///srv/notes/Read%20Me.md",
+            "file:///C:/notes/Win%20Doc.md",
             "/srv/notes/plain.md",
         ];
         let parsed = parse_cli_preview_paths(args);
@@ -501,6 +516,7 @@ mod tests {
             parsed,
             vec![
                 PathBuf::from("/srv/notes/Read Me.md"),
+                PathBuf::from("C:/notes/Win Doc.md"),
                 PathBuf::from("/srv/notes/plain.md"),
             ]
         );

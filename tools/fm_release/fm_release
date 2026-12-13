@@ -364,7 +364,16 @@ def cmd_apply(args):
     json.dump(d, open(written[0], "w", encoding="utf-8"), indent=2)
     if args.host in TAURI_HOSTS:
         written.append(os.path.join(target, "tauri.conf.override.json"))
-        json.dump({"productName": d["displayName"], "version": d["version"], "identifier": d["appId"]}, open(written[-1], "w"), indent=2)
+        json.dump(
+            {
+                "productName": d["displayName"],
+                "mainBinaryName": d["debPackage"],
+                "version": d["version"],
+                "identifier": d["appId"],
+            },
+            open(written[-1], "w"),
+            indent=2,
+        )
     if args.host in APPLE_HOSTS:
         written.append(os.path.join(target, "xcodebuild.args"))
         with open(written[-1], "w") as f:

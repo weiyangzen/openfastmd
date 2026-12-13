@@ -163,7 +163,15 @@ impl DocumentPath {
     }
 
     pub fn is_absolute(&self) -> bool {
-        Path::new(self.as_str()).is_absolute()
+        let s = self.as_str();
+        if Path::new(s).is_absolute() || s.starts_with('/') || s.starts_with("\\\\") {
+            return true;
+        }
+        let b = s.as_bytes();
+        b.len() >= 3
+            && b[0].is_ascii_alphabetic()
+            && b[1] == b':'
+            && matches!(b[2], b'\\' | b'/')
     }
 
     pub fn is_markdown_file(&self) -> bool {
@@ -754,6 +762,14 @@ mod tests {
             DocumentKind::File,
         );
         assert!(valid.is_local_markdown_file());
+
+        let win_valid = ResolvedDocument::new(
+            r"C:\notes\note.md",
+            "note.md",
+            DocumentOrigin::LocalFileSystem,
+            DocumentKind::File,
+        );
+        assert!(win_valid.is_local_markdown_file());
 
         let dir = ResolvedDocument::new(
             "/srv/notes/docs.md",

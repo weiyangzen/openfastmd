@@ -137,6 +137,10 @@ impl WindowsTriggerSource {
         &self.cache
     }
 
+    pub fn cache_arc(&self) -> Arc<ExplorerSelectionCache> {
+        Arc::clone(&self.cache)
+    }
+
     pub fn mark_selection_unknown(&self) {
         self.cache.mark_unknown();
     }
