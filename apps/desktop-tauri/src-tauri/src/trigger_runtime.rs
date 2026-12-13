@@ -284,15 +284,18 @@ fn start_linux_runtime(app: &AppHandle, runtime_dir: PathBuf, primary: SingleIns
 
     let t1 = Arc::clone(&trigger);
     let app1 = app.clone();
-    let Ok(reg_v1) = conn
-        .register_object(NAUTILUS_PREVIEWER_OBJECT_PATH, &iface_v1)
-        .method_call(move |_conn, _sender, _path, _iface, method, params, invocation| {
+    let Ok(reg_v1) = conn.register_object(
+        NAUTILUS_PREVIEWER_OBJECT_PATH,
+        &iface_v1,
+        move |_conn, _sender, _path, _iface, method, params, invocation| {
             let outcome = match method {
                 "ShowFile" => {
                     let uri = params.child_value(0).get::<String>().unwrap_or_default();
                     let xid = params.child_value(1).get::<i32>().unwrap_or(0);
                     let close_if = params.child_value(2).get::<bool>().unwrap_or(false);
-                    t1.lock().ok().map(|mut s| s.handle_dbus_show_file(&uri, xid, close_if))
+                    t1.lock()
+                        .ok()
+                        .map(|mut s| s.handle_dbus_show_file(&uri, xid, close_if))
                 }
                 "Close" => t1.lock().ok().map(|mut s| s.handle_dbus_close()),
                 _ => None,
@@ -301,27 +304,33 @@ fn start_linux_runtime(app: &AppHandle, runtime_dir: PathBuf, primary: SingleIns
                 apply_nautilus_outcome(&app1, outcome);
             }
             invocation.return_value(None);
-        })
-        .build()
-    else {
+        },
+        |_conn, _sender, _path, _iface, _prop| glib::Variant::from(0u32),
+        |_conn, _sender, _path, _iface, _prop, _val| false,
+    ) else {
         return;
     };
 
     let t2 = Arc::clone(&trigger);
     let app2 = app.clone();
-    let Ok(reg_v2) = conn
-        .register_object(NAUTILUS_PREVIEWER2_OBJECT_PATH, &iface_v2)
-        .method_call(move |_conn, _sender, _path, _iface, method, params, invocation| {
+    let Ok(reg_v2) = conn.register_object(
+        NAUTILUS_PREVIEWER2_OBJECT_PATH,
+        &iface_v2,
+        move |_conn, _sender, _path, _iface, method, params, invocation| {
             let outcome = match method {
                 "ShowFile" => {
                     let uri = params.child_value(0).get::<String>().unwrap_or_default();
                     let close_if = params.child_value(2).get::<bool>().unwrap_or(false);
-                    t2.lock().ok().map(|mut s| s.handle_dbus_show_file(&uri, 0, close_if))
+                    t2.lock()
+                        .ok()
+                        .map(|mut s| s.handle_dbus_show_file(&uri, 0, close_if))
                 }
                 "ShowFiles" => {
                     let uris = params.child_value(0).get::<Vec<String>>().unwrap_or_default();
                     let close_if = params.child_value(1).get::<bool>().unwrap_or(false);
-                    t2.lock().ok().map(|mut s| s.handle_dbus_show_files(&uris, close_if))
+                    t2.lock()
+                        .ok()
+                        .map(|mut s| s.handle_dbus_show_files(&uris, close_if))
                 }
                 "Close" => t2.lock().ok().map(|mut s| s.handle_dbus_close()),
                 _ => None,
@@ -330,9 +339,10 @@ fn start_linux_runtime(app: &AppHandle, runtime_dir: PathBuf, primary: SingleIns
                 apply_nautilus_outcome(&app2, outcome);
             }
             invocation.return_value(None);
-        })
-        .build()
-    else {
+        },
+        |_conn, _sender, _path, _iface, _prop| glib::Variant::from(0u32),
+        |_conn, _sender, _path, _iface, _prop, _val| false,
+    ) else {
         return;
     };
 
