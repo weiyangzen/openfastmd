@@ -204,6 +204,7 @@ build_android() {
            "$FM_ROOT"/android/app/build/outputs/bundle/release/*.aab; do
     [[ -e $f ]] && { cp "$f" "$out/$FASTMD_ARTIFACT_BASENAME.aab"; break; }
   done
+  cp -R "$stage/webbundle" "$out/webbundle"
   return 0
 }
 
@@ -256,6 +257,7 @@ PY
       fi
     fi
   done
+  cp -R "$stage/webbundle" "$out/webbundle"
   return 0
 }
 
@@ -319,7 +321,7 @@ arts = []
 for d, _, files in os.walk(out):
     for n in sorted(files):
         p = os.path.join(d, n)
-        r = os.path.relpath(p, out)
+        r = os.path.relpath(p, out).replace("\\", "/")
         if r not in ("cell.json", "build.json"):
             arts.append({"path": r, "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest(), "bytes": os.path.getsize(p)})
 json.dump({"cell": cell, "commit": commit, "dirty": bool(dirty), "runner": runner,
@@ -331,11 +333,11 @@ PY
 
 imported_ok() { # imported_ok <cell>: build/matrix/<cell> was built for this HEAD (clean tree) and is intact
   [[ -f $FM_OUT/$1/build.json && -f $FM_OUT/$1/cell.json ]] || return 1
-  "$FM_RELEASE" cell-json --cell "$1" | python3 - "$FM_OUT/$1" "$(git -C "$FM_ROOT" rev-parse HEAD)" <<'PY'
+  python3 - "$FM_OUT/$1" "$(git -C "$FM_ROOT" rev-parse HEAD)" "$("$FM_RELEASE" cell-json --cell "$1")" <<'PY'
 import hashlib, json, os, sys
-out, head = sys.argv[1], sys.argv[2]
+out, head, want = sys.argv[1], sys.argv[2], sys.argv[3]
 b = json.load(open(os.path.join(out, "build.json")))
-ok = b.get("commit") == head and not b.get("dirty") and json.load(open(os.path.join(out, "cell.json"))) == json.loads(sys.stdin.read())
+ok = b.get("commit") == head and not b.get("dirty") and json.load(open(os.path.join(out, "cell.json"))) == json.loads(want)
 ok = ok and bool(b.get("artifacts")) and all(os.path.isfile(os.path.join(out, a["path"])) and
           hashlib.sha256(open(os.path.join(out, a["path"]), "rb").read()).hexdigest() == a["sha256"] for a in b["artifacts"])
 sys.exit(0 if ok else 1)
