@@ -9,6 +9,8 @@
     ".": "./src/port/index.ts",
     "./port": "./src/port/index.ts",
     "./linkage": "./src/linkage/index.ts",
+    "./navigation": "./src/navigation/index.ts",
+    "./navigation/vectors.v1.json": "./src/navigation/vectors.v1.json",
     "./shell": "./src/shell/index.ts",
     "./bridge": "./src/bridge/index.ts",
     "./schema/*": "./schema/*"

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "steps": [
+    {"intent":"root", "target":"A", "scrollTo":120, "cursor":0, "keys":["A"], "offsets":[120]},
+    {"intent":"nested", "target":"B", "scrollTo":480, "cursor":1, "keys":["A","B"], "offsets":[120,480]},
+    {"intent":"back", "cursor":0, "keys":["A","B"], "offsets":[120,480]},
+    {"intent":"forward", "scrollBefore":145, "cursor":1, "keys":["A","B"], "offsets":[145,480]},
+    {"intent":"back", "scrollBefore":510, "cursor":0, "keys":["A","B"], "offsets":[145,510]},
+    {"intent":"nested", "target":"C", "failure":"denied", "cursor":0, "keys":["A","B"], "offsets":[145,510]},
+    {"intent":"nested", "target":"C", "failure":"conflict", "cursor":0, "keys":["A","B"], "offsets":[145,510]},
+    {"intent":"nested", "target":"C", "cursor":1, "keys":["A","C"], "offsets":[145,0]},
+    {"intent":"root", "target":"D", "cursor":0, "keys":["D"], "offsets":[0]}
+  ]
+}

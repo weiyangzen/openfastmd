@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "typecheck": "tsc --project tsconfig.json",
     "build:web": "vite build --mode web",
     "test": "vitest run",
     "test:desktop-shell-integration": "vitest run src/app.test.ts src/bridge.test.ts",

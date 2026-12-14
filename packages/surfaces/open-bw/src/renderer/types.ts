@@ -7,6 +7,14 @@ export interface OpenBWDiagramSurfaceOptions {
   dialects?: DialectTable;
   mermaid?: MermaidLike;
   document?: unknown;
+  taskLane?: {
+    render(
+      fence: DiagramFenceSpec,
+      opts: RenderOpenBWFenceOptions,
+      signal?: AbortSignal,
+    ): Promise<RenderOpenBWFenceResult> | undefined;
+    dispose(): void;
+  };
   polarity?: Polarity;
   readOnly?: boolean;
 }
@@ -17,10 +25,20 @@ export interface RenderOpenBWFenceOptions {
   polarity?: Polarity;
   dualViewMode?: DualViewMode;
   renderId?: string;
+  cached?: CompiledFence;
+}
+export interface CompiledFence {
+  source: string;
+  view: DualViewMode;
+  parsed: ParsedSurfaceFence;
+  geometry: import('@mallard/scene').SceneIR;
 }
 
 export interface RenderOpenBWFenceResult {
   html: string;
+  sceneBytes?: number;
+  compiled?: CompiledFence;
+  hits?: readonly import('@mallard/scene').HitArea[];
   svg?: string;
   matrixHtml?: string;
   diagnostics: Diagnostic[];

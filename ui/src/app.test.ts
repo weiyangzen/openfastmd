@@ -9,11 +9,9 @@ import type {
 } from "@fastmd/diagram-port";
 import { createMemoryHost } from "@fastmd/diagram-port/bridge";
 import { checkCsp, checkShellHtmlCsp, OFFLINE_CSP, renderCspMetaTag } from "@fastmd/diagram-port/shell";
-import {
-  normalizeWheelScrollDelta,
-  PreviewShellApp,
-  resolvePagedScrollTargets,
-} from "./app";
+import { normalizeWheelScrollDelta, PreviewShellApp, resolvePagedScrollTargets } from "./app";
+import { DiagramSlotManager } from "./diagram_host";
+import * as reader from "@fastmd/ui-host/reader";
 import { demoBootstrapPayload } from "./fixtures";
 import type { CloseReason } from "./types";
 
@@ -28,10 +26,12 @@ interface StubSurfaceRecorder {
   emitPatchOnLast(patch: DiagramSourcePatch): void;
 }
 
-function createStubSurface(options: {
-  interactive?: boolean;
-  presets?: boolean;
-} = {}): StubSurfaceRecorder {
+function createStubSurface(
+  options: {
+    interactive?: boolean;
+    presets?: boolean;
+  } = {},
+): StubSurfaceRecorder {
   const inlineMounts: StubSurfaceRecorder["inlineMounts"] = [];
   const expandedMounts: StubSurfaceRecorder["expandedMounts"] = [];
   const polarities: Polarity[] = [];
@@ -127,15 +127,7 @@ describe("FastMD single preview shell", () => {
   });
 
   it("embeds preview chrome, width tiers, Tab polarity toggle, KaTeX, hljs, and zero CDN references", async () => {
-    const md = [
-      "# Title",
-      "",
-      "Some `inline` code and $x^2$ math.",
-      "",
-      "```swift",
-      'print("hi")',
-      "```",
-    ].join("\n");
+    const md = ["# Title", "", "Some `inline` code and $x^2$ math.", "", "```swift", 'print("hi")', "```"].join("\n");
 
     createApp({
       ...demoBootstrapPayload,
@@ -147,34 +139,34 @@ describe("FastMD single preview shell", () => {
     });
     await flush();
 
-    expect(document.body.textContent).toContain("FastMD Preview");
+    expect(document.querySelectorAll("[data-role=doc-title]")).toHaveLength(1);
     const widthLabel = document.querySelector("#width-label");
-    expect(widthLabel?.textContent).toBe("← 1/4 →");
-    expect(document.body.textContent).toContain("Tab");
+    expect(widthLabel?.textContent).toBe("1/4");
+    expect(document.body.textContent).toContain("Theme");
     expect(document.body.textContent).not.toContain("PgUp/PgDn");
     expect(document.body.textContent).not.toContain("(⇧+) Space");
     expect(document.querySelector('[src*="cdn.jsdelivr.net"], [href*="cdn.jsdelivr.net"]')).toBeNull();
-    expect(document.querySelector(".katex")).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector(".katex")).not.toBeNull());
     expect(document.querySelector("pre code.language-swift, pre code .hljs-string")).not.toBeNull();
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     await flush();
-    expect(widthLabel?.textContent).toBe("← 2/4 →");
+    expect(widthLabel?.textContent).toBe("2/4");
     expect((document.querySelector(".shell") as HTMLElement)?.dataset.widthTierPx).toBe("960");
 
     document.querySelector<HTMLButtonElement>('[data-action="width-next"]')?.click();
     await flush();
-    expect(widthLabel?.textContent).toBe("← 3/4 →");
+    expect(widthLabel?.textContent).toBe("3/4");
     expect((document.querySelector(".shell") as HTMLElement)?.dataset.widthTierPx).toBe("1440");
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     await flush();
-    expect(widthLabel?.textContent).toBe("← 2/4 →");
+    expect(widthLabel?.textContent).toBe("2/4");
     expect((document.querySelector(".shell") as HTMLElement)?.dataset.widthTierPx).toBe("960");
 
     document.querySelector<HTMLButtonElement>('[data-action="width-prev"]')?.click();
     await flush();
-    expect(widthLabel?.textContent).toBe("← 1/4 →");
+    expect(widthLabel?.textContent).toBe("1/4");
     expect((document.querySelector(".shell") as HTMLElement)?.dataset.widthTierPx).toBe("560");
 
     document.querySelector<HTMLButtonElement>('[data-action="theme-toggle"]')?.click();
@@ -252,16 +244,12 @@ describe("FastMD single preview shell", () => {
     expect(observed.length).toBe(2);
     expect(recorder.inlineMounts.length).toBe(0);
 
-    callbacks[0]([
-      { target: observed[0], isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry,
-    ]);
-    await flush();
+    callbacks[0]([{ target: observed[0], isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry]);
+    await vi.waitFor(() => expect(recorder.inlineMounts.length).toBe(1));
     expect(recorder.inlineMounts.map((m) => [m.index, m.lang])).toEqual([[0, "mermaid"]]);
 
-    callbacks[0]([
-      { target: observed[1], isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry,
-    ]);
-    await flush();
+    callbacks[0]([{ target: observed[1], isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry]);
+    await vi.waitFor(() => expect(recorder.inlineMounts.length).toBe(2));
     expect(recorder.inlineMounts.map((m) => [m.index, m.lang])).toEqual([
       [0, "mermaid"],
       [1, "mallard"],
@@ -283,14 +271,7 @@ describe("FastMD single preview shell", () => {
     const closeReasons: CloseReason[] = [];
     const pinStates: boolean[] = [];
 
-    const md = [
-      "# Heading",
-      "",
-      "```mallard",
-      "tree TD",
-      '  root "A"',
-      "```",
-    ].join("\n");
+    const md = ["# Heading", "", "```mallard", "tree TD", '  root "A"', "```"].join("\n");
 
     const instance = createApp(
       {
@@ -317,7 +298,7 @@ describe("FastMD single preview shell", () => {
     expect(overlay?.hidden).toBe(false);
     expect(recorder.expandedMounts.length).toBe(1);
 
-    // Space, ArrowLeft, ArrowRight, and pin control remain operational even when diagram canvas is expanded.
+    // Inspector arrow keys must stay inside the inspector.
     const seenSpaceOnWindow: boolean[] = [];
     const onSpaceCheck = (ev: KeyboardEvent) => {
       if (ev.code === "Space") {
@@ -331,7 +312,7 @@ describe("FastMD single preview shell", () => {
     mountEl?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     await flush();
     expect(seenSpaceOnWindow.length).toBe(1);
-    expect(document.querySelector("#width-label")?.textContent).toBe("← 2/4 →");
+    expect(document.querySelector("#width-label")?.textContent).toBe("1/4");
 
     const pinBtn = document.querySelector<HTMLButtonElement>('[data-action="pin-toggle"]');
     pinBtn?.click();
@@ -364,16 +345,9 @@ describe("FastMD single preview shell", () => {
   });
 
   it("persists inline edits and diagram patches through the FM-P-07 host bridge and guards against conflicts", async () => {
-    const initialDoc = [
-      "# Alpha",
-      "",
-      "Original paragraph.",
-      "",
-      "```mallard",
-      "tree TD",
-      '  root "Node"',
-      "```",
-    ].join("\n");
+    const initialDoc = ["# Alpha", "", "Original paragraph.", "", "```mallard", "tree TD", '  root "Node"', "```"].join(
+      "\n",
+    );
 
     const host = createMemoryHost({
       documents: {
@@ -405,6 +379,7 @@ describe("FastMD single preview shell", () => {
     expect(document.body.textContent).toContain("Original paragraph.");
     expect(document.querySelector('[data-role="status-banner"]')?.getAttribute("hidden")).not.toBeNull();
 
+    await vi.waitFor(() => expect(recorder.inlineMounts.at(-1)?.lang).toBe("mallard"));
     // DiagramSurfacePort patch persists directly inside the fence.
     recorder.emitPatchOnLast({
       fenceIndex: 0,
@@ -434,14 +409,12 @@ describe("FastMD single preview shell", () => {
     expect(banner?.hidden).toBe(false);
     expect(banner?.textContent).toContain("changed on disk");
     expect(host.readDisk("alpha.md")).toBe("# Changed externally\n\nExternal body.\n");
-    expect(document.querySelector<HTMLTextAreaElement>("#inline-editor-textarea")?.value).toBe(
-      "My unsaved draft.",
-    );
+    expect(document.querySelector<HTMLTextAreaElement>("#inline-editor-textarea")?.value).toBe("My unsaved draft.");
 
     host.dispose();
   });
 
-  it("hides unattached-save copy on attached desktop shells and reveals it when unattached", async () => {
+  it("shows the access state once beside the title", async () => {
     createApp({
       ...demoBootstrapPayload,
       hostCapabilities: {
@@ -473,8 +446,8 @@ describe("FastMD single preview shell", () => {
     await flush();
 
     const unattachedBanner = document.querySelector<HTMLElement>('[data-role="status-banner"]');
-    expect(unattachedBanner?.hidden).toBe(false);
-    expect(unattachedBanner?.textContent).toContain("attached to a local Markdown file");
+    expect(unattachedBanner?.hidden).toBe(true);
+    expect(document.querySelector("[data-role=capability-summary]")?.textContent).toContain("Read-only");
   });
 
   it("keeps scroll helpers consistent with paged overshoot and wheel delta normalization", () => {
@@ -504,9 +477,11 @@ describe("FastMD single preview shell", () => {
     await flush();
     expect(document.querySelector('[data-role="render-root"]')?.textContent).toContain("Current body");
 
-    await (first as unknown as {
-      applyShellState(next: typeof demoBootstrapPayload.shellState, pulse: boolean): Promise<void>;
-    }).applyShellState(
+    await (
+      first as unknown as {
+        applyShellState(next: typeof demoBootstrapPayload.shellState, pulse: boolean): Promise<void>;
+      }
+    ).applyShellState(
       {
         ...demoBootstrapPayload.shellState,
         documentTitle: "New.md",
@@ -517,5 +492,131 @@ describe("FastMD single preview shell", () => {
     expect(document.querySelector('[data-role="render-root"]')?.textContent).toContain("Next body");
     expect(document.querySelector('[data-role="render-root"]')?.textContent).not.toContain("Current body");
     expect(document.querySelector('[data-role="render-stage-host"]')?.children.length).toBe(0);
+  });
+
+  it("keeps 50 slots and the document stable through chrome-only inputs and host refusal", async () => {
+    const recorder = createStubSurface();
+    const md = "[Child](./next.md#intro)\n\n" + "```mallard\ntree TD\n```\n\n".repeat(50);
+    const instance = createApp(
+      {
+        ...demoBootstrapPayload,
+        shellState: { ...demoBootstrapPayload.shellState, documentId: "parent", markdown: md },
+      },
+      { surface: recorder.surface, onPinChange: () => {} },
+    );
+    await flush();
+    const bridge = instance.getBridge();
+    bridge.configure(
+      {
+        shellVersion: 2,
+        sessionId: crypto.randomUUID(),
+        seq: 0,
+        revision: 1,
+        launchKind: "picker",
+        capabilities: { canOpenNested: true, canPin: true, canResize: true },
+      },
+      "parent",
+    );
+    const root = document.querySelector("[data-role=render-root]")!;
+    const first = root.firstChild;
+    const pin = document.querySelector<HTMLButtonElement>("[data-action=pin-toggle]")!;
+    const pending = Promise.withResolvers<{ ok: true; value: { pinned: boolean; seq: number } }>();
+    vi.spyOn(bridge, "setPinned").mockReturnValue(pending.promise);
+    const nested = vi.spyOn(bridge, "openNestedMarkdown").mockResolvedValue({ ok: true, value: { opened: true } });
+    const sync = vi.spyOn(DiagramSlotManager.prototype, "syncSlots");
+    const parse = vi.spyOn(reader, "renderMarkdown");
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    const width = vi.spyOn(bridge, "adjustWidthTier").mockResolvedValue({ selectedWidthTierIndex: 1 });
+    try {
+      pin.click();
+      expect(pin.disabled).toBe(true);
+      expect(instance.isPinned()).toBe(false);
+      pending.resolve({ ok: true, value: { pinned: false, seq: 1 } });
+      await pending.promise;
+      await Promise.resolve();
+      expect(pin.getAttribute("aria-pressed")).toBe("false");
+      document.querySelector<HTMLButtonElement>("[data-action=width-next]")!.click();
+      await Promise.resolve();
+      expect(width).toHaveBeenCalledOnce();
+      instance.openSearch();
+      instance.closeSearch();
+      root.querySelector<HTMLElement>("a")!.click();
+      await Promise.resolve();
+      expect(nested).toHaveBeenCalledWith("./next.md#intro", "parent");
+      expect(bounds).not.toHaveBeenCalled();
+      expect(parse).not.toHaveBeenCalled();
+      expect(sync).not.toHaveBeenCalled();
+      expect(root.firstChild).toBe(first);
+      expect(root.querySelectorAll(".diagram-slot")).toHaveLength(50);
+      expect(recorder.polarities).toEqual(["light"]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("routes mobile links and restores visits without exposing a desktop action or reparsing a cache hit", async () => {
+    const state = (id: string) => ({
+      ...demoBootstrapPayload.shellState,
+      documentId: id,
+      documentTitle: id,
+      markdown: "[" + id + "](sub.md)",
+    });
+    const instance = createApp(
+      { ...demoBootstrapPayload, shellState: state("root") },
+      {
+        hostSurface: "mobile",
+        resolveNested: async () => state("child"),
+        restoreDocument: async (id) => state(id),
+      },
+    );
+    await flush();
+    expect(document.querySelector("[data-host-surface=mobile]")).toBeTruthy();
+    expect(document.querySelector("[data-group=width],[data-action=pin-toggle]")).toBeNull();
+    document.querySelector<HTMLElement>("[data-link-id]")!.click();
+    await flush();
+    expect(instance.state.documentId).toBe("child");
+    const parse = vi.spyOn(reader, "renderMarkdown");
+    try {
+      expect(await instance.navigate("back")).toBe(true);
+      expect(instance.state.documentId).toBe("root");
+      expect(await instance.navigate("forward")).toBe(true);
+      expect(parse).not.toHaveBeenCalled();
+      instance.onMemoryPressure();
+      expect(await instance.navigate("back")).toBe(true);
+      expect(parse).toHaveBeenCalledOnce();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("mounts injected actions only for the bound reader and drops stale tokens and registrations", async () => {
+    let host!: import("@fastmd/diagram-port").ReaderHost;
+    const { surface } = createStubSurface();
+    const instance = createApp(
+      { ...demoBootstrapPayload, shellState: { ...demoBootstrapPayload.shellState, markdown: "# Document" } },
+      {
+        surface,
+        bindReader: (_, bound) => {
+          host = bound;
+          return () => {};
+        },
+      },
+    );
+    await flush();
+    const shell = document.querySelector<HTMLElement>(".shell")!;
+    expect(shell.querySelector("style,dialog")).toBeNull();
+    const root = shell.querySelector("[data-role=render-root]")!.firstChild;
+    const action = vi.fn(async () => ({ ok: true as const, value: undefined }));
+    host.register({ id: "sample", label: "Sample", run: action });
+    shell.querySelector<HTMLButtonElement>(".reader-actions button")!.click();
+    expect(action).toHaveBeenCalledOnce();
+    expect(() => host.applyTokens({ "--fm-doc-ink": "url(elsewhere)" })).toThrow();
+    host.applyTokens({ "--fm-doc-ink": "#101010" });
+    expect(shell.style.getPropertyValue("--fm-doc-ink")).toBe("#101010");
+    expect(shell.querySelector("[data-role=render-root]")!.firstChild).toBe(root);
+    instance.setSurfacePort(null);
+    expect(shell.querySelector("style,.reader-actions button")).toBeNull();
+    expect(shell.style.getPropertyValue("--fm-doc-ink")).toBe("");
+    expect(() => host.applyTokens({ "--fm-doc-ink": "#101010" })).toThrow();
   });
 });

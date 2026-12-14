@@ -11,15 +11,8 @@ import {
   createCodedBridgeError,
   createTransportBridgeEndpoint,
 } from '@fastmd/diagram-port/bridge';
-import type {
-  BridgeEndpoint,
-  HostBridgeTransport,
-} from '@fastmd/diagram-port/bridge';
-import {
-  applyDocumentEdit,
-  compareFingerprint,
-  validateDocumentByteSize,
-} from '@fastmd/diagram-port/linkage';
+import type { BridgeEndpoint, HostBridgeTransport } from '@fastmd/diagram-port/bridge';
+import { applyDocumentEdit, compareFingerprint, validateDocumentByteSize } from '@fastmd/diagram-port/linkage';
 import { createBrowserAppDataStore } from './storage.ts';
 import type {
   BrowserDocumentInfo,
@@ -75,6 +68,17 @@ function utf8ByteLength(text: string): number {
   return utf8Encoder.encode(text).byteLength;
 }
 
+async function readMarkdown(file: BrowserFileLike) {
+  const max = 8 * 1024 * 1024;
+  if (file.size > max) throw Error('File exceeds 8 MiB.');
+  const text = file.arrayBuffer
+    ? new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    : await file.text();
+  if (utf8ByteLength(text) > max || text.includes('\0'))
+    throw Error('Expected a UTF-8 Markdown file up to 8 MiB.');
+  return text;
+}
+
 function normalizeLineEndings(text: string): string {
   return String(text).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 }
@@ -97,10 +101,11 @@ function isBrowserFile(value: unknown): value is BrowserFileLike {
 }
 
 function sanitizeDisplayName(rawName: string): string {
-  const clean = String(rawName ?? '')
-    .split(/[\\/]/)
-    .filter(Boolean)
-    .pop() ?? '';
+  const clean =
+    String(rawName ?? '')
+      .split(/[\\/]/)
+      .filter(Boolean)
+      .pop() ?? '';
   const stripped = clean.replace(/^(?:[/\\]+|[A-Za-z]:)+/, '').trim();
   return stripped.length > 0 ? stripped : 'untitled.md';
 }
@@ -209,9 +214,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
     }
   };
 
-  const hasPersistentReadPermission = async (
-    handle: FileSystemFileHandleLike | null,
-  ): Promise<boolean> => {
+  const hasPersistentReadPermission = async (handle: FileSystemFileHandleLike | null): Promise<boolean> => {
     if (!handle || !options.persistentHandles || typeof handle.queryPermission !== 'function') {
       return false;
     }
@@ -269,7 +272,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
   ): Promise<{ text: string; fingerprint: Fingerprint }> => {
     if (record.handle) {
       const file = await record.handle.getFile();
-      const rawText = await file.text();
+      const rawText = await readMarkdown(file);
       const text = normalizeLineEndings(rawText);
       const fingerprint = extractFingerprint(file, rawText);
       record.file = file;
@@ -278,14 +281,17 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
       return { text, fingerprint: { ...fingerprint } };
     }
     if (record.file) {
-      const rawText = await record.file.text();
+      const rawText = await readMarkdown(record.file);
       const text = normalizeLineEndings(rawText);
       const fingerprint = extractFingerprint(record.file, rawText);
       record.text = text;
       record.fingerprint = fingerprint;
       return { text, fingerprint: { ...fingerprint } };
     }
-    throw createCodedBridgeError('E_DOCUMENT_NOT_FOUND', `Document "${record.documentId}" has no readable source.`);
+    throw createCodedBridgeError(
+      'E_DOCUMENT_NOT_FOUND',
+      `Document "${record.documentId}" has no readable source.`,
+    );
   };
 
   if (options.file) {
@@ -391,7 +397,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
     let currentRawText: string;
     try {
       currentFile = await record.handle.getFile();
-      currentRawText = await currentFile.text();
+      currentRawText = await readMarkdown(currentFile);
     } catch (error) {
       return {
         documentId,
@@ -402,7 +408,10 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
 
     const currentFingerprint = extractFingerprint(currentFile, currentRawText);
     const currentText = normalizeLineEndings(currentRawText);
-    if (compareFingerprint(expectedFingerprint, currentFingerprint) === 'conflict') {
+    if (
+      compareFingerprint(expectedFingerprint, currentFingerprint) === 'conflict' ||
+      (record.text !== null && record.text !== currentText)
+    ) {
       return {
         documentId,
         status: 'conflict',
@@ -518,6 +527,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
   const openPreparedRecord = async (
     record: DocumentRecord,
     via: OpenVia,
+    defer?: (commit: () => Promise<void>) => void,
   ): Promise<OpenedDocumentResult> => {
     const loaded = await readRecordFile(record);
     const perm = await queryWritePermission(record.handle);
@@ -529,10 +539,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
       openedAt,
       via,
     };
-    activeDocumentId = record.documentId;
-    await upsertRecentRecord(record, openedAt);
-    await host.emit('documentOpened', opened);
-    return {
+    const result = {
       documentId: record.documentId,
       opened,
       text: loaded.text,
@@ -540,31 +547,50 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
       writable: perm.state === 'granted',
       canPromptWrite: perm.canRequestWrite,
     };
+    let committed = false;
+    const commit = async () => {
+      if (committed) return;
+      committed = true;
+      docs.set(record.documentId, record);
+      activeDocumentId = record.documentId;
+      await upsertRecentRecord(record, openedAt).catch(() => {});
+      await host.emit('documentOpened', opened).catch(() => {});
+    };
+    if (defer) defer(commit);
+    else await commit();
+    return result;
   };
 
   return {
     shell,
+    release(keep) {
+      for (const [id, record] of docs) {
+        if (id !== activeDocumentId) record.text = null;
+        if (!keep.has(id) && !recentRecords.some((r) => r.entryId === id)) docs.delete(id);
+      }
+    },
     async openFileHandle(
       handle: FileSystemFileHandleLike,
-      openOptions: { via?: OpenVia; documentId?: string } = {},
+      openOptions: { via?: OpenVia; documentId?: string; defer?: (commit: () => Promise<void>) => void } = {},
     ): Promise<OpenedDocumentResult> {
       const existing = [...docs.values()].find((item) => item.handle === handle);
       const displayName = sanitizeDisplayName(handle.name);
-      const record: DocumentRecord = existing ?? {
-        documentId: allocateDocumentId(displayName, openOptions.documentId),
-        displayName,
-        redactedPath: displayName,
-        handle,
-        file: null,
-        text: null,
-        fingerprint: null,
-      };
-      docs.set(record.documentId, record);
-      return openPreparedRecord(record, openOptions.via ?? 'picker');
+      const record: DocumentRecord = existing
+        ? { ...existing }
+        : {
+            documentId: allocateDocumentId(displayName, openOptions.documentId),
+            displayName,
+            redactedPath: displayName,
+            handle,
+            file: null,
+            text: null,
+            fingerprint: null,
+          };
+      return openPreparedRecord(record, openOptions.via ?? 'picker', openOptions.defer);
     },
     async openFile(
       file: BrowserFileLike,
-      openOptions: { via?: OpenVia; documentId?: string } = {},
+      openOptions: { via?: OpenVia; documentId?: string; defer?: (commit: () => Promise<void>) => void } = {},
     ): Promise<OpenedDocumentResult> {
       const displayName = sanitizeDisplayName(file.name);
       const record: DocumentRecord = {
@@ -576,8 +602,7 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
         text: null,
         fingerprint: null,
       };
-      docs.set(record.documentId, record);
-      return openPreparedRecord(record, openOptions.via ?? 'picker');
+      return openPreparedRecord(record, openOptions.via ?? 'picker', openOptions.defer);
     },
     async requestWritePermission(documentId: string): Promise<boolean> {
       const record = docs.get(documentId);
@@ -640,9 +665,10 @@ export function createBrowserHost(options: BrowserHostOptions = {}): BrowserHost
     async getDocumentInfo(documentId: string): Promise<BrowserDocumentInfo | null> {
       const record = docs.get(documentId);
       if (!record) return null;
-      const loaded = record.text !== null && record.fingerprint !== null
-        ? { fingerprint: record.fingerprint }
-        : await readRecordFile(record);
+      const loaded =
+        record.text !== null && record.fingerprint !== null
+          ? { fingerprint: record.fingerprint }
+          : await readRecordFile(record);
       const perm = await queryWritePermission(record.handle);
       return {
         documentId: record.documentId,

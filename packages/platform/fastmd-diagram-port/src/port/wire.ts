@@ -1,5 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import sourcePatch from '../../schema/sourcePatch.schema.json' with { type: 'json' };
+import fingerprint from '../../schema/fingerprint.schema.json' with { type: 'json' };
+import documentEdit from '../../schema/documentEdit.schema.json' with { type: 'json' };
+import saveRequest from '../../schema/saveRequest.schema.json' with { type: 'json' };
+import saveResult from '../../schema/saveResult.schema.json' with { type: 'json' };
+import documentOpened from '../../schema/documentOpened.schema.json' with { type: 'json' };
+import appDataRequest from '../../schema/appDataRequest.schema.json' with { type: 'json' };
+import recentLedger from '../../schema/recentLedger.schema.json' with { type: 'json' };
+import bridgeMessage from '../../schema/bridgeMessage.schema.json' with { type: 'json' };
 import type { WireKind, WireValidationResult } from './types.ts';
 
 export const WIRE_KINDS = Object.freeze([
@@ -37,12 +44,25 @@ const BRIDGE_KINDS = new Set(['request', 'response', 'event']);
 
 /** Return the filesystem path to the JSON Schema file for `kind`. */
 export function wireSchemaPath(kind: WireKind): string {
-  return fileURLToPath(new URL(`../../schema/${kind}.schema.json`, import.meta.url));
+  const path = decodeURIComponent(new URL(/* @vite-ignore */ '../../schema/', import.meta.url).pathname);
+  return path.replace(/^\/([A-Za-z]:)/, '$1') + kind + '.schema.json';
 }
 
 /** Parse and return the JSON Schema document for `kind`. */
 export function loadWireSchema(kind: WireKind): Record<string, unknown> {
-  return JSON.parse(readFileSync(wireSchemaPath(kind), 'utf8')) as Record<string, unknown>;
+  return structuredClone(
+    {
+      sourcePatch,
+      fingerprint,
+      documentEdit,
+      saveRequest,
+      saveResult,
+      documentOpened,
+      appDataRequest,
+      recentLedger,
+      bridgeMessage,
+    }[kind],
+  );
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -83,7 +103,13 @@ function checkNonEmptyString(obj: Record<string, unknown>, key: string, path: st
   }
 }
 
-function checkIntMin(obj: Record<string, unknown>, key: string, min: number, path: string, errors: string[]): number | null {
+function checkIntMin(
+  obj: Record<string, unknown>,
+  key: string,
+  min: number,
+  path: string,
+  errors: string[],
+): number | null {
   if (!hasField(obj, key)) {
     errors.push(`${path}.${key}: required integer >= ${min}`);
     return null;
@@ -96,7 +122,13 @@ function checkIntMin(obj: Record<string, unknown>, key: string, min: number, pat
   return val;
 }
 
-function checkNumberMin(obj: Record<string, unknown>, key: string, min: number, path: string, errors: string[]): void {
+function checkNumberMin(
+  obj: Record<string, unknown>,
+  key: string,
+  min: number,
+  path: string,
+  errors: string[],
+): void {
   if (!hasField(obj, key)) {
     errors.push(`${path}.${key}: required number >= ${min}`);
     return;
@@ -107,7 +139,13 @@ function checkNumberMin(obj: Record<string, unknown>, key: string, min: number, 
   }
 }
 
-function checkEnum(obj: Record<string, unknown>, key: string, allowed: Set<string>, path: string, errors: string[]): string | null {
+function checkEnum(
+  obj: Record<string, unknown>,
+  key: string,
+  allowed: Set<string>,
+  path: string,
+  errors: string[],
+): string | null {
   if (!hasField(obj, key)) {
     errors.push(`${path}.${key}: required enum (${[...allowed].join('|')})`);
     return null;
@@ -150,8 +188,12 @@ function checkIsoUtc(obj: Record<string, unknown>, key: string, path: string, er
     errors.push(`${path}.${key}: must match ISO-8601 UTC format (YYYY-MM-DDTHH:MM:SSZ)`);
     return;
   }
-  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
-  const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6]);
+  const year = Number(m[1]),
+    month = Number(m[2]),
+    day = Number(m[3]);
+  const hour = Number(m[4]),
+    minute = Number(m[5]),
+    second = Number(m[6]);
   if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
     errors.push(`${path}.${key}: invalid calendar timestamp`);
     return;
@@ -237,7 +279,12 @@ function validateSaveResult(value: unknown, path: string, errors: string[]): voi
 }
 
 function validateDocumentOpened(value: unknown, path: string, errors: string[]): void {
-  const obj = expectObject(value, ['documentId', 'displayName', 'redactedPath', 'openedAt', 'via'], path, errors);
+  const obj = expectObject(
+    value,
+    ['documentId', 'displayName', 'redactedPath', 'openedAt', 'via'],
+    path,
+    errors,
+  );
   if (!obj) return;
   checkNonEmptyString(obj, 'documentId', path, errors);
   checkNonEmptyString(obj, 'displayName', path, errors);

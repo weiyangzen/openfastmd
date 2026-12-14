@@ -1,4 +1,12 @@
 export type {
+  ActionFailure,
+  ActionResult,
+  Appearance,
+  DocumentSkinContribution,
+  OfflineExportContribution,
+  OutputFile,
+  ReaderHost,
+  ReadSnapshot,
   AppDataOp,
   AppDataRequest,
   BridgeMessage,
@@ -29,16 +37,7 @@ export type {
   WireValidationResult,
 } from './types.ts';
 
-export {
-  assertDiagramSurfacePort,
-  isDiagramSurfacePort,
-  PORT_MEMBERS,
-} from './contract.ts';
+export { assertDiagramSurfacePort, isDiagramSurfacePort, PORT_MEMBERS } from './contract.ts';
 
-export {
-  loadWireSchema,
-  validateWire,
-  WIRE_KINDS,
-  WIRE_SCHEMA_IDS,
-  wireSchemaPath,
-} from './wire.ts';
+export { loadWireSchema, validateWire, WIRE_KINDS, WIRE_SCHEMA_IDS, wireSchemaPath } from './wire.ts';
+export type { ShellHost, ShellCapabilities, ShellSession } from '../shell/commands.ts';

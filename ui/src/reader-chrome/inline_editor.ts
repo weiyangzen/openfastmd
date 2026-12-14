@@ -1,4 +1,4 @@
-import { escapeHtml } from "../markdown";
+import { escapeHtml } from "@fastmd/ui-host/reader";
 
 export interface InlineEditorMountOptions {
   blockNode: HTMLElement;

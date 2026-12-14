@@ -63,7 +63,7 @@ export function renderQuietReaderState(
     case "empty": {
       heading.textContent = "No document open";
       body.textContent =
-        "Select a Markdown file and press Space, or open a recent item from History.";
+        "Open a Markdown file or choose a recent document.";
       if (actions.onOpenHistory) {
         appendQuietAction(row, "Open History", "state-open-history", actions.onOpenHistory);
       }

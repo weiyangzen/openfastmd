@@ -1,573 +1,285 @@
-import type { DiagramSurfacePort, Fingerprint, RecentLedgerEntry } from "@fastmd/diagram-port";
-import { createBrowserHost } from "@fastmd/web-host";
-import type {
-  BrowserFileLike,
-  BrowserHost,
-  DownloadCopyResult,
-  FileSystemFileHandleLike,
-  StorageLike,
+import type { DiagramSurfacePort } from "@fastmd/diagram-port";
+import {
+  createBrowserHost,
+  type BrowserFileLike,
+  type BrowserHost,
+  type DownloadCopyResult,
+  type FileSystemFileHandleLike,
+  type StorageLike,
 } from "@fastmd/web-host";
-import { PreviewShellApp, mountPreviewShell } from "../src/app.ts";
-import { WIDTH_TIERS } from "../src/constants.ts";
-import { demoBootstrapPayload } from "../src/fixtures.ts";
-import type { BackgroundMode, BootstrapPayload } from "../src/types.ts";
+import { mountPreviewShell } from "../src/app";
+import { demoBootstrapPayload } from "../src/fixtures";
+import type { ShellMountOptions, ShellState } from "../src/types";
+import { attach, single, sibling, uploaded, type Directory, type Upload } from "./workspace";
 
 export interface WebHostAppOptions {
   host?: BrowserHost;
   storage?: StorageLike | null;
   surface?: DiagramSurfacePort | null;
+  prepareFirst?: ShellMountOptions["prepareFirst"];
+  bindReader?: ShellMountOptions["bindReader"];
   showOpenFilePicker?: (() => Promise<FileSystemFileHandleLike[]>) | null;
+  showDirectoryPicker?: (() => Promise<Directory>) | null;
+  promptDirty?: ShellMountOptions["promptDirty"];
   onDownload?: (payload: { filename: string; text: string; byteSize: number }) => void;
   initialMarkdown?: string;
   initialTitle?: string;
 }
-
 export interface WebHostAppHandle {
   readonly host: BrowserHost;
   readonly root: HTMLElement;
   openFile(file: BrowserFileLike): Promise<boolean>;
   openFileHandle(handle: FileSystemFileHandleLike): Promise<boolean>;
+  openFolder(files: Upload[], start?: string): Promise<boolean>;
+  goBack(): Promise<boolean>;
+  goForward(): Promise<boolean>;
   downloadCurrentCopy(): DownloadCopyResult;
   setSurfacePort(surface: DiagramSurfacePort | null): void;
   destroy(): void;
 }
+type Ref = ReturnType<typeof single>;
 
-interface ShellAppWithState {
-  shellState?: {
-    markdown?: string;
-    fingerprint?: Fingerprint | null;
-    selectedWidthTierIndex?: number;
-    backgroundMode?: BackgroundMode;
-  };
-}
-
-function isSupportedMarkdownName(name: string): boolean {
-  const lower = String(name ?? "").trim().toLowerCase();
-  return lower.endsWith(".md") || lower.endsWith(".markdown");
-}
-
-function readInitialThemeFromStorage(storage?: StorageLike | null): BackgroundMode {
+export function mountWebHostApp(container: HTMLElement, options: WebHostAppOptions = {}): WebHostAppHandle {
+  const host = options.host ?? createBrowserHost({ storage: options.storage, onDownload: options.onDownload });
+  const refs = new Map<string, Ref>();
+  const abort = new AbortController();
+  const { signal } = abort;
+  let theme: "black" | "white" = "white";
   try {
-    const store = storage ?? (typeof window !== "undefined" ? window.localStorage : undefined);
-    const val = store?.getItem("fastmd.web.appdata.reader.theme");
-    return val === "black" ? "black" : "white";
-  } catch {
-    return "white";
-  }
-}
-
-export function mountWebHostApp(
-  container: HTMLElement,
-  options: WebHostAppOptions = {},
-): WebHostAppHandle {
-  const ownsHost = !options.host;
-  const host =
-    options.host ??
-    createBrowserHost({
-      storage: options.storage,
-      onDownload: options.onDownload,
-    });
-
-  let currentSurface: DiagramSurfacePort | null =
-    options.surface ??
-    (typeof window !== "undefined" ? window.__FASTMD_DIAGRAM_SURFACE__ ?? null : null);
-
-  let shellApp: PreviewShellApp | null = null;
-  let activeDocumentId: string | null = null;
-  let activeDisplayName = options.initialTitle ?? demoBootstrapPayload.shellState.documentTitle;
-  let activeRedactedPath: string | null = null;
-  let activeFingerprint: Fingerprint | null = null;
-  let activeDiskText = options.initialMarkdown ?? demoBootstrapPayload.shellState.markdown;
-  let activeWritable = false;
-  let activeCanPromptWrite = false;
-  let currentBackgroundMode: BackgroundMode = readInitialThemeFromStorage(options.storage);
-  let currentWidthTierIndex = 0;
-  let recentEntries: RecentLedgerEntry[] = [];
-  let recentExpanded = false;
-  let destroyed = false;
-  let dragDepth = 0;
-
-  container.innerHTML = `
-    <div class="web-host-root" data-web-role="root">
-      <header class="web-host-bar" data-web-role="bar">
-        <div class="web-host-meta">
-          <span class="web-host-brand">FastMD Web</span>
-          <span class="web-access-pill" data-web-role="access-pill">In-memory</span>
-          <span class="web-file-name" data-web-role="file-name"></span>
-        </div>
-        <div class="web-host-controls">
-          <input type="file" accept=".md,.markdown,text/markdown" hidden data-web-role="file-input" />
-          <button type="button" class="web-host-btn primary" data-web-action="open-file">Open Markdown</button>
-          <button type="button" class="web-host-btn" data-web-action="enable-write" hidden>Enable Write</button>
-          <button type="button" class="web-host-btn primary" data-web-action="save-file" hidden>Save</button>
-          <button type="button" class="web-host-btn" data-web-action="download-copy">Download Copy</button>
-          <button type="button" class="web-host-btn" data-web-action="toggle-recent" aria-expanded="false">Recent (0)</button>
-        </div>
-      </header>
-      <section class="web-recent-panel" data-web-role="recent-panel" hidden>
-        <div class="web-recent-header">
-          <span>Session documents (stay in memory unless write handle persists)</span>
-        </div>
-        <ul class="web-recent-list" data-web-role="recent-list"></ul>
-      </section>
-      <div class="web-notice" data-web-role="notice" hidden></div>
-      <div class="web-drop-banner" data-web-role="drop-banner" hidden>Drop a .md or .markdown file to open locally offline</div>
-      <div class="web-shell-mount" data-web-role="shell-mount"></div>
-    </div>
-  `;
-
-  const rootEl = container.querySelector<HTMLElement>('[data-web-role="root"]')!;
-  const accessPillEl = container.querySelector<HTMLElement>('[data-web-role="access-pill"]')!;
-  const fileNameEl = container.querySelector<HTMLElement>('[data-web-role="file-name"]')!;
-  const fileInputEl = container.querySelector<HTMLInputElement>('[data-web-role="file-input"]')!;
-  const openBtnEl = container.querySelector<HTMLButtonElement>('[data-web-action="open-file"]')!;
-  const enableWriteBtnEl = container.querySelector<HTMLButtonElement>('[data-web-action="enable-write"]')!;
-  const saveBtnEl = container.querySelector<HTMLButtonElement>('[data-web-action="save-file"]')!;
-  const downloadBtnEl = container.querySelector<HTMLButtonElement>('[data-web-action="download-copy"]')!;
-  const recentToggleBtnEl = container.querySelector<HTMLButtonElement>('[data-web-action="toggle-recent"]')!;
-  const recentPanelEl = container.querySelector<HTMLElement>('[data-web-role="recent-panel"]')!;
-  const recentListEl = container.querySelector<HTMLElement>('[data-web-role="recent-list"]')!;
-  const noticeEl = container.querySelector<HTMLElement>('[data-web-role="notice"]')!;
-  const dropBannerEl = container.querySelector<HTMLElement>('[data-web-role="drop-banner"]')!;
-  const shellMountEl = container.querySelector<HTMLElement>('[data-web-role="shell-mount"]')!;
-
-  const showNotice = (message: string | null): void => {
-    if (!message) {
-      noticeEl.hidden = true;
-      noticeEl.textContent = "";
-      return;
-    }
-    noticeEl.hidden = false;
-    noticeEl.textContent = message;
-  };
-
-  const syncBarControls = (): void => {
-    if (!activeDocumentId) {
-      accessPillEl.textContent = "In-memory";
-      fileNameEl.textContent = "Drop .md or click Open Markdown";
-      enableWriteBtnEl.hidden = true;
-      saveBtnEl.hidden = true;
-      return;
-    }
-
-    fileNameEl.textContent = activeDisplayName;
-    if (activeWritable) {
-      accessPillEl.textContent = "Writable";
-      enableWriteBtnEl.hidden = true;
-      saveBtnEl.hidden = false;
-    } else if (activeCanPromptWrite) {
-      accessPillEl.textContent = "Read-only (permission needed)";
-      enableWriteBtnEl.hidden = false;
-      saveBtnEl.hidden = true;
-    } else {
-      accessPillEl.textContent = "Read-only";
-      enableWriteBtnEl.hidden = true;
-      saveBtnEl.hidden = true;
-    }
-  };
-
-  const renderRecentList = (): void => {
-    recentToggleBtnEl.textContent = `Recent (${recentEntries.length})`;
-    recentToggleBtnEl.setAttribute("aria-expanded", String(recentExpanded));
-    recentPanelEl.hidden = !recentExpanded;
-    recentListEl.replaceChildren();
-
-    if (recentEntries.length === 0) {
-      const empty = document.createElement("li");
-      empty.className = "web-recent-empty";
-      empty.textContent = "No files opened in this session yet.";
-      recentListEl.appendChild(empty);
-      return;
-    }
-
-    for (const entry of recentEntries) {
-      const item = document.createElement("li");
-      item.className = "web-recent-item";
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "web-recent-open";
-      btn.dataset.webRecentId = entry.entryId;
-      btn.textContent = entry.missing
-        ? `${entry.displayName} (missing)`
-        : entry.displayName;
-      btn.addEventListener("click", () => {
-        void openDocumentFromHost(entry.entryId);
-      });
-
-      item.appendChild(btn);
-      recentListEl.appendChild(item);
-    }
-  };
-
-  const readCurrentShellMarkdown = (): string => {
-    const state = (shellApp as unknown as ShellAppWithState | null)?.shellState;
-    if (typeof state?.markdown === "string") {
-      return state.markdown;
-    }
-    return activeDiskText;
-  };
-
-  const captureShellPreferences = (): void => {
-    const state = (shellApp as unknown as ShellAppWithState | null)?.shellState;
-    if (typeof state?.selectedWidthTierIndex === "number") {
-      currentWidthTierIndex = state.selectedWidthTierIndex;
-    }
-    if (state?.backgroundMode === "black" || state?.backgroundMode === "white") {
-      currentBackgroundMode = state.backgroundMode;
-    } else if (document.body.dataset.backgroundMode === "black") {
-      currentBackgroundMode = "black";
-    }
-  };
-
-  const remountShell = (markdown: string): void => {
-    captureShellPreferences();
-    shellApp?.destroy();
-    shellMountEl.replaceChildren();
-
-    const payload: BootstrapPayload = {
-      shellState: {
-        documentId: activeDocumentId,
-        documentTitle: activeDisplayName,
-        markdown,
-        fingerprint: activeFingerprint,
-        contentBaseUrl: null,
-        sourceDocumentPath: activeRedactedPath,
-        widthTiers: WIDTH_TIERS,
-        selectedWidthTierIndex: currentWidthTierIndex,
-        backgroundMode: currentBackgroundMode,
-        pinned: false,
-      },
-      hostCapabilities: {
-        platformId: "web",
-        runtimeMode: "desktop",
-        previewWindowPositioning: false,
-        globalShortcutRegistered: false,
-        closeOnBlurEnabled: false,
-        canPersistPreviewEdits: activeWritable,
-        windowDragSupported: false,
+    if ((options.storage ?? window.localStorage).getItem("fastmd.web.appdata.reader.theme") === "black")
+      theme = "black";
+  } catch {}
+  const base = {
+    ...demoBootstrapPayload.shellState,
+    backgroundMode: theme,
+    markdown: options.initialMarkdown ?? "",
+    documentTitle: options.initialTitle ?? "Markdown",
+  } satisfies ShellState;
+  let active: Ref | undefined;
+  const commits = new WeakMap<ShellState, () => Promise<void>>();
+  const read = async (ref: Ref | undefined, token: AbortSignal): Promise<ShellState> => {
+    if (!ref) throw Error("Reopen the file to grant access.");
+    token.throwIfAborted();
+    const { source, id } = ref;
+    if (!/\.(md|markdown)$/i.test(source.name)) throw Error("Choose a .md or .markdown document.");
+    if (
+      "getFile" in source &&
+      active &&
+      refs.has(id) &&
+      source.queryPermission &&
+      (await source.queryPermission({ mode: "read" })) !== "granted"
+    )
+      throw Error("Reopen the file to restore read access.");
+    token.throwIfAborted();
+    let publish: (() => Promise<void>) | undefined;
+    const args = {
+      documentId: id,
+      defer: (commit: () => Promise<void>) => {
+        publish = commit;
       },
     };
-
-    shellApp = mountPreviewShell(shellMountEl, payload, {
+    const result = "getFile" in source ? await host.openFileHandle(source, args) : await host.openFile(source, args);
+    token.throwIfAborted();
+    const state = {
+      ...base,
+      documentId: result.documentId,
+      documentTitle: result.opened.displayName,
+      grantRef: ref.grant?.id ?? id,
+      markdown: result.text,
+      fingerprint: result.fingerprint,
+      writable: result.writable,
+      canPromptWrite: result.canPromptWrite,
+    };
+    commits.set(state, async () => {
+      refs.set(result.documentId, ref);
+      await publish?.();
+    });
+    return state;
+  };
+  const shell = mountPreviewShell(
+    container,
+    { shellState: base, hostCapabilities: { ...demoBootstrapPayload.hostCapabilities, platformId: "web" } },
+    {
+      hostSurface: "web",
+      surface: options.surface,
+      bindReader: options.bindReader,
+      prepareFirst: options.prepareFirst,
       endpoint: host.shell,
-      surface: currentSurface,
-    });
-  };
-
-  const refreshRecentLedger = async (): Promise<void> => {
-    recentEntries = (await host.shell.request("recentLedger", {})).entries;
-    if (!destroyed) {
-      renderRecentList();
-    }
-  };
-
-  const openDocumentFromHost = async (
-    documentId: string,
-    overrideMarkdown?: string,
-  ): Promise<void> => {
-    try {
-      const loaded = await host.shell.request("loadDocument", { documentId });
-      const cap = await host.canSave(documentId);
-      const info = await host.getDocumentInfo(documentId);
-      if (destroyed) return;
-
-      activeDocumentId = loaded.documentId ?? documentId;
-      activeDisplayName = info?.displayName ?? documentId;
-      activeRedactedPath = info?.redactedPath ?? documentId;
-      activeFingerprint = loaded.fingerprint;
-      activeDiskText = loaded.text;
-      activeWritable = cap.writable;
-      activeCanPromptWrite = cap.canRequestWrite;
-
-      syncBarControls();
-      remountShell(overrideMarkdown ?? loaded.text);
-      await refreshRecentLedger();
-    } catch (error) {
-      showNotice(
-        error instanceof Error ? error.message : "Unable to load selected document.",
-      );
-      await refreshRecentLedger();
-    }
-  };
-
-  const openFileHandle = async (handle: FileSystemFileHandleLike): Promise<boolean> => {
-    if (!isSupportedMarkdownName(handle.name)) {
-      showNotice("FastMD Web only previews .md or .markdown files.");
-      return false;
-    }
-    showNotice(null);
-    try {
-      await host.openFileHandle(handle, { via: "picker" });
-      return true;
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : "Unable to open file handle.");
-      return false;
-    }
-  };
-
-  const openFile = async (file: BrowserFileLike): Promise<boolean> => {
-    if (!isSupportedMarkdownName(file.name)) {
-      showNotice("FastMD Web only previews .md or .markdown files.");
-      return false;
-    }
-    showNotice(null);
-    try {
-      await host.openFile(file, { via: "picker" });
-      return true;
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : "Unable to open Markdown file.");
-      return false;
-    }
-  };
-
-  const handleOpenClick = async (): Promise<void> => {
-    const picker =
-      options.showOpenFilePicker === undefined
-        ? typeof window !== "undefined" && typeof window.showOpenFilePicker === "function"
-          ? () =>
-              window.showOpenFilePicker!({
-                multiple: false,
-                types: [
-                  {
-                    description: "Markdown files",
-                    accept: { "text/markdown": [".md", ".markdown"] },
-                  },
-                ],
-              })
-          : null
-        : options.showOpenFilePicker;
-
-    if (picker) {
-      try {
-        const handles = await picker();
-        if (handles.length > 0) {
-          await openFileHandle(handles[0]);
-        }
-        return;
-      } catch (error) {
-        if (error && typeof error === "object" && (error as { name?: string }).name === "AbortError") {
-          return;
-        }
-      }
-    }
-
-    fileInputEl.click();
-  };
-
-  const handleEnableWrite = async (): Promise<void> => {
-    if (!activeDocumentId) return;
-    const draft = readCurrentShellMarkdown();
-    const granted = await host.requestWritePermission(activeDocumentId);
-    const cap = await host.canSave(activeDocumentId);
-    activeWritable = cap.writable;
-    activeCanPromptWrite = cap.canRequestWrite;
-    syncBarControls();
-    if (granted && cap.writable) {
-      remountShell(draft);
-      showNotice("Write permission granted. Click Save or edit blocks inline.");
-    } else {
-      showNotice("Write permission was not granted; download a copy to keep changes.");
-    }
-  };
-
-  const handleSave = async (): Promise<void> => {
-    if (!activeDocumentId) return;
-    const state = (shellApp as unknown as ShellAppWithState | null)?.shellState;
-    const currentMarkdown = readCurrentShellMarkdown();
-    const info = await host.getDocumentInfo(activeDocumentId);
-    const expectedFingerprint = state?.fingerprint ?? activeFingerprint ?? info?.fingerprint;
-    if (!expectedFingerprint) {
-      showNotice("No file fingerprint available; download a copy instead.");
-      return;
-    }
-
-    const latestLoaded = await host.shell.request("loadDocument", { documentId: activeDocumentId }).catch(() => null);
-    const baseText = latestLoaded?.text ?? activeDiskText;
-    const baseLines = baseText.split("\n");
-    const result = await host.shell.request("saveDocument", {
-      documentId: activeDocumentId,
-      expectedFingerprint,
-      edit: {
-        startLine: 1,
-        endLine: baseLines.length + 1,
-        lines: currentMarkdown.split("\n"),
+      promptDirty: options.promptDirty,
+      exists: (id) => refs.has(id),
+      onTheme: (mode) => {
+        void host.shell.request("appData", { op: "put", key: "reader.theme", value: mode }).catch(() => {});
       },
-    });
-
-    if (result.status === "saved" && result.fingerprint) {
-      activeFingerprint = result.fingerprint;
-      activeDiskText = currentMarkdown;
-      if (state) {
-        state.fingerprint = result.fingerprint;
-        state.markdown = currentMarkdown;
-      }
-      showNotice(`Saved ${activeDisplayName}.`);
-      return;
-    }
-
-    if (result.status === "conflict") {
-      showNotice(result.message ?? "The file changed on disk; download a copy instead.");
-      return;
-    }
-
-    const cap = await host.canSave(activeDocumentId);
-    activeWritable = cap.writable;
-    activeCanPromptWrite = cap.canRequestWrite;
-    syncBarControls();
-    showNotice(result.message ?? "File is read-only; download a copy instead.");
-  };
-
-  const downloadCurrentCopy = (): DownloadCopyResult => {
-    const markdown = readCurrentShellMarkdown();
-    const result = host.downloadCopy({
-      documentId: activeDocumentId ?? undefined,
-      filename: activeDisplayName,
-      text: markdown,
-    });
-    showNotice(`Downloaded copy: ${result.filename}`);
-    return result;
-  };
-
-  const offOpened = host.shell.on("documentOpened", (opened) => {
-    void openDocumentFromHost(opened.documentId);
-  });
-
-  const onFileInputChange = (): void => {
-    const file = fileInputEl.files?.[0];
-    fileInputEl.value = "";
-    if (file) {
-      void openFile(file);
-    }
-  };
-
-  const setDropActive = (active: boolean): void => {
-    rootEl.classList.toggle("is-drop-active", active);
-    dropBannerEl.hidden = !active;
-  };
-
-  const onDragEnter = (event: DragEvent): void => {
-    event.preventDefault();
-    dragDepth += 1;
-    setDropActive(true);
-  };
-
-  const onDragOver = (event: DragEvent): void => {
-    event.preventDefault();
-  };
-
-  const onDragLeave = (event: DragEvent): void => {
-    event.preventDefault();
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) {
-      setDropActive(false);
-    }
-  };
-
-  const onDrop = (event: DragEvent): void => {
-    event.preventDefault();
-    dragDepth = 0;
-    setDropActive(false);
-    void handleDroppedTransfer(event.dataTransfer);
-  };
-
-  const handleDroppedTransfer = async (transfer: DataTransfer | null): Promise<void> => {
-    if (!transfer) return;
-    const firstItem = transfer.items?.[0];
-    if (firstItem && typeof firstItem.getAsFileSystemHandle === "function") {
-      try {
-        const handle = await firstItem.getAsFileSystemHandle();
-        if (handle && handle.kind === "file") {
-          await openFileHandle(handle as FileSystemFileHandleLike);
-          return;
+      onHistory: async (id) => {
+        await shell.openRoot((s) => read(refs.get(id), s));
+      },
+      resolveNested: async (href, id, s) => {
+        const ref = refs.get(id);
+        if (!ref) throw Error("Open a folder to follow local links.");
+        return read(await sibling(ref, href, refs.values()), s);
+      },
+      restoreDocument: (id, s) => read(refs.get(id), s),
+      onDocumentCommit: async (state) => {
+        const committed = commits.get(state)?.();
+        commits.delete(state);
+        active = refs.get(state.documentId!);
+        write.hidden = !state.canPromptWrite || !!state.writable;
+        await committed;
+        if (signal.aborted) return;
+        host.release?.(new Set(shell.navigation.entries.map((e) => e.documentKey)));
+        const ids = new Set(host.listDocuments());
+        for (const key of refs.keys()) if (!ids.has(key)) refs.delete(key);
+      },
+      saveCopy: async (file, _revision, stop) => {
+        if (stop.aborted) return { ok: false, code: "cancelled" };
+        const url = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type: file.mediaType }));
+        try {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = file.suggestedName.replace(/[/\\]/g, "_");
+          a.click();
+          return { ok: true, value: undefined };
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
-      } catch {
-        // Fall back to DataTransfer.files when handle retrieval fails.
-      }
-    }
-    const file = transfer.files?.[0];
-    if (file) {
-      await openFile(file);
-    }
+      },
+    },
+  );
+  const root = container.querySelector<HTMLElement>(".shell")!;
+  root.dataset.webRole = "root";
+  const more = root.querySelector<HTMLDetailsElement>("details.reader-more")!;
+  const actions = more.querySelector<HTMLElement>(".reader-actions")!;
+  more.hidden = false;
+  const file = document.createElement("input"),
+    folder = document.createElement("input");
+  for (const input of [file, folder]) {
+    input.type = "file";
+    input.hidden = true;
+    input.accept = ".md,.markdown";
+    root.append(input);
+  }
+  file.dataset.webRole = "file-input";
+  folder.setAttribute("webkitdirectory", "");
+  folder.multiple = true;
+  const open = (ref: Ref) => shell.openRoot((s) => read(ref, s));
+  const openFolder = async (files: Upload[], start?: string) => shell.openRoot((s) => read(uploaded(files, start), s));
+  file.onchange = () => {
+    if (file.files?.[0]) void open(single(file.files[0]));
+    file.value = "";
   };
-
-  const onOpenClick = () => void handleOpenClick();
-  const onEnableWriteClick = () => void handleEnableWrite();
-  const onSaveClick = () => void handleSave();
-  const onDownloadClick = () => void downloadCurrentCopy();
-  const onToggleRecentClick = () => {
-    recentExpanded = !recentExpanded;
-    renderRecentList();
+  folder.onchange = () => {
+    if (folder.files?.length) void openFolder([...folder.files]);
+    folder.value = "";
   };
-
-  fileInputEl.addEventListener("change", onFileInputChange);
-  openBtnEl.addEventListener("click", onOpenClick);
-  enableWriteBtnEl.addEventListener("click", onEnableWriteClick);
-  saveBtnEl.addEventListener("click", onSaveClick);
-  downloadBtnEl.addEventListener("click", onDownloadClick);
-  recentToggleBtnEl.addEventListener("click", onToggleRecentClick);
-  rootEl.addEventListener("dragenter", onDragEnter);
-  rootEl.addEventListener("dragover", onDragOver);
-  rootEl.addEventListener("dragleave", onDragLeave);
-  rootEl.addEventListener("drop", onDrop);
-
-  let themeObserver: MutationObserver | null = null;
-  if (typeof MutationObserver !== "undefined") {
-    themeObserver = new MutationObserver(() => {
-      const mode = document.body.dataset.backgroundMode === "black" ? "black" : "white";
-      if (mode !== currentBackgroundMode) {
-        currentBackgroundMode = mode;
-        void host.shell.request("appData", { op: "put", key: "reader.theme", value: mode });
+  function action(label: string, id: string, run: () => void | Promise<unknown>) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.webAction = id;
+    b.textContent = label;
+    b.onclick = async () => {
+      try {
+        await run();
+      } catch (e) {
+        if (!signal.aborted && !(e instanceof DOMException && e.name === "AbortError"))
+          shell.notice("Could not complete this action. Check file access.");
       }
-    });
-    themeObserver.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["data-background-mode"],
+    };
+    actions.append(b);
+    return b;
+  }
+  const pick =
+    options.showOpenFilePicker === undefined ? window.showOpenFilePicker?.bind(window) : options.showOpenFilePicker;
+  const directory =
+    options.showDirectoryPicker === undefined
+      ? (window as Window & { showDirectoryPicker?: () => Promise<Directory> }).showDirectoryPicker?.bind(window)
+      : options.showDirectoryPicker;
+  action("Open file", "open-file", async () => {
+    if (!pick) return file.click();
+    const [handle] = await pick();
+    if (handle && !signal.aborted) await open(single(handle));
+  });
+  action("Open folder", "open-folder", async () => {
+    if (!directory || !active || !("getFile" in active.source)) return folder.click();
+    const ref = active;
+    await attach(await directory(), ref);
+    if (ref === active && !signal.aborted) shell.notice("Folder access granted. Select the link again.");
+  });
+  const write = action("Enable Write", "enable-write", async () => {
+    if (shell.dirty) {
+      shell.notice("Finish this draft and reopen the original before enabling write access.");
+      return;
+    }
+    const id = shell.state.documentId;
+    if (
+      id &&
+      (await host.requestWritePermission(id)) &&
+      id === shell.state.documentId &&
+      !shell.dirty &&
+      !signal.aborted
+    ) {
+      shell.setWritable(true);
+      write.hidden = true;
+    } else shell.notice("Write permission was not granted.");
+  });
+  write.hidden = true;
+  function downloadCurrentCopy() {
+    return host.downloadCopy({
+      documentId: shell.state.documentId ?? undefined,
+      filename: shell.state.documentTitle,
+      text: shell.state.markdown,
     });
   }
-
-  syncBarControls();
-  renderRecentList();
-  remountShell(activeDiskText);
-
-  void host.shell.request("appData", { op: "get", key: "reader.theme" }).then((res) => {
-    if (destroyed) return;
-    if ((res.value === "black" || res.value === "white") && res.value !== currentBackgroundMode) {
-      currentBackgroundMode = res.value;
-      remountShell(readCurrentShellMarkdown());
-    }
+  action("Download Markdown copy", "download-copy", () => {
+    downloadCurrentCopy();
   });
-
-  return {
-    host,
-    root: rootEl,
-    openFile,
-    openFileHandle,
-    downloadCurrentCopy,
-    setSurfacePort(surface: DiagramSurfacePort | null): void {
-      currentSurface = surface;
-      shellApp?.setSurfacePort(surface);
-    },
-    destroy(): void {
-      if (destroyed) return;
-      destroyed = true;
-      offOpened();
-      themeObserver?.disconnect();
-      fileInputEl.removeEventListener("change", onFileInputChange);
-      openBtnEl.removeEventListener("click", onOpenClick);
-      enableWriteBtnEl.removeEventListener("click", onEnableWriteClick);
-      saveBtnEl.removeEventListener("click", onSaveClick);
-      downloadBtnEl.removeEventListener("click", onDownloadClick);
-      recentToggleBtnEl.removeEventListener("click", onToggleRecentClick);
-      rootEl.removeEventListener("dragenter", onDragEnter);
-      rootEl.removeEventListener("dragover", onDragOver);
-      rootEl.removeEventListener("dragleave", onDragLeave);
-      rootEl.removeEventListener("drop", onDrop);
-      shellApp?.destroy();
-      shellApp = null;
-      if (ownsHost) {
-        host.dispose();
+  root.addEventListener("dragover", (e) => e.preventDefault(), { signal });
+  root.addEventListener(
+    "drop",
+    async (e) => {
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length && files.every((file) => file.webkitRelativePath)) {
+        await openFolder(files);
+        return;
       }
+      const item = e.dataTransfer?.items[0],
+        file = files[0];
+      const handle = await item?.getAsFileSystemHandle?.().catch(() => null);
+      if (signal.aborted) return;
+      if (handle?.kind === "file" && "getFile" in handle) await open(single(handle));
+      else if (file) await open(single(file));
+    },
+    { signal },
+  );
+  window.addEventListener(
+    "beforeunload",
+    (event) => {
+      if (shell.dirty) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    },
+    { signal },
+  );
+  window.addEventListener("pagehide", () => shell.onMemoryPressure(), { signal });
+  document.addEventListener("freeze", () => shell.onMemoryPressure(), { signal });
+  void shell.connect();
+  return {
+    root,
+    host,
+    openFile: (file) => open(single(file)),
+    openFileHandle: (h) => open(single(h)),
+    openFolder,
+    goBack: () => shell.navigate("back"),
+    goForward: () => shell.navigate("forward"),
+    downloadCurrentCopy,
+    setSurfacePort: (s) => shell.setSurfacePort(s),
+    destroy() {
+      abort.abort();
+      shell.destroy();
+      refs.clear();
+      if (!options.host) host.dispose();
+      container.replaceChildren();
     },
   };
 }

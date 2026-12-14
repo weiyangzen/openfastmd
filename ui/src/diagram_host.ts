@@ -1,370 +1,592 @@
 import {
   assertDiagramSurfacePort,
-} from "@fastmd/diagram-port";
-import type {
-  DiagramSourcePatch,
-  DiagramSurfaceMountHandle,
-  DiagramSurfacePort,
-  DualViewMode,
-  ExpandedCanvasHandle,
-  Polarity,
+  type DiagramSourcePatch,
+  type DiagramSurfaceMountHandle as Handle,
+  type DiagramSurfacePort,
+  type Polarity,
+  type DiagramFenceInput,
+  type DualViewMode,
 } from "@fastmd/diagram-port";
 import type { DiagramSlot } from "@fastmd/ui-host";
+import { HeightIndex, PriorityQueue, type Priority } from "./diagram_queue";
 
 export interface DiagramSlotManagerOptions {
   surface: DiagramSurfacePort | null;
   getPolarity: () => Polarity;
+  prepareFirst?: import("./types").ShellMountOptions["prepareFirst"];
+  writable?: () => boolean;
+  cache?: { get: (index: number) => unknown; put: (index: number, scene: unknown, bytes: number) => void };
   onEditSource: (slot: DiagramSlot) => void;
   onPatch: (patch: DiagramSourcePatch) => void | Promise<void>;
   onExpandedChange?: (expanded: boolean) => void;
 }
-
-export class DiagramSlotManager {
-  private surface: DiagramSurfacePort | null;
-  private readonly getPolarity: () => Polarity;
-  private readonly onEditSource: (slot: DiagramSlot) => void;
-  private readonly onPatch: (patch: DiagramSourcePatch) => void | Promise<void>;
-  private readonly onExpandedChange?: (expanded: boolean) => void;
-
-  private observer: IntersectionObserver | null = null;
-  private renderGeneration = 0;
-  private readonly inlineHandles = new Map<number, DiagramSurfaceMountHandle>();
-  private readonly mountedSlots = new Set<number>();
-  private expandedHandle: ExpandedCanvasHandle | null = null;
-  private expandedHost: HTMLElement | null = null;
-  private expandedSlot: DiagramSlot | null = null;
-  private currentViewMode: DualViewMode = "graph";
-
-  constructor(options: DiagramSlotManagerOptions) {
-    this.surface = options.surface ?? null;
-    if (this.surface !== null) {
-      assertDiagramSurfacePort(this.surface);
-    }
-    this.getPolarity = options.getPolarity;
-    this.onEditSource = options.onEditSource;
-    this.onPatch = options.onPatch;
-    this.onExpandedChange = options.onExpandedChange;
+type Card = Priority & {
+  el: HTMLElement;
+  slot: DiagramSlot;
+  body: HTMLElement;
+  controls: HTMLElement;
+  near: boolean;
+  outside: number;
+  generation: number;
+  abort?: AbortController;
+  handle?: Handle;
+  running: boolean;
+  view?: DualViewMode;
+  scene?: unknown;
+  bytes: number;
+};
+type Completion = { card: Card; generation: number; handle: Handle; target: HTMLElement };
+type Stage = { card: Card; generation: number; run: () => void };
+function button(label: string, name: string, click: () => void) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "diagram-action-btn";
+  b.dataset.action = name;
+  b.textContent = label;
+  b.onclick = click;
+  return b;
+}
+function viewControls(handle: Handle, controls: HTMLElement, card?: Pick<Card, "view">) {
+  controls.replaceChildren();
+  if (!handle.views?.length || !handle.setView) return;
+  for (const mode of handle.views) {
+    const b = button(mode[0].toUpperCase() + mode.slice(1), "diagram-view", async () => {
+      const buttons = Array.from(controls.querySelectorAll("button"));
+      for (const btn of buttons) btn.disabled = true;
+      try {
+        await handle.setView!(mode);
+        if (!controls.contains(b)) return;
+        if (card) card.view = mode;
+        for (const btn of buttons) btn.setAttribute("aria-pressed", String(btn === b));
+      } catch {
+        if (controls.contains(b)) b.title = "View unavailable. Try again.";
+      } finally {
+        for (const btn of buttons) btn.disabled = false;
+      }
+    });
+    b.dataset.viewMode = mode;
+    b.setAttribute("aria-pressed", String(mode === (card?.view ?? "graph")));
+    controls.append(b);
   }
-
-  getSurfacePort(): DiagramSurfacePort | null {
+}
+export class DiagramSlotManager {
+  private options: DiagramSlotManagerOptions;
+  private surface: DiagramSurfacePort | null;
+  private observer?: IntersectionObserver;
+  private resize?: ResizeObserver;
+  private cards: Card[] = [];
+  private byElement = new Map<Element, Card>();
+  private pending = new PriorityQueue<Card>();
+  private near = new Set<Card>();
+  private live = new Set<Card>();
+  private done: Completion[] = [];
+  private ledger?: { run: (c: Card, work: () => void) => boolean };
+  private stages: Stage[] = [];
+  private epoch = 0;
+  private inFlight = 0;
+  private frame = 0;
+  private tick = 0;
+  private idle?: number;
+  private speculative = false;
+  private seed?: AbortController;
+  private prev = 0;
+  private y = 0;
+  private geometry?: HeightIndex;
+  private life?: AbortController;
+  private readOnly = true;
+  private updateSourceAction(c: Card) {
+    const action = c.controls.parentElement!.querySelector(
+      '[data-action="diagram-copy"],[data-action="diagram-edit-source"]',
+    );
+    const current = this.readOnly
+      ? button("Copy source", "diagram-copy", () => void navigator.clipboard?.writeText(c.slot.source))
+      : button("Edit source", "diagram-edit-source", () => this.options.onEditSource(c.slot));
+    if (action) action.replaceWith(current);
+    else c.controls.parentElement!.append(current);
+  }
+  private cacheBytes = 0;
+  private inspector?: { element: HTMLElement; handle?: Handle; abort: AbortController };
+  constructor(options: DiagramSlotManagerOptions) {
+    this.options = options;
+    this.surface = options.surface;
+    if (this.surface) assertDiagramSurfacePort(this.surface);
+    this.setReadOnly(!options.writable?.());
+  }
+  getSurfacePort() {
     return this.surface;
   }
-
-  setSurfacePort(surface: DiagramSurfacePort | null): void {
-    if (surface !== null) {
-      assertDiagramSurfacePort(surface);
+  setSurfacePort(surface: DiagramSurfacePort | null) {
+    if (surface) assertDiagramSurfacePort(surface);
+    if (this.surface !== surface) {
+      this.clear();
+      this.surface?.dispose();
+      this.surface = surface;
     }
-    this.clearInlineMounts();
-    this.collapseExpandedCanvas();
-    this.surface = surface;
-    this.surface?.setPolarity(this.getPolarity());
+    surface?.setPolarity(this.options.getPolarity());
+    surface?.setReadOnly(this.readOnly);
   }
-
-  setPolarity(polarity: Polarity): void {
-    this.surface?.setPolarity(polarity);
+  setPolarity(p: Polarity) {
+    this.surface?.setPolarity(p);
   }
-
-  setDualViewMode(mode: DualViewMode): void {
-    this.currentViewMode = mode;
-    this.surface?.setDualViewMode(mode);
+  setReadOnly(value: boolean) {
+    if (this.readOnly !== value) {
+      this.readOnly = value;
+      for (const card of this.cards) this.updateSourceAction(card);
+    }
+    this.surface?.setReadOnly(value);
   }
-
-  isExpanded(): boolean {
-    return this.expandedHandle !== null || this.expandedSlot !== null;
+  isExpanded() {
+    return !!this.inspector;
   }
-
-  syncSlots(
-    renderRoot: HTMLElement,
-    slots: readonly DiagramSlot[],
-    expandedOverlay: HTMLElement,
-  ): void {
-    this.clearInlineMounts();
-    this.expandedHost = expandedOverlay;
-    const generation = ++this.renderGeneration;
-
-    const slotByIndex = new Map<number, DiagramSlot>();
-    for (const slot of slots) {
-      slotByIndex.set(slot.index, slot);
+  syncSlots(root: HTMLElement, slots: readonly DiagramSlot[], overlay: HTMLElement) {
+    this.clear();
+    if (!slots.length) return;
+    const epoch = this.epoch;
+    const first = slots[0];
+    if (
+      this.surface &&
+      this.options.prepareFirst &&
+      this.inFlight < 2 &&
+      first.startLine <= 12 &&
+      first.source.length <= 32768 &&
+      !this.options.cache?.get(first.index)
+    ) {
+      this.seed = new AbortController();
+      this.options.prepareFirst(this.surface, first, this.seed.signal);
     }
-    if (this.expandedSlot) {
-      const updatedExpanded = slotByIndex.get(this.expandedSlot.index);
-      if (updatedExpanded) {
-        this.expandedSlot = updatedExpanded;
-      }
+    const nodes = root.querySelectorAll<HTMLElement>(".diagram-slot[data-diagram-index]");
+    for (const el of nodes) {
+      const slot = slots[Number(el.dataset.diagramIndex)];
+      if (!slot) continue;
+      const card = this.decorate(el, slot, overlay);
+      this.cards.push(card);
+      this.byElement.set(el, card);
     }
-
-    const slotNodes = Array.from(
-      renderRoot.querySelectorAll<HTMLElement>(".diagram-slot[data-diagram-index]"),
-    );
-    if (slotNodes.length === 0) {
-      return;
-    }
-
-    const mountTargetMap = new Map<Element, { slot: DiagramSlot; mountEl: HTMLElement }>();
-
-    for (const slotEl of slotNodes) {
-      const idx = Number.parseInt(slotEl.dataset.diagramIndex || "", 10);
-      const slot = slotByIndex.get(idx);
-      if (!slot) {
-        continue;
-      }
-
-      const mountEl = this.decorateSlotCard(slotEl, slot, expandedOverlay);
-      mountTargetMap.set(slotEl, { slot, mountEl });
-    }
-
+    if (!this.surface) return;
+    const { signal } = (this.life = new AbortController());
     if (typeof IntersectionObserver !== "undefined") {
       this.observer = new IntersectionObserver(
         (entries) => {
-          if (generation !== this.renderGeneration) {
-            return;
-          }
+          if (this.epoch !== epoch) return;
           for (const entry of entries) {
-            if (!entry.isIntersecting && entry.intersectionRatio <= 0) {
-              continue;
-            }
-            const item = mountTargetMap.get(entry.target);
-            if (!item) {
-              continue;
-            }
-            this.observer?.unobserve(entry.target);
-            void this.mountInlineSlot(item.slot, item.mountEl, generation);
+            const card = this.byElement.get(entry.target);
+            if (card) this.visibility(card, entry.isIntersecting);
           }
+          this.schedule();
         },
-        { rootMargin: "200px 0px", threshold: 0 },
+        { rootMargin: "400px 0px", threshold: 0 },
       );
-
-      for (const slotEl of slotNodes) {
-        if (mountTargetMap.has(slotEl)) {
-          this.observer.observe(slotEl);
-        }
-      }
-      return;
+      for (const c of this.cards) this.observer.observe(c.el);
+    } else if (typeof ResizeObserver !== "undefined") {
+      this.resize = new ResizeObserver(this.invalidate);
+      this.resize.observe(root);
     }
-
-    for (const { slot, mountEl } of mountTargetMap.values()) {
-      void this.mountInlineSlot(slot, mountEl, generation);
-    }
+    window.addEventListener("scroll", this.schedule, { passive: true, signal });
+    window.addEventListener("resize", this.invalidate, { passive: true, signal });
+    root.addEventListener("focusout", this.schedule, { signal });
+    this.schedule();
   }
-
-  private decorateSlotCard(
-    slotEl: HTMLElement,
-    slot: DiagramSlot,
-    expandedOverlay: HTMLElement,
-  ): HTMLElement {
-    const doc = slotEl.ownerDocument;
-    slotEl.classList.add("diagram-card");
-    slotEl.replaceChildren();
-
-    const bar = doc.createElement("div");
+  private decorate(el: HTMLElement, slot: DiagramSlot, overlay: HTMLElement): Card {
+    el.classList.add("diagram-card");
+    el.setAttribute("role", "figure");
+    el.setAttribute("aria-label", slot.lang + " " + (slot.index + 1));
+    const bar = document.createElement("div");
     bar.className = "diagram-card-bar";
     bar.dataset.role = "diagram-card-bar";
-
-    const badge = doc.createElement("span");
-    badge.className = "diagram-lang-badge";
-    badge.textContent = slot.lang;
-    bar.appendChild(badge);
-
-    const actions = doc.createElement("div");
+    const label = document.createElement("span");
+    label.textContent = slot.lang;
+    label.className = "diagram-lang-badge";
+    const actions = document.createElement("div");
     actions.className = "diagram-card-actions";
-
-    if (this.surface?.supportsInteractiveCanvas) {
-      const expandBtn = doc.createElement("button");
-      expandBtn.type = "button";
-      expandBtn.className = "diagram-action-btn";
-      expandBtn.dataset.action = "diagram-expand";
-      expandBtn.textContent = "Expand Canvas";
-      expandBtn.addEventListener("click", () => {
-        void this.openExpandedCanvas(slot, expandedOverlay);
-      });
-      actions.appendChild(expandBtn);
-
-      for (const mode of ["graph", "matrix", "split"] as const) {
-        const viewBtn = doc.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "diagram-action-btn";
-        viewBtn.dataset.action = "diagram-view";
-        viewBtn.dataset.viewMode = mode;
-        viewBtn.textContent = mode[0].toUpperCase() + mode.slice(1);
-        viewBtn.addEventListener("click", () => {
-          this.setDualViewMode(mode);
-        });
-        actions.appendChild(viewBtn);
+    const controls = document.createElement("span");
+    const body = document.createElement("div");
+    body.className = "diagram-mount-target";
+    body.dataset.role = "diagram-mount";
+    body.dataset.surfaceStatus = this.surface ? "reserved" : "unattached";
+    const card: Card = {
+      el,
+      body,
+      slot,
+      controls,
+      ordinal: slot.index,
+      visible: false,
+      ahead: false,
+      near: false,
+      outside: 0,
+      distance: 0,
+      tick: 0,
+      generation: 0,
+      running: false,
+      bytes: 0,
+    };
+    actions.append(controls);
+    if (this.surface)
+      actions.append(button("Inspect", "diagram-expand", () => void this.openExpandedCanvas(slot, overlay)));
+    this.updateSourceAction(card);
+    bar.append(label, actions);
+    el.replaceChildren(bar, body);
+    return card;
+  }
+  private visibility(c: Card, near: boolean) {
+    if (c.near === near) return;
+    c.near = near;
+    c.outside = 0;
+    if (near) {
+      c.tick = this.tick;
+      this.near.add(c);
+    } else {
+      if (c.ordinal === 0) this.cancelSeed();
+      this.near.delete(c);
+      this.pending.remove(c);
+      if (c.running) {
+        c.generation++;
+        c.abort?.abort();
       }
     }
-
-    const editBtn = doc.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "diagram-action-btn";
-    editBtn.dataset.action = "diagram-edit-source";
-    editBtn.textContent = "Edit Source";
-    editBtn.addEventListener("click", () => {
-      this.onEditSource(slot);
-    });
-    actions.appendChild(editBtn);
-
-    bar.appendChild(actions);
-
-    const mountEl = doc.createElement("div");
-    mountEl.className = "diagram-mount-target";
-    mountEl.dataset.role = "diagram-mount";
-    mountEl.dataset.diagramIndex = String(slot.index);
-
-    slotEl.append(bar, mountEl);
-    return mountEl;
   }
-
-  private async mountInlineSlot(
-    slot: DiagramSlot,
-    mountEl: HTMLElement,
-    generation: number,
-  ): Promise<void> {
-    if (this.mountedSlots.has(slot.index) || generation !== this.renderGeneration) {
+  private invalidate = () => {
+    this.geometry = undefined;
+    this.schedule();
+  };
+  private schedule = () => {
+    if (this.life && !this.frame) this.frame = requestAnimationFrame(this.pump);
+  };
+  private measure() {
+    const y = window.scrollY,
+      h = window.innerHeight,
+      down = y >= this.y;
+    this.y = y;
+    // Seed the first visible vector before indexing the full fallback range.
+    const first = this.tick === 1 ? this.cards[0] : undefined;
+    const rect = first?.el.getBoundingClientRect();
+    if (first && rect?.height && rect.bottom > 0 && rect.top < h) {
+      this.visibility(first, true);
+      if (!this.observer) this.schedule();
+    } else if (!this.observer) {
+      this.geometry ??= new HeightIndex(this.cards.map((c) => c.el.getBoundingClientRect().top + y));
+      const start = this.geometry.lower(y - 400),
+        end = this.geometry.lower(y + h + 400);
+      for (const c of this.near) if (c.ordinal < start || c.ordinal > end) this.visibility(c, false);
+      for (let i = start; i <= end && i < this.cards.length; i++) {
+        const c = this.cards[i],
+          r = c.el.getBoundingClientRect();
+        this.visibility(c, r.bottom >= -400 && r.top <= h + 400);
+      }
+    }
+    if (first && !first.near) this.cancelSeed();
+    for (const c of this.near) {
+      const r = c.el.getBoundingClientRect();
+      c.visible = r.bottom >= 0 && r.top <= h;
+      c.ahead = down ? r.top >= 0 : r.bottom <= h;
+      c.distance = Math.max(0, -r.bottom, r.top - h);
+      if (!c.handle && !c.running && c.body.dataset.surfaceStatus !== "error") this.pending.add(c);
+    }
+  }
+  private park(c: Card) {
+    this.live.delete(c);
+    c.abort?.abort();
+    c.generation++;
+    c.handle?.dispose();
+    c.handle = undefined;
+    c.body.replaceChildren();
+    c.controls.replaceChildren();
+    c.body.dataset.surfaceStatus = "parked";
+  }
+  private attach({ card: c, generation, handle, target }: Completion) {
+    this.inFlight--;
+    c.running = false;
+    if (generation !== c.generation || !c.near) {
+      handle.dispose();
+      this.schedule();
       return;
     }
-    this.mountedSlots.add(slot.index);
-
-    if (!this.surface) {
-      mountEl.dataset.surfaceStatus = "unattached";
-      return;
+    c.handle = handle;
+    target.querySelector("svg")?.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    c.body.replaceChildren(target);
+    c.body.dataset.surfaceStatus = "mounted";
+    this.live.add(c);
+    viewControls(handle, c.controls, c);
+    if (!c.scene && handle.scene) {
+      const bytes = handle.sceneBytes ?? 0;
+      if (this.options.cache) this.options.cache.put(c.ordinal, handle.scene, bytes);
+      else if (bytes > 0 && this.cacheBytes + bytes <= 4 * 1024 * 1024) {
+        c.scene = handle.scene;
+        this.cacheBytes += c.bytes = bytes;
+      }
     }
-
-    mountEl.dataset.surfaceStatus = "mounting";
-    try {
-      const handle = await this.surface.mountInline(mountEl, {
-        fence: { index: slot.index, lang: slot.lang, source: slot.source },
-        polarity: this.getPolarity(),
-        onPatch: (patch) => {
-          void this.onPatch(patch);
-        },
+  }
+  private pump = (time: number) => {
+    this.frame = 0;
+    this.tick++;
+    const start = performance.now(),
+      slice = time - this.prev < 11 && this.prev > 0 ? 2 : 4;
+    this.prev = time;
+    const admitted = new Set<Card>();
+    // Count work across rAF, worker messages and promise completions, excluding worker wait time.
+    let spent = 0;
+    const fits = (card: Card) => performance.now() - start < slice - 0.5 && (admitted.size < 2 || admitted.has(card));
+    this.ledger = undefined;
+    this.measure();
+    let again = false;
+    for (const c of this.live) {
+      if (c.near || c.el.contains(document.activeElement) || c.el.closest(".is-editing")) continue;
+      if (++c.outside >= 2 && fits(c)) this.park(c);
+      else again = true;
+    }
+    while (this.stages.length && fits(this.stages[0].card)) {
+      const stage = this.stages.shift()!;
+      admitted.add(stage.card);
+      stage.run();
+    }
+    while (this.done.length && fits(this.done[0].card)) {
+      const { card: c, generation, handle, target } = this.done.shift()!;
+      admitted.add(c);
+      this.attach({ card: c, generation, handle, target });
+    }
+    while (this.pending.size && this.inFlight < 2 && fits(this.pending.first)) {
+      const c = this.pending.first;
+      if (this.live.size + this.inFlight >= 6) {
+        const victim = [...this.live]
+          .filter(
+            (v) => (!v.near || !v.visible) && !v.el.contains(document.activeElement) && !v.el.closest(".is-editing"),
+          )
+          .sort((a, b) => Number(a.near) - Number(b.near) || b.distance - a.distance)[0];
+        if (!victim || (!c.visible && victim.near && victim.distance <= c.distance)) break;
+        this.park(victim);
+        if (!fits(c)) {
+          again = true;
+          break;
+        }
+      }
+      if (!c.visible && !this.speculative && typeof requestIdleCallback === "function") {
+        if (this.idle === undefined)
+          this.idle = requestIdleCallback(
+            (deadline) => {
+              this.idle = undefined;
+              this.speculative = deadline.timeRemaining() > 1 || deadline.didTimeout;
+              this.schedule();
+            },
+            { timeout: 32 },
+          );
+        break;
+      }
+      this.pending.remove(c);
+      admitted.add(c);
+      this.start(c);
+    }
+    this.speculative = false;
+    spent = performance.now() - start;
+    this.ledger = {
+      run: (card, work) => {
+        if (!admitted.has(card) || spent >= slice - 0.5) return false;
+        const then = performance.now();
+        try {
+          work();
+        } finally {
+          spent += performance.now() - then;
+        }
+        return true;
+      },
+    };
+    if (
+      again ||
+      this.done.length ||
+      this.stages.length ||
+      (this.pending.size && this.inFlight < 2 && this.live.size < 6 && this.idle === undefined)
+    )
+      this.schedule();
+  };
+  private input(slot: DiagramSlot, signal: AbortSignal): DiagramFenceInput {
+    return {
+      fence: slot,
+      polarity: this.options.getPolarity(),
+      signal,
+      chromeOwner: "host",
+      ...(!this.readOnly
+        ? {
+            onPatch: (patch: DiagramSourcePatch) => {
+              if (!signal.aborted && !this.readOnly && patch.fenceIndex === slot.index)
+                void this.options.onPatch(patch);
+            },
+          }
+        : {}),
+    };
+  }
+  private start(card: Card) {
+    const generation = ++card.generation;
+    const { signal } = (card.abort = card.ordinal === 0 && this.seed ? this.seed : new AbortController());
+    if (card.ordinal === 0) this.seed = undefined;
+    else this.cancelSeed();
+    const target = document.createElement("div");
+    target.className = "diagram-vector";
+    card.running = true;
+    this.inFlight++;
+    card.body.dataset.surfaceStatus = "mounting";
+    const input = this.input(card.slot, signal);
+    const scene = this.options.cache?.get(card.ordinal) ?? card.scene;
+    if (scene) input.scene = scene;
+    if (card.view) input.view = card.view;
+    input.stage = (work) =>
+      new Promise((resolve, reject) => {
+        if (signal.aborted) return reject(signal.reason);
+        let more = true;
+        const step = {
+          card,
+          generation,
+          run: () => {
+            more = false;
+            try {
+              signal.throwIfAborted();
+              more = work() === false;
+              if (!more) resolve();
+            } catch (e) {
+              reject(e);
+            }
+          },
+        };
+        // A ready worker can finish several small batches in the remaining frame credit.
+        while (more && this.ledger?.run(card, step.run)) {}
+        const resume: Stage = {
+          card,
+          generation,
+          run: () => {
+            step.run();
+            if (more) this.stages.push(resume);
+          },
+        };
+        if (more) this.stages.push(resume);
+        this.schedule();
       });
-      if (generation !== this.renderGeneration) {
+    const finish = (handle?: Handle) => {
+      if (!handle || signal.aborted || card.generation !== generation) {
+        handle?.dispose();
+        card.running = false;
+        this.inFlight--;
+        if (!signal.aborted) {
+          card.body.dataset.surfaceStatus = "error";
+          card.body.replaceChildren(
+            button("Retry", "diagram-retry", () => {
+              card.body.dataset.surfaceStatus = "reserved";
+              this.schedule();
+            }),
+          );
+        }
+      } else {
+        const completion = { card, generation, handle, target };
+        if (!this.ledger?.run(card, () => this.attach(completion))) this.done.push(completion);
+      }
+      this.schedule();
+    };
+    try {
+      void this.surface!.mountInline(target, input).then(finish, () => finish());
+    } catch {
+      finish();
+    }
+  }
+  async openExpandedCanvas(slot: DiagramSlot, overlay: HTMLElement) {
+    if (!this.surface) return;
+    this.collapseExpandedCanvas();
+    const abort = new AbortController();
+    this.inspector = { element: overlay, abort };
+    this.options.onExpandedChange?.(true);
+    const panel = document.createElement("div");
+    panel.className = "diagram-expanded-panel";
+    const header = document.createElement("div");
+    header.className = "diagram-expanded-header";
+    const title = document.createElement("strong");
+    title.textContent = slot.lang + " " + (slot.index + 1);
+    const controls = document.createElement("div");
+    controls.className = "diagram-expanded-controls";
+    const close = button("Done", "diagram-collapse", () => this.collapseExpandedCanvas());
+    header.append(title, controls, close);
+    const body = document.createElement("div");
+    body.className = "diagram-expanded-mount";
+    body.dataset.role = "diagram-expanded-mount";
+    panel.append(header, body);
+    overlay.replaceChildren(panel);
+    overlay.hidden = false;
+    const input = this.input(slot, abort.signal);
+    const view = this.cards[slot.index]?.view;
+    if (view) input.view = view;
+    try {
+      const handle = await (this.surface.supportsInteractiveCanvas
+        ? this.surface.mountExpandedCanvas(body, input)
+        : this.surface.mountInline(body, input));
+      if (this.inspector?.abort !== abort) {
         handle.dispose();
         return;
       }
-      this.inlineHandles.set(slot.index, handle);
-      mountEl.dataset.surfaceStatus = "mounted";
-    } catch (error) {
-      mountEl.dataset.surfaceStatus = "error";
-      console.warn(`Diagram slot ${slot.index} failed to mount:`, error);
+      this.inspector.handle = handle;
+      viewControls(handle, controls, { view });
+    } catch {
+      if (!abort.signal.aborted) body.textContent = "Diagram unavailable.";
     }
   }
-
-  async openExpandedCanvas(slot: DiagramSlot, overlayHost: HTMLElement): Promise<void> {
-    if (!this.surface || !this.surface.supportsInteractiveCanvas) {
-      return;
-    }
-    this.collapseExpandedCanvas();
-    this.expandedHost = overlayHost;
-    this.expandedSlot = slot;
-    this.onExpandedChange?.(true);
-
-    const doc = overlayHost.ownerDocument;
-    overlayHost.replaceChildren();
-    overlayHost.hidden = false;
-
-    const panel = doc.createElement("div");
-    panel.className = "diagram-expanded-panel";
-
-    const header = doc.createElement("div");
-    header.className = "diagram-expanded-header";
-
-    const title = doc.createElement("strong");
-    title.textContent = `${slot.lang} #${slot.index + 1}`;
-    header.appendChild(title);
-
-    const controls = doc.createElement("div");
-    controls.className = "diagram-expanded-controls";
-
-    for (const mode of ["graph", "matrix", "split"] as const) {
-      const viewBtn = doc.createElement("button");
-      viewBtn.type = "button";
-      viewBtn.className = "diagram-action-btn";
-      viewBtn.dataset.action = "diagram-view";
-      viewBtn.dataset.viewMode = mode;
-      viewBtn.setAttribute("aria-pressed", String(this.currentViewMode === mode));
-      viewBtn.textContent = mode[0].toUpperCase() + mode.slice(1);
-      viewBtn.addEventListener("click", () => {
-        this.setDualViewMode(mode);
-        for (const sibling of controls.querySelectorAll<HTMLButtonElement>('[data-action="diagram-view"]')) {
-          sibling.setAttribute("aria-pressed", String(sibling.dataset.viewMode === mode));
-        }
-      });
-      controls.appendChild(viewBtn);
-    }
-
-    const editBtn = doc.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "diagram-action-btn";
-    editBtn.dataset.action = "diagram-expanded-edit";
-    editBtn.textContent = "Edit Source";
-    editBtn.addEventListener("click", () => {
-      this.collapseExpandedCanvas();
-      this.onEditSource(slot);
-    });
-    controls.appendChild(editBtn);
-
-    const closeBtn = doc.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "diagram-action-btn primary";
-    closeBtn.dataset.action = "diagram-collapse";
-    closeBtn.textContent = "Collapse (Esc)";
-    closeBtn.addEventListener("click", () => {
-      this.collapseExpandedCanvas();
-    });
-    controls.appendChild(closeBtn);
-
-    header.appendChild(controls);
-
-    const mountBody = doc.createElement("div");
-    mountBody.className = "diagram-expanded-mount";
-    mountBody.dataset.role = "diagram-expanded-mount";
-
-    panel.append(header, mountBody);
-    overlayHost.appendChild(panel);
-
-    const handle = await this.surface.mountExpandedCanvas(mountBody, {
-      fence: { index: slot.index, lang: slot.lang, source: slot.source },
-      polarity: this.getPolarity(),
-      onPatch: (patch) => {
-        void this.onPatch(patch);
-      },
-    });
-    if (this.expandedSlot !== slot) {
-      handle.dispose();
-      return;
-    }
-    this.expandedHandle = handle;
-  }
-
-  collapseExpandedCanvas(): boolean {
-    if (!this.expandedHandle && !this.expandedSlot) {
-      return false;
-    }
-    this.expandedHandle?.dispose();
-    this.expandedHandle = null;
-    this.expandedSlot = null;
-    if (this.expandedHost) {
-      this.expandedHost.hidden = true;
-      this.expandedHost.replaceChildren();
-    }
-    this.onExpandedChange?.(false);
+  collapseExpandedCanvas() {
+    if (!this.inspector) return false;
+    const { abort, handle, element } = this.inspector;
+    this.inspector = undefined;
+    abort.abort();
+    handle?.dispose();
+    element.hidden = true;
+    element.replaceChildren();
+    this.options.onExpandedChange?.(false);
     return true;
   }
-
-  private clearInlineMounts(): void {
-    this.observer?.disconnect();
-    this.observer = null;
-    this.mountedSlots.clear();
-    for (const handle of this.inlineHandles.values()) {
-      handle.dispose();
-    }
-    this.inlineHandles.clear();
+  private cancelSeed() {
+    this.seed?.abort();
+    this.seed = undefined;
   }
-
-  dispose(): void {
-    this.renderGeneration += 1;
-    this.clearInlineMounts();
+  onMemoryPressure() {
+    this.cancelSeed();
+    this.cacheBytes = 0;
+    for (const c of this.cards) {
+      c.scene = undefined;
+      c.bytes = 0;
+      if (c.running && !c.visible) {
+        c.generation++;
+        c.abort?.abort();
+      }
+      if (!c.near && c.handle && !c.el.contains(document.activeElement)) this.park(c);
+    }
+  }
+  private clear() {
+    this.cancelSeed();
+    this.epoch++;
+    this.tick = 0;
+    this.ledger = undefined;
+    this.life?.abort();
+    this.life = undefined;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (this.idle !== undefined) window.cancelIdleCallback?.(this.idle);
+    this.idle = undefined;
+    this.geometry = undefined;
+    this.observer?.disconnect();
+    this.observer = undefined;
+    this.resize?.disconnect();
+    for (const c of this.cards) {
+      c.generation++;
+      c.abort?.abort();
+      c.handle?.dispose();
+    }
+    for (const s of this.stages) s.run();
+    for (const x of this.done) {
+      x.handle.dispose();
+      this.inFlight--;
+    }
+    this.done = [];
+    this.stages = [];
+    this.live.clear();
+    this.cards = [];
+    this.byElement.clear();
+    this.cacheBytes = 0;
+    this.near.clear();
+    this.pending.clear();
     this.collapseExpandedCanvas();
+  }
+  dispose() {
+    this.clear();
+    this.surface?.dispose();
   }
 }

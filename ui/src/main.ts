@@ -1,6 +1,8 @@
+import "katex/dist/katex.min.css";
 import "./styles.css";
 
-import { createWiredSurface } from "virtual:fastmd-wiring";
+import { createWiredSurface, bindReader, prepareFirst } from "virtual:fastmd-wiring";
+import { isTauriRuntime } from "./bridge";
 import { mountPreviewShell } from "./app";
 import { demoBootstrapPayload } from "./fixtures";
 
@@ -10,8 +12,16 @@ if (!container) {
   throw new Error("FastMD shared frontend could not find the #app mount node.");
 }
 
-const surface = window.__FASTMD_DIAGRAM_SURFACE__ ?? createWiredSurface(document);
-const app = mountPreviewShell(container, demoBootstrapPayload, {
+const surface = (import.meta.env.DEV && window.__FASTMD_DIAGRAM_SURFACE__) || createWiredSurface(document);
+const mobile = !!window.FastMDBridge;
+const initial =
+  isTauriRuntime() || mobile
+    ? { ...demoBootstrapPayload, shellState: { ...demoBootstrapPayload.shellState, documentTitle: "", markdown: "" } }
+    : demoBootstrapPayload;
+const app = mountPreviewShell(container, initial, {
   surface,
+  bindReader,
+  prepareFirst,
+  hostSurface: mobile ? "mobile" : "desktop",
 });
 void app.connect();

@@ -96,8 +96,8 @@ describe("FastMD standalone web host", () => {
       });
       await flush();
 
-      expect(container.querySelector('[data-web-role="access-pill"]')?.textContent).toBe("In-memory");
-      expect(container.querySelector<HTMLElement>('[data-web-role="recent-panel"]')?.hidden).toBe(true);
+      expect(container.querySelector('[data-role="capability-summary"]')?.textContent).toBe("Read-only");
+      expect(container.querySelector<HTMLElement>('[data-role="history-panel"]')?.hidden).toBe(true);
 
       const file = {
         name: "guide.md",
@@ -119,10 +119,10 @@ describe("FastMD standalone web host", () => {
       await flush();
       await flush();
 
-      expect(container.querySelector('[data-web-role="access-pill"]')?.textContent).toBe("Read-only");
-      expect(container.querySelector('[data-web-role="file-name"]')?.textContent).toBe("guide.md");
+      expect(container.querySelector('[data-role="capability-summary"]')?.textContent).toBe("Read-only");
+      expect(container.querySelector('[data-role="doc-title"]')?.textContent).toBe("guide.md");
       expect(container.querySelector<HTMLElement>('[data-action="save-file"]')).toBeNull();
-      expect(container.querySelector<HTMLButtonElement>('[data-web-action="save-file"]')?.hidden).toBe(true);
+      expect(container.querySelector('[data-web-action="save-file"]')).toBeNull();
       expect(container.querySelector('[data-role="render-root"]')?.textContent).toContain("Initial paragraph.");
 
       // Double-click paragraph to edit in memory, save inline edit, then Download Copy.
@@ -142,18 +142,21 @@ describe("FastMD standalone web host", () => {
       expect(downloads[0].filename).toBe("guide.md");
       expect(downloads[0].text).toContain("Edited offline draft.");
 
-      // Toggle Tab reading mode and ensure preference persists via appData storage.
+      // Tab traverses focus. Only the Theme action changes polarity.
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      await flush();
+      expect(document.body.dataset.backgroundMode).toBe("white");
+      container.querySelector<HTMLButtonElement>('[data-action="theme-toggle"]')!.click();
       await flush();
       expect(document.body.dataset.backgroundMode).toBe("black");
       expect([...map.values()]).toContain("black");
 
       // Recent ledger stays session-only and updates toggle count.
-      const recentToggle = container.querySelector<HTMLButtonElement>('[data-web-action="toggle-recent"]')!;
-      expect(recentToggle.textContent).toBe("Recent (1)");
+      const recentToggle = container.querySelector<HTMLButtonElement>('[data-action="history-toggle"]')!;
+      expect(recentToggle.textContent).toBe("History");
       recentToggle.click();
-      expect(container.querySelector<HTMLElement>('[data-web-role="recent-panel"]')?.hidden).toBe(false);
-      expect(container.querySelector('[data-web-role="recent-list"]')?.textContent).toContain("guide.md");
+      expect(container.querySelector<HTMLElement>('[data-role="history-panel"]')?.hidden).toBe(false);
+      expect(container.querySelector('[data-role="history-list"]')?.textContent).toContain("guide.md");
 
       const policyDoc = `<!doctype html><html><head>${renderCspMetaTag()}</head><body></body></html>`;
       expect(checkShellHtmlCsp(policyDoc).ok).toBe(true);
@@ -180,9 +183,7 @@ describe("FastMD standalone web host", () => {
     await flush();
     await flush();
 
-    expect(container.querySelector('[data-web-role="access-pill"]')?.textContent).toBe(
-      "Read-only (permission needed)",
-    );
+    expect(container.querySelector('[data-role="capability-summary"]')?.textContent).toBe("Read-only");
     const enableWriteBtn = container.querySelector<HTMLButtonElement>('[data-web-action="enable-write"]')!;
     expect(enableWriteBtn.hidden).toBe(false);
 
@@ -190,8 +191,8 @@ describe("FastMD standalone web host", () => {
     await flush();
     await flush();
 
-    expect(container.querySelector('[data-web-role="access-pill"]')?.textContent).toBe("Writable");
-    expect(container.querySelector<HTMLButtonElement>('[data-web-action="save-file"]')?.hidden).toBe(false);
+    expect(container.querySelector('[data-role="capability-summary"]')?.textContent).toBe("");
+    expect(container.querySelector('[data-web-action="save-file"]')).toBeNull();
 
     const blocks = container.querySelectorAll(".md-block");
     blocks[1]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -234,8 +235,8 @@ describe("FastMD standalone web host", () => {
     webApp.root.dispatchEvent(dropEvent);
     await flush();
 
-    expect(container.querySelector<HTMLElement>('[data-web-role="notice"]')?.hidden).toBe(false);
-    expect(container.querySelector('[data-web-role="notice"]')?.textContent).toContain(".md or .markdown");
+    expect(container.querySelector<HTMLElement>('[data-role="status-banner"]')?.hidden).toBe(false);
+    expect(container.querySelector('[data-role="status-banner"]')?.textContent).toContain(".md or .markdown");
     expect(container.querySelector('[data-role="render-root"]')?.textContent).toContain("Ready.");
   });
 });

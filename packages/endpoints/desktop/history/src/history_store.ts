@@ -123,7 +123,7 @@ export function createHistory(options: CreateHistoryOptions = {}): HistoryContro
   };
 
   const persistState = async (activeEndpoint: BridgeEndpoint | null): Promise<void> => {
-    if (!activeEndpoint) {
+    if (!activeEndpoint || options.sessionOnly) {
       return;
     }
     const serializedRecords = records.map((rec) => ({
@@ -148,6 +148,7 @@ export function createHistory(options: CreateHistoryOptions = {}): HistoryContro
   };
 
   const hydrateFromAppData = async (activeEndpoint: BridgeEndpoint): Promise<void> => {
+    if(options.sessionOnly)return;
     try {
       const [entriesRes, indexRes] = await Promise.all([
         activeEndpoint.request('appData', { op: 'get', key: HISTORY_ENTRIES_KEY }),
@@ -226,7 +227,7 @@ export function createHistory(options: CreateHistoryOptions = {}): HistoryContro
 
     let loadedText: string | null = null;
     let missingFromLoad = false;
-    if (activeEndpoint) {
+    if (activeEndpoint && !options.sessionOnly) {
       try {
         const loaded = await activeEndpoint.request('loadDocument', {
           documentId: opened.documentId,
@@ -347,7 +348,7 @@ export function createHistory(options: CreateHistoryOptions = {}): HistoryContro
         records = [];
         docStatsByEntryId.clear();
         searchIndex = createSearchIndex([]);
-        if (endpoint) {
+        if (endpoint && !options.sessionOnly) {
           await endpoint.request('appData', { op: 'delete', key: HISTORY_ENTRIES_KEY });
           await endpoint.request('appData', { op: 'delete', key: HISTORY_INDEX_KEY });
         }
@@ -405,7 +406,7 @@ export function createHistory(options: CreateHistoryOptions = {}): HistoryContro
         records = next;
         docStatsByEntryId.delete(entryId);
         rebuildIndexFromStats();
-        if (records.length === 0 && endpoint) {
+        if (records.length === 0 && endpoint && !options.sessionOnly) {
           await endpoint.request('appData', { op: 'delete', key: HISTORY_ENTRIES_KEY });
           await endpoint.request('appData', { op: 'delete', key: HISTORY_INDEX_KEY });
         } else {

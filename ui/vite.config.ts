@@ -15,11 +15,7 @@ function resolveWiringEntry(raw: string | undefined): string | null {
     return null;
   }
   const base = isAbsolute(trimmed) ? trimmed : resolve(here, "..", trimmed);
-  for (const candidate of [
-    resolve(base, "src/browser.ts"),
-    resolve(base, "src/index.ts"),
-    base,
-  ]) {
+  for (const candidate of [resolve(base, "src/browser.ts"), resolve(base, "src/index.ts"), base]) {
     if (existsSync(candidate) && /\.[cm]?[jt]s$/.test(candidate)) {
       return candidate;
     }
@@ -27,19 +23,29 @@ function resolveWiringEntry(raw: string | undefined): string | null {
   return null;
 }
 
-function fastmdWiringPlugin(): Plugin {
-  const entry = resolveWiringEntry(process.env.FASTMD_WIRING_ENTRY);
+function fastmdWiringPlugin(build: boolean): Plugin {
+  const entry = resolveWiringEntry(process.env.FASTMD_WIRING_ENTRY ?? "packages/edition-wiring");
+  if (!entry) throw new Error("FASTMD_WIRING_ENTRY must resolve to a browser entry");
   return {
     name: "fastmd-wiring-virtual",
+    buildStart() {
+      // Use the same module graph for the module worker and the reader.
+      const worker = resolve(dirname(entry), "scene_worker.ts");
+      if (build && existsSync(worker))
+        this.emitFile({ type: "chunk", id: worker, fileName: "assets/reader-worker.js" });
+    },
     resolveId(id) {
       if (id === WIRING_VIRTUAL_ID) {
-        return entry ?? WIRING_RESOLVED_ID;
+        return WIRING_RESOLVED_ID;
       }
       return null;
     },
     load(id) {
       if (id === WIRING_RESOLVED_ID) {
-        return "export function createWiredSurface() { return null; }\n";
+        return `import * as wiring from ${JSON.stringify(entry)};
+          export const createWiredSurface = wiring.createWiredSurface;
+          export const prepareFirst = Reflect.get(wiring, "prepareFirst");
+          export const bindReader = Reflect.get(wiring, "bindReader");`;
       }
       return null;
     },
@@ -51,13 +57,24 @@ export default defineConfig(({ command, mode }) => {
   const isBuild = command === "build";
   return {
     base: "./",
-    plugins: [fastmdWiringPlugin()],
+    plugins: [
+      fastmdWiringPlugin(isBuild),
+      {
+        name: "modern-math-fonts",
+        enforce: "pre",
+        transform(css, id) {
+          if (!id.endsWith("/katex/dist/katex.min.css")) return;
+          const modern = css.replace(/,url\([^)]*\.(?:woff|ttf)\)\s*format\([^)]+\)/g, "");
+          if (/\.woff\)|\.ttf\)/.test(modern) || !modern.includes(".woff2"))
+            throw new Error("Unexpected math font format");
+          return modern;
+        },
+      },
+    ],
+    build: { assetsInlineLimit: 0 },
     resolve: {
       alias: {
-        "@fastmd/web-host": resolve(
-          here,
-          "../packages/endpoints/desktop/web/src/index.ts",
-        ),
+        "@fastmd/web-host": resolve(here, "../packages/endpoints/desktop/web/src/index.ts"),
         ...(isBuild
           ? {
               "node:crypto": CRYPTO_SHIM_PATH,
@@ -71,6 +88,7 @@ export default defineConfig(({ command, mode }) => {
           build: {
             outDir: resolve(here, "dist-web"),
             emptyOutDir: true,
+            assetsInlineLimit: 0,
           },
         }
       : {}),

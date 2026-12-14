@@ -1,4 +1,11 @@
-import katex from 'katex';
+import type engine from 'katex';
+let katex: typeof engine;
+export function installMath(runtime: typeof engine) {
+  katex = runtime;
+}
+export async function prepareMath() {
+  if (!katex) installMath((await import('katex')).default);
+}
 import type MarkdownIt from 'markdown-it';
 
 const WHITESPACE_CODES = new Set([0x20, 0x09, 0x0a, 0x0d]);
@@ -28,12 +35,7 @@ function renderTeX(tex: string, displayMode: boolean, escapeHtml: (str: string) 
   }
 }
 
-function scanDelimitedInline(
-  src: string,
-  pos: number,
-  max: number,
-  closeDelim: string,
-): number {
+function scanDelimitedInline(src: string, pos: number, max: number, closeDelim: string): number {
   let cursor = pos;
   while (cursor < max) {
     if (src.startsWith(closeDelim, cursor) && !isEscaped(src, cursor)) {

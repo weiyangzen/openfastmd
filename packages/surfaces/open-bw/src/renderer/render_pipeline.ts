@@ -1,10 +1,8 @@
-import {
-  createDiagnostic,
-  findKeywordLocation,
-  SPEC_DIAGNOSTIC_CODES,
-} from '@mallard/spec';
+import { createDiagnostic, findKeywordLocation, SPEC_DIAGNOSTIC_CODES } from '@mallard/spec';
 import type { Diagnostic, DialectCodec, DialectTable } from '@mallard/spec';
-import { toAdjacencyMatrix } from '@mallard/core';
+import { SceneInterpreter, VectorWriter, compileDiagramScene } from '@mallard/scene';
+import { bwRegistry, type BWContext } from '@mallard/render-bw';
+import { isMathIR, projectMarkov, sha256Hex, toAdjacencyMatrix } from '@mallard/core';
 import type { MallardDocumentIR, MatrixIR } from '@mallard/core';
 import { decodeFence } from '@mallard/envelope';
 import {
@@ -63,10 +61,7 @@ function mergeDiagnostics(primary: readonly Diagnostic[], extra: readonly Diagno
 }
 
 /** Parse a diagram fence using the injected dialect codec and `@mallard/envelope` header checks. */
-export function parseFenceForSurface(
-  fence: DiagramFenceSpec,
-  dialects?: DialectTable,
-): ParsedSurfaceFence {
+export function parseFenceForSurface(fence: DiagramFenceSpec, dialects?: DialectTable): ParsedSurfaceFence {
   const decoded = decodeFence(fence.source);
   const kwLoc = findKeywordLocation(fence.source);
   const keyword = decoded.keyword ?? kwLoc?.keyword ?? '';
@@ -140,6 +135,7 @@ function canProjectToMatrix(ir: MallardDocumentIR | undefined): boolean {
 /** Project any supported IR (or empty fallback) into a `MatrixIR`. */
 export function toMatrixIrForSurface(ir: MallardDocumentIR | undefined): MatrixIR {
   if (isMatrixIR(ir)) return ir;
+  if (ir && isMathIR(ir) && ir.type === 'markovChain') return projectMarkov(ir).matrix;
   if (ir && canProjectToMatrix(ir)) {
     try {
       return toAdjacencyMatrix(ir);
@@ -175,14 +171,16 @@ export function renderOpenBWMatrixTable(
   opts: MatrixTableOptions = {},
 ): string {
   const polarity = opts.polarity ?? 'light';
-  const ir = isFenceSpec(fenceOrIr)
-    ? parseFenceForSurface(fenceOrIr, opts.dialects).ir
-    : fenceOrIr;
+  const ir = isFenceSpec(fenceOrIr) ? parseFenceForSurface(fenceOrIr, opts.dialects).ir : fenceOrIr;
   const matrixIr = toMatrixIrForSurface(ir);
   return sanitizeMonochromeMarkup(renderMatrixHtml(matrixIr, { polarity }));
 }
 
-function extractMermaidErrorLocation(err: unknown, fallbackLine: number, fallbackCol: number): {
+function extractMermaidErrorLocation(
+  err: unknown,
+  fallbackLine: number,
+  fallbackCol: number,
+): {
   line: number;
   column: number;
   message: string;
@@ -196,9 +194,7 @@ function extractMermaidErrorLocation(err: unknown, fallbackLine: number, fallbac
         ? hashObj.hash.line
         : fallbackLine;
   const column =
-    typeof hashObj?.hash?.loc?.first_column === 'number'
-      ? hashObj.hash.loc.first_column + 1
-      : fallbackCol;
+    typeof hashObj?.hash?.loc?.first_column === 'number' ? hashObj.hash.loc.first_column + 1 : fallbackCol;
   return { line: Math.max(1, line), column: Math.max(1, column), message };
 }
 
@@ -276,7 +272,8 @@ export function renderOpenBWFenceMaybeSync(
 ): RenderOpenBWFenceResult | Promise<RenderOpenBWFenceResult> {
   const polarity: Polarity = opts.polarity ?? 'light';
   const dualViewMode: DualViewMode = opts.dualViewMode ?? 'graph';
-  const parsed = parseFenceForSurface(fence, opts.dialects);
+  const cached = opts.cached?.source === fence.source ? opts.cached : undefined;
+  const parsed = cached?.parsed ?? parseFenceForSurface(fence, opts.dialects);
   const kwLoc = findKeywordLocation(fence.source);
 
   let diagnostics = [...parsed.diagnostics];
@@ -288,22 +285,52 @@ export function renderOpenBWFenceMaybeSync(
   const ir = parsed.ir;
   const isTopology = ir !== undefined && TOPOLOGY_IR_TYPES.has(ir.type);
 
-  if (isTopology) {
-    let svg: string | undefined;
-    if (dualViewMode === 'graph' || dualViewMode === 'split') {
-      try {
-        svg = sanitizeMonochromeMarkup(renderSvg(ir, { polarity }));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        diagnostics = mergeDiagnostics(diagnostics, [
-          createDiagnostic(SPEC_DIAGNOSTIC_CODES.E_SYNTAX, 'error', kwLoc?.line ?? 1, kwLoc?.column ?? 1, msg),
-        ]);
-        return buildDiagnosticResult(diagnostics, diagnostics, fence, polarity, parsed.keyword, ir);
-      }
+  if (ir && (isTopology || isMathIR(ir))) {
+    try {
+      const chain = ir.type === 'markovChain';
+      const view = chain || isTopology ? dualViewMode : 'graph';
+      const geometry = cached?.view === view ? cached.geometry : compileDiagramScene(ir, { view });
+      const compiled = { source: fence.source, view, parsed, geometry };
+      const palette = getPalette(polarity);
+      const result = new SceneInterpreter<BWContext>(bwRegistry).interpret(
+        geometry,
+        {
+          documentDigest: sha256Hex((opts.renderId ?? '') + '\\n' + fence.source),
+          fence: fence.index,
+          occurrence: 0,
+          view,
+        },
+        chain ? { mode: 'live', selected: [] } : { mode: 'static' },
+        bwRegistry,
+        {
+          palette,
+          writer: new VectorWriter({ polarity }),
+        },
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      const svg = sanitizeMonochromeMarkup(result.value);
+      if (chain)
+        return {
+          html: wrapMonochromeContainer(svg, { polarity, viewMode: view, kind: ir.type }),
+          svg,
+          ir,
+          diagnostics,
+          isDiagnosticCard: false,
+          compiled,
+          hits: result.hits,
+        };
+      return { ...finalizeVisualResult(fence, polarity, view, parsed.keyword, ir, diagnostics, svg), compiled };
+    } catch (error) {
+      const d = createDiagnostic(
+        SPEC_DIAGNOSTIC_CODES.E_SYNTAX,
+        'error',
+        1,
+        1,
+        error instanceof Error ? error.message : 'Cannot render diagram',
+      );
+      return buildDiagnosticResult([...diagnostics, d], [d], fence, polarity, parsed.keyword, ir);
     }
-    return finalizeVisualResult(fence, polarity, dualViewMode, parsed.keyword, ir, diagnostics, svg);
   }
-
   const prepared = prepareUpstreamMermaid(fence.source);
   diagnostics = mergeDiagnostics(diagnostics, prepared.diagnostics);
   const needsSvg = dualViewMode === 'graph' || dualViewMode === 'split' || !canProjectToMatrix(ir);
@@ -331,18 +358,19 @@ export function renderOpenBWFenceMaybeSync(
 
   let fallbackSvg: string | undefined;
   if (needsSvg) {
-    fallbackSvg = ir && isSupportedSvgIr(ir)
-      ? sanitizeMonochromeMarkup(renderSvg(ir, { polarity }))
-      : sanitizeMonochromeMarkup(
-          renderSvg(
-            {
-              type: 'opaque',
-              keyword: parsed.keyword || 'mermaid',
-              source: prepared.source,
-            },
-            { polarity },
-          ),
-        );
+    fallbackSvg =
+      ir && isSupportedSvgIr(ir)
+        ? sanitizeMonochromeMarkup(renderSvg(ir, { polarity }))
+        : sanitizeMonochromeMarkup(
+            renderSvg(
+              {
+                type: 'opaque',
+                keyword: parsed.keyword || 'mermaid',
+                source: prepared.source,
+              },
+              { polarity },
+            ),
+          );
   }
   return finalizeVisualResult(fence, polarity, dualViewMode, parsed.keyword, ir, diagnostics, fallbackSvg);
 }

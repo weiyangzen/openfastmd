@@ -1,14 +1,9 @@
-import type { DiagramSourcePatch, DiagramSurfacePort, DocumentEdit, Polarity } from "@fastmd/diagram-port";
-import { applyDocumentEdit, diagramPatchToDocumentEdit } from "@fastmd/diagram-port/linkage";
+import type { DiagramSurfacePort, Polarity } from "@fastmd/diagram-port";
+import { ReaderEditor } from "./reader_editor";
 import type { HistoryController, HistoryEntry } from "@fastmd/history";
-import type { DiagramSlot } from "@fastmd/ui-host";
-import {
-  bootstrapShell,
-  createShellBridge,
-  listenToCloseRequests,
-  listenToHostCapabilities,
-  listenToShellState,
-} from "./bridge";
+import { prepareReader, highlightCode, type DiagramSlot } from "@fastmd/ui-host/reader";
+import { bootstrapShell, createShellBridge } from "./bridge";
+import { connectReader } from "./reader_session";
 import type { ShellBridge } from "./bridge";
 import { WIDTH_TIERS } from "./constants";
 import { DiagramSlotManager } from "./diagram_host";
@@ -16,21 +11,19 @@ import { demoBootstrapPayload } from "./fixtures";
 import { HistoryPanelController } from "./history";
 import {
   clearOffscreenRenderStages,
-  CONFLICT_SAVE_MESSAGE,
   createOffscreenRenderStage,
   pulseWidthTransitionDom,
-  READ_ONLY_SAVE_MESSAGE,
   renderShellTemplate,
   syncCapabilitySummaryDom,
   syncStatusBannerDom,
   syncWidthChromeDom,
 } from "./app_chrome_helpers";
-import { blockSource, renderMarkdownDocument } from "./markdown";
-import {
-  DocumentSearchController,
-  mountInlineBlockEditor,
-  renderQuietReaderState,
-} from "./reader-chrome";
+import { renderMarkdown, type RenderMarkdownResult } from "@fastmd/ui-host/reader";
+import { ChromeStore } from "./reader_chrome";
+import { AppearanceStore, DocumentStore, ViewportStore } from "./reader_stores";
+import { installInput } from "./reader_input";
+import { isTauriRuntime } from "./bridge";
+import { DocumentSearchController, renderQuietReaderState } from "./reader-chrome";
 import type { ReaderChromeState } from "./reader-chrome";
 import { normalizeWheelScrollDelta, resolvePagedScrollTargets } from "./scroll";
 import type { PagedScrollPlan } from "./scroll";
@@ -45,17 +38,6 @@ import type {
 
 export { normalizeWheelScrollDelta, resolvePagedScrollTargets };
 export type { PagedScrollPlan };
-
-
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) {
-    return false;
-  }
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
-    return true;
-  }
-  return Boolean(target.closest('[contenteditable="true"], [contenteditable=""]'));
-}
 
 export class PreviewShellApp {
   private readonly container: HTMLElement;
@@ -80,61 +62,61 @@ export class PreviewShellApp {
   private searchBar!: DocumentSearchController;
   private historyPanel!: HistoryPanelController;
 
-  private editing = false;
-  private saving = false;
-  private pinned = false;
-  private currentEdit: { startLine: number; endLine: number } | null = null;
+  private editor!: ReaderEditor;
+  private get editing() {
+    return this.editor.editing;
+  }
+  private get saving() {
+    return this.editor.saving;
+  }
+  private get localDirty() {
+    return this.editor.localDirty;
+  }
+  private chrome!: ChromeStore;
+  private docs!: DocumentStore;
+  private viewport!: ViewportStore;
+  private appearance = new AppearanceStore();
+  private readonly surfaceKind: "desktop" | "mobile" | "web";
+  private destroyed = false;
+  private openGeneration = 0;
+  private get pinned() {
+    return this.chrome.pinned;
+  }
+  private set pinned(value: boolean) {
+    this.chrome.pinned = value;
+  }
   private transientStatus: string | null = null;
-  private activeScrollFrame = 0;
-  private renderGeneration = 0;
   private lastSlots: DiagramSlot[] = [];
   private unlistenFns: Array<() => void> = [];
-  private readonly handledKeyEvents = new WeakSet<KeyboardEvent>();
 
   private readonly onDoubleClick = (event: MouseEvent) => {
     const target = event.target;
-    if (!(target instanceof Element) || this.editing || this.saving) {
+    if (!(target instanceof Element) || this.docs.transitioning || this.editing || this.saving) {
       return;
     }
-    if (target.closest(".diagram-card-bar, .diagram-expanded-overlay, button")) {
+    if (
+      this.hostCapabilities.platformId === "ios" ||
+      target.closest(".diagram-card, .diagram-expanded-overlay, button, a")
+    ) {
       return;
     }
     const blockNode = target.closest(".md-block");
     if (!(blockNode instanceof HTMLElement)) {
       return;
     }
-    void this.enterEdit(blockNode);
+    void this.editor.enterEdit(blockNode);
   };
 
   private readonly onToolbarClick = (event: MouseEvent) => {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
-    const actionBtn = target.closest<HTMLElement>("[data-action]");
-    if (!actionBtn) {
-      return;
-    }
-    switch (actionBtn.dataset.action) {
-      case "width-prev":
-        void this.handleWidthDelta(-1);
-        break;
-      case "width-next":
-        void this.handleWidthDelta(1);
-        break;
-      case "theme-toggle":
-        void this.handleBackgroundToggle();
-        break;
-      case "search-toggle":
-        this.searchBar.toggle();
-        break;
-      case "history-toggle":
-        this.historyPanel.toggle();
-        break;
-      case "pin-toggle":
-        this.setPinned(!this.pinned);
-        break;
-    }
+    if (!(event.target instanceof Element)) return;
+    const action = event.target.closest<HTMLElement>("[data-action]")?.dataset.action;
+    if (action === "back" || action === "forward") void this.docs.move(action);
+    if (action === "width-prev" || action === "width-next")
+      void this.handleWidthDelta(action === "width-prev" ? -1 : 1);
+    if (action === "theme-toggle") void this.handleBackgroundToggle();
+    if (action === "search-toggle") this.searchBar.toggle();
+    if (action === "history-toggle") this.historyPanel.toggle();
+    if (action === "pin-toggle") void this.setPinned(!this.pinned);
   };
 
   private readonly onToolbarMouseDown = (event: MouseEvent) => {
@@ -148,113 +130,6 @@ export class PreviewShellApp {
     void this.bridge.startPreviewWindowDrag();
   };
 
-  private readonly onKeyDown = (event: KeyboardEvent) => {
-    if (this.handledKeyEvents.has(event)) {
-      return;
-    }
-    this.handledKeyEvents.add(event);
-
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-      if (!this.editing && !this.saving) {
-        event.preventDefault();
-        this.searchBar.setOpen(true);
-      }
-      return;
-    }
-
-    const editableTarget = isEditableEventTarget(event.target);
-
-    if (event.key === "Escape") {
-      if (this.editing) {
-        if (!this.saving) {
-          event.preventDefault();
-          void this.cancelEdit();
-        }
-        return;
-      }
-      if (this.diagramManager.collapseExpandedCanvas()) {
-        event.preventDefault();
-        this.maintainHotInteractionSurface();
-        return;
-      }
-      if (this.searchBar.isOpen() && this.searchBar.containsTarget(event.target)) {
-        event.preventDefault();
-        this.searchBar.close();
-        return;
-      }
-      if (this.historyPanel.isOpen() && this.historyPanel.containsTarget(event.target)) {
-        event.preventDefault();
-        this.historyPanel.setOpen(false);
-        this.maintainHotInteractionSurface();
-        return;
-      }
-      event.preventDefault();
-      void this.requestClose("escape");
-      return;
-    }
-
-    if (this.editing || this.saving || editableTarget) {
-      return;
-    }
-
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      void this.handleWidthDelta(-1);
-      return;
-    }
-
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      void this.handleWidthDelta(1);
-      return;
-    }
-
-    if (event.key === "Tab") {
-      event.preventDefault();
-      void this.handleBackgroundToggle();
-      return;
-    }
-
-    if (event.key === "PageUp" || event.key === "PageDown") {
-      event.preventDefault();
-      return;
-    }
-
-    if (event.code === "Space") {
-      if (event.target instanceof Element && event.target.closest('button, [role="button"], [data-pin-control]')) {
-        return;
-      }
-      event.preventDefault();
-      return;
-    }
-
-    if (event.key === "ArrowUp" && !this.diagramManager.isExpanded()) {
-      event.preventDefault();
-      this.scrollByDelta(-84);
-      return;
-    }
-
-    if (event.key === "ArrowDown" && !this.diagramManager.isExpanded()) {
-      event.preventDefault();
-      this.scrollByDelta(84);
-    }
-  };
-
-  private readonly onWheel = (event: WheelEvent) => {
-    if (this.editing || this.saving || this.diagramManager.isExpanded()) {
-      return;
-    }
-    if (event.target instanceof Element && event.target.closest(".inline-editor, .history-panel")) {
-      return;
-    }
-    const delta = normalizeWheelScrollDelta(event.deltaY, event.deltaMode, window.innerHeight);
-    if (Math.abs(delta) < 0.01) {
-      return;
-    }
-    event.preventDefault();
-    this.scrollByDelta(delta);
-  };
-
   constructor(
     container: HTMLElement,
     bootstrapPayload: BootstrapPayload = demoBootstrapPayload,
@@ -264,28 +139,40 @@ export class PreviewShellApp {
     this.options = options;
     this.shellState = {
       ...bootstrapPayload.shellState,
-      widthTiers: Array.isArray(bootstrapPayload.shellState.widthTiers) &&
-        bootstrapPayload.shellState.widthTiers.length > 0
-        ? bootstrapPayload.shellState.widthTiers
-        : WIDTH_TIERS,
+      widthTiers:
+        Array.isArray(bootstrapPayload.shellState.widthTiers) && bootstrapPayload.shellState.widthTiers.length > 0
+          ? bootstrapPayload.shellState.widthTiers
+          : WIDTH_TIERS,
     };
     this.hostCapabilities = { ...bootstrapPayload.hostCapabilities };
-    this.pinned = Boolean(this.shellState.pinned);
+    this.shellState.revision ??= bootstrapPayload.revision;
+    const platform = this.hostCapabilities.platformId;
+    this.surfaceKind =
+      options.hostSurface ??
+      (platform === "web" ? "web" : platform === "ios" || platform === "android" ? "mobile" : "desktop");
 
     this.bridge = createShellBridge({
+      session: bootstrapPayload,
+      documentId: this.shellState.documentId,
       endpoint: options.endpoint,
       client: options.client,
     });
 
-    const initialSurface =
-      options.surface ??
-      (typeof window !== "undefined" ? window.__FASTMD_DIAGRAM_SURFACE__ ?? null : null);
-
+    const initialSurface = options.surface ?? null;
     this.diagramManager = new DiagramSlotManager({
       surface: initialSurface,
+      prepareFirst: options.prepareFirst,
+      cache:
+        this.surfaceKind === "desktop"
+          ? undefined
+          : {
+              get: (index) => this.docs.scene(index),
+              put: (index, scene, bytes) => this.docs.retain(index, scene, bytes),
+            },
+      writable: () => this.hostCapabilities.canPersistPreviewEdits,
       getPolarity: () => this.currentPolarity(),
-      onEditSource: (slot) => void this.editDiagramSlot(slot),
-      onPatch: (patch) => this.handleDiagramPatch(patch),
+      onEditSource: (slot) => void this.editor.editDiagramSlot(slot),
+      onPatch: (patch) => this.editor.handleDiagramPatch(patch),
       onExpandedChange: (expanded) => {
         this.shellNode?.classList.toggle("has-expanded-diagram", expanded);
       },
@@ -293,9 +180,71 @@ export class PreviewShellApp {
 
     this.container.innerHTML = this.template();
     this.captureDom();
+    this.chrome = new ChromeStore(this.toolbarNode, this.surfaceKind);
+    this.pinned = Boolean(this.shellState.pinned);
+    this.viewport = new ViewportStore(this.renderRoot, this.shellNode);
+    const app = this;
+    this.editor = new ReaderEditor({
+      bridge: this.bridge,
+      root: this.renderRoot,
+      get state() {
+        return app.shellState;
+      },
+      get writable() {
+        return app.hostCapabilities.canPersistPreviewEdits;
+      },
+      get slots() {
+        return app.lastSlots;
+      },
+      notice: (text) => {
+        this.transientStatus = text;
+        this.syncStatus();
+      },
+      render: async (state) => {
+        if (this.destroyed) return;
+        if (state.markdown !== this.shellState.markdown) this.docs.invalidateActive();
+        this.shellState = state;
+        await this.render();
+      },
+      focus: () => this.maintainHotInteractionSurface(),
+    });
+    this.docs = new DocumentStore(
+      {
+        options,
+        viewport: this.viewport,
+        dirty: () => this.editing || this.localDirty,
+        saving: () => this.saving,
+        save: async () => {
+          if (!this.hostCapabilities.canPersistPreviewEdits || !this.editing) return false;
+          await this.editor.saveEdit();
+          return !this.editing && !this.localDirty;
+        },
+        directions: (back, forward, busy) => this.chrome.setDirections(back, forward, busy),
+        error: (message) => this.notice(message),
+        source: () => this.shellState,
+        openPeer: async (href) =>
+          this.surfaceKind === "desktop" &&
+          (await this.bridge.openNestedMarkdown(href, this.shellState.documentId ?? undefined)).ok,
+        commit: async (state, rendered) => {
+          this.editor.reset();
+          this.transientStatus = null;
+          document.body.classList.remove("is-editing");
+          this.searchBar.close();
+          this.historyPanel.setOpen(false);
+          this.shellState = { ...state, backgroundMode: this.shellState.backgroundMode };
+          this.setWritable(!!state.writable);
+          this.readerState = { kind: "ready" };
+          await this.render(rendered);
+          await this.options.onDocumentCommit?.(state);
+        },
+      },
+      this.renderRoot,
+    );
+    this.bindActions(initialSurface);
     this.installEventHandlers();
     this.syncPinButton();
-    void this.render(false);
+    if (this.surfaceKind !== "desktop" && this.shellState.documentId) void this.openRoot(async () => this.shellState);
+    else void this.render();
   }
 
   getBridge(): ShellBridge {
@@ -331,79 +280,127 @@ export class PreviewShellApp {
     return this.pinned;
   }
 
-  setPinned(pinned: boolean): void {
-    this.pinned = pinned;
-    this.shellState = { ...this.shellState, pinned };
-    this.syncPinButton();
-    this.options.onPinChange?.(pinned);
+  get state(): Readonly<ShellState> {
+    return this.shellState;
   }
-
+  get navigation() {
+    return this.docs.stack;
+  }
+  get dirty() {
+    return this.editing || this.localDirty || this.saving;
+  }
+  openRoot(load: (signal: AbortSignal) => Promise<ShellState>) {
+    return this.docs.move("root", load);
+  }
+  navigate(direction: "back" | "forward") {
+    return this.docs.move(direction);
+  }
+  onMemoryPressure() {
+    this.docs.onMemoryPressure();
+    this.diagramManager.onMemoryPressure();
+  }
+  notice(message: string) {
+    this.transientStatus = message;
+    this.syncStatus();
+  }
+  setWritable(value: boolean) {
+    this.shellState.writable = value;
+    this.hostCapabilities.canPersistPreviewEdits = value;
+    this.diagramManager.setReadOnly(!value);
+    this.syncCapabilitySummary();
+  }
+  private bindActions(surface: DiagramSurfacePort | null) {
+    this.chrome.bind(
+      surface,
+      this.options.bindReader,
+      () => {
+        if (this.dirty || this.docs.transitioning) throw Error("Finish editing first.");
+        return Object.freeze({
+          documentKey: this.shellState.documentId ?? "",
+          revision: this.bridge.session?.revision ?? this.docs.epoch,
+          displayName: this.shellState.documentTitle,
+          markdown: this.shellState.markdown,
+          polarity: this.currentPolarity(),
+          fences: Object.freeze(
+            this.lastSlots.map(({ index, lang, source }) => Object.freeze({ index, lang, source })),
+          ),
+        });
+      },
+      this.options.saveCopy ?? this.bridge.saveCopy,
+      (m) => this.notice(m),
+    );
+  }
+  async setPinned(pinned: boolean) {
+    if (!this.pinToggleNode || this.chrome.pending) return;
+    if (!this.bridge.session && this.options.onPinChange && !isTauriRuntime()) {
+      this.pinned = pinned;
+      this.syncPinButton();
+      this.options.onPinChange(pinned);
+      return;
+    }
+    this.chrome.pending = true;
+    this.syncPinButton();
+    const reply = await this.bridge.setPinned(pinned);
+    if (this.destroyed) return;
+    this.chrome.pending = false;
+    if (reply.ok === true) {
+      this.pinned = reply.value.pinned;
+      this.shellState.pinned = this.pinned;
+      this.options.onPinChange?.(this.pinned);
+      if (this.pinned !== pinned) this.notice("The window manager declined the pin request.");
+    } else if (reply.code !== "stale") {
+      this.notice("The window manager could not confirm the pin request.");
+      if (reply.code === "io" || reply.code === "invalid") {
+        const fresh = await bootstrapShell();
+        if (
+          fresh &&
+          fresh.sessionId === this.bridge.session?.sessionId &&
+          (fresh.seq ?? -1) >= (this.bridge.session?.seq ?? 0)
+        )
+          await this.applyBootstrapPayload(fresh, false);
+        else if (this.bridge.session) this.bridge.session.capabilities.canPin = false;
+      }
+    }
+    this.syncPinButton();
+  }
   setSurfacePort(surface: DiagramSurfacePort | null): void {
+    this.bindActions(surface);
     this.diagramManager.setSurfacePort(surface);
     this.diagramManager.syncSlots(this.renderRoot, this.lastSlots, this.expandedOverlayNode);
   }
 
   async connect(): Promise<void> {
-    if (this.bridge.client) {
-      await this.historyPanel.attach(this.bridge.client);
-    }
-
-    const bootstrapPayload = await bootstrapShell();
-    if (bootstrapPayload) {
-      await this.applyBootstrapPayload(bootstrapPayload, false);
-    }
-
-    this.unlistenFns.push(
-      this.bridge.onDocumentOpened(async (opened) => {
-        try {
-          const loaded = await this.bridge.loadDocument(opened.documentId);
-          if (!loaded) {
-            this.setReaderState({
-              kind: "missing",
-              displayName: opened.displayName,
-              redactedPath: opened.redactedPath,
-            });
-            return;
-          }
-          this.editing = false;
-          this.saving = false;
-          this.currentEdit = null;
-          this.transientStatus = null;
-          this.readerState = { kind: "ready" };
-          document.body.classList.remove("is-editing");
-          this.diagramManager.collapseExpandedCanvas();
-          await this.applyShellState(
-            {
-              ...this.shellState,
-              documentId: loaded.documentId ?? opened.documentId,
-              documentTitle: opened.displayName,
-              sourceDocumentPath: opened.redactedPath,
-              markdown: loaded.text,
-              fingerprint: loaded.fingerprint,
-            },
-            false,
-          );
-        } catch (error) {
-          this.setReaderState({
-            kind: "error",
-            message: error instanceof Error ? error.message : "Unable to load opened document.",
-          });
-        }
-      }),
-    );
-
-    this.unlistenFns.push(await listenToShellState((payload) => void this.applyShellState(payload, true)));
-    this.unlistenFns.push(await listenToHostCapabilities((payload) => this.applyHostCapabilities(payload)));
-    this.unlistenFns.push(await listenToCloseRequests((payload) => this.applyCloseRequest(payload)));
+    if (this.bridge.client) await this.historyPanel.attach(this.bridge.client);
+    if (this.surfaceKind === "web" || this.destroyed) return;
+    await connectReader(this.bridge, {
+      disposed: () => this.destroyed,
+      own: (off) => {
+        if (this.destroyed) off();
+        else this.unlistenFns.push(off);
+      },
+      lost: () => this.setReaderState({ kind: "error", message: "Reader connection unavailable." }),
+      bootstrap: (payload) => this.applyBootstrapPayload(payload, false),
+      update: (delta) => this.applyShellState(delta, true),
+      capabilities: (payload) => this.applyHostCapabilities(payload),
+      close: (payload) => this.applyCloseRequest(payload),
+      opened: async (opened) => {
+        if (this.editing || this.saving) return;
+        await this.openHistoryEntry(
+          { ...opened, entryId: opened.documentId, missing: false, lastOpenedAt: opened.openedAt } as HistoryEntry,
+          opened.documentId,
+        );
+      },
+    });
   }
 
   destroy(): void {
+    this.destroyed = true;
+    this.docs.dispose();
+    this.chrome.dispose();
+    this.viewport.dispose();
     this.renderRoot.removeEventListener("dblclick", this.onDoubleClick);
     this.toolbarNode.removeEventListener("mousedown", this.onToolbarMouseDown);
     this.toolbarNode.removeEventListener("click", this.onToolbarClick);
-    window.removeEventListener("keydown", this.onKeyDown, { capture: true });
-    window.removeEventListener("wheel", this.onWheel);
-
     for (const unlisten of this.unlistenFns.splice(0)) {
       unlisten();
     }
@@ -411,11 +408,6 @@ export class PreviewShellApp {
     this.historyPanel.dispose();
     this.diagramManager.dispose();
     this.bridge.dispose();
-
-    if (this.activeScrollFrame) {
-      cancelAnimationFrame(this.activeScrollFrame);
-      this.activeScrollFrame = 0;
-    }
   }
 
   private currentPolarity(): Polarity {
@@ -423,7 +415,7 @@ export class PreviewShellApp {
   }
 
   private template(): string {
-    return renderShellTemplate();
+    return renderShellTemplate(this.surfaceKind);
   }
 
   private captureDom(): void {
@@ -447,8 +439,9 @@ export class PreviewShellApp {
     this.historyPanel = new HistoryPanelController({
       container: this.container,
       client: this.bridge.client,
+      sessionOnly: this.surfaceKind === "web",
       exists: this.options.exists,
-      onOpenEntry: (entry, docId) => this.openHistoryEntry(entry, docId),
+      onOpenEntry: (entry, docId) => this.options.onHistory?.(docId) ?? this.openHistoryEntry(entry, docId),
       onClose: () => this.maintainHotInteractionSurface(),
     });
   }
@@ -457,75 +450,81 @@ export class PreviewShellApp {
     this.renderRoot.addEventListener("dblclick", this.onDoubleClick);
     this.toolbarNode.addEventListener("mousedown", this.onToolbarMouseDown);
     this.toolbarNode.addEventListener("click", this.onToolbarClick);
-    window.addEventListener("keydown", this.onKeyDown, { capture: true });
-    window.addEventListener("wheel", this.onWheel, { passive: false });
+    const app = this;
+    this.unlistenFns.push(
+      installInput({
+        shellNode: this.shellNode,
+        desktop: this.surfaceKind === "desktop",
+        chrome: this.chrome,
+        historyPanel: this.historyPanel,
+        searchBar: this.searchBar,
+        diagramManager: this.diagramManager,
+        get pinned() {
+          return app.pinned || app.localDirty;
+        },
+        get editing() {
+          return app.editing;
+        },
+        get saving() {
+          return app.saving;
+        },
+        cancelEdit: () => this.editor.cancelEdit(),
+        requestClose: (reason) => this.requestClose(reason),
+        maintainHotInteractionSurface: () => this.maintainHotInteractionSurface(),
+        scrollByDelta: (d) => this.scrollByDelta(d),
+        handleWidthDelta: (d) => this.handleWidthDelta(d),
+        handleBackgroundToggle: () => this.handleBackgroundToggle(),
+      }),
+    );
   }
 
   private syncPinButton(): void {
+    if (!this.pinToggleNode) return;
+    this.pinToggleNode.hidden = this.bridge.session ? !this.bridge.session.capabilities.canPin : isTauriRuntime();
+    const widths = this.toolbarNode.querySelector<HTMLElement>("[data-group=width]");
+    if (widths) widths.hidden = this.bridge.session?.capabilities.canResize === false;
+    this.pinToggleNode.disabled =
+      this.chrome.pending || !(this.bridge.session?.capabilities.canPin ?? !!this.options.onPinChange);
+    this.pinToggleNode.setAttribute("aria-busy", String(this.chrome.pending));
     this.pinToggleNode.setAttribute("aria-pressed", String(this.pinned));
     this.pinToggleNode.classList.toggle("is-pinned", this.pinned);
     this.shellNode.dataset.pinned = String(this.pinned);
   }
 
-  private async openHistoryEntry(entry: HistoryEntry, docId: string): Promise<void> {
-    if (entry.missing || !this.bridge.hasEndpoint) {
+  private async openHistoryEntry(entry: HistoryEntry, docId: string) {
+    if (this.editing || this.saving) return;
+    const missing = () =>
       this.setReaderState({
         kind: "missing",
         displayName: entry.displayName,
         redactedPath: entry.redactedPath,
         entryId: entry.entryId,
       });
-      return;
-    }
-
+    if (entry.missing || !this.bridge.hasEndpoint) return missing();
     this.setReaderState({ kind: "loading", title: entry.displayName });
-    try {
-      const loaded = await this.bridge.loadDocument(docId);
-      if (!loaded) {
-        this.setReaderState({
-          kind: "missing",
-          displayName: entry.displayName,
-          redactedPath: entry.redactedPath,
-          entryId: entry.entryId,
-        });
-        await this.historyPanel.refresh();
-        return;
-      }
-      this.editing = false;
-      this.saving = false;
-      this.currentEdit = null;
-      this.transientStatus = null;
-      this.readerState = { kind: "ready" };
-      document.body.classList.remove("is-editing");
-      this.diagramManager.collapseExpandedCanvas();
-      await this.applyShellState(
-        {
-          ...this.shellState,
-          documentId: loaded.documentId ?? docId,
-          documentTitle: entry.displayName,
-          sourceDocumentPath: entry.redactedPath,
-          markdown: loaded.text,
-          fingerprint: loaded.fingerprint,
-        },
-        false,
-      );
-    } catch {
-      this.setReaderState({
-        kind: "missing",
-        displayName: entry.displayName,
-        redactedPath: entry.redactedPath,
-        entryId: entry.entryId,
-      });
-      await this.historyPanel.refresh();
-    }
+    const token = ++this.openGeneration;
+    const loaded = await this.bridge.loadDocument(docId).catch(() => null);
+    if (this.destroyed || token !== this.openGeneration) return;
+    if (!loaded) return missing();
+    this.readerState = { kind: "ready" };
+    this.syncQuietStateView();
+    await this.applyShellState(
+      {
+        ...this.shellState,
+        documentId: docId,
+        documentTitle: entry.displayName,
+        sourceDocumentPath: entry.redactedPath,
+        markdown: loaded.text,
+        fingerprint: loaded.fingerprint,
+      },
+      false,
+    );
   }
 
   private syncQuietStateView(): void {
-    const isEmpty =
-      this.readerState.kind === "ready" && this.shellState.markdown.trim().length === 0;
+    const isEmpty = this.readerState.kind === "ready" && this.shellState.markdown.trim().length === 0;
     const effectiveState: ReaderChromeState = isEmpty ? { kind: "empty" } : this.readerState;
     renderQuietReaderState(this.readerStateNode, effectiveState, {
-      onOpenHistory: () => this.historyPanel.setOpen(true),
       onRemoveMissing: (entryId) => {
         void this.historyPanel.history.removeEntry(entryId).then(() => {
           this.readerState = { kind: "ready" };
@@ -541,16 +540,20 @@ export class PreviewShellApp {
     this.renderRoot.hidden = !showDocument;
   }
 
-  private async applyBootstrapPayload(
-    bootstrapPayload: BootstrapPayload,
-    pulseWidth: boolean,
-  ): Promise<void> {
-    this.hostCapabilities = { ...bootstrapPayload.hostCapabilities };
-    await this.applyShellState(bootstrapPayload.shellState, pulseWidth);
+  private async applyBootstrapPayload(bootstrapPayload: BootstrapPayload, pulseWidth: boolean): Promise<void> {
+    if (this.destroyed) return;
+    this.bridge.configure(bootstrapPayload, bootstrapPayload.shellState.documentId);
+    this.applyHostCapabilities(bootstrapPayload.hostCapabilities);
+    this.syncPinButton();
+    await this.applyShellState(
+      { ...bootstrapPayload.shellState, revision: bootstrapPayload.revision ?? bootstrapPayload.shellState.revision },
+      pulseWidth,
+    );
   }
 
   private applyHostCapabilities(nextCapabilities: HostCapabilities): void {
     this.hostCapabilities = { ...nextCapabilities };
+    this.diagramManager.setReadOnly(!nextCapabilities.canPersistPreviewEdits);
     this.syncCapabilitySummary();
     this.syncStatus();
   }
@@ -560,79 +563,69 @@ export class PreviewShellApp {
     this.syncStatus();
   }
 
-  private async applyShellState(nextState: ShellState, pulseWidth: boolean): Promise<void> {
-    const previousWidthTier = this.shellState.selectedWidthTierIndex;
-    this.shellState = {
-      ...nextState,
-      widthTiers: Array.isArray(nextState.widthTiers) && nextState.widthTiers.length > 0
-        ? nextState.widthTiers
-        : WIDTH_TIERS,
-    };
-    if (typeof nextState.pinned === "boolean") {
+  private async applyShellState(nextState: Partial<ShellState>, pulseWidth: boolean): Promise<void> {
+    const prev = this.shellState;
+    const next = { ...prev, ...nextState };
+    if (!next.widthTiers?.length) next.widthTiers = WIDTH_TIERS;
+    const changed =
+      next.documentId !== prev.documentId ||
+      next.markdown !== prev.markdown ||
+      next.contentBaseUrl !== prev.contentBaseUrl;
+    if (changed && (this.editing || this.saving)) {
+      this.notice("Finish editing before opening another document.");
+      return;
+    }
+    this.shellState = next;
+    if (nextState.pinned !== undefined) {
       this.pinned = nextState.pinned;
       this.syncPinButton();
     }
-    this.readerState = { kind: "ready" };
-    await this.render(pulseWidth && previousWidthTier !== this.shellState.selectedWidthTierIndex);
+    if (changed) {
+      this.readerState = { kind: "ready" };
+      await this.render();
+      return;
+    }
+    if (next.documentTitle !== prev.documentTitle) this.documentTitleNode.textContent = next.documentTitle;
+    if (next.selectedWidthTierIndex !== prev.selectedWidthTierIndex || next.widthTiers !== prev.widthTiers) {
+      this.syncWidthChrome();
+      if (pulseWidth) this.pulseWidthTransition();
+    }
+    if (next.backgroundMode !== prev.backgroundMode) this.applyBackgroundMode();
   }
 
-  private async render(pulseWidth: boolean): Promise<void> {
-    this.documentTitleNode.textContent = this.shellState.documentTitle;
+  private async render(prepared?: RenderMarkdownResult) {
+    const state = this.shellState;
+    this.documentTitleNode.textContent = state.documentTitle;
     this.syncCapabilitySummary();
     this.syncWidthChrome();
     this.applyBackgroundMode();
     this.syncStatus();
-    if (pulseWidth) {
-      this.pulseWidthTransition();
-    }
-
     this.syncQuietStateView();
-    if (this.shellState.markdown.trim().length === 0) {
-      this.lastSlots = [];
-      this.renderRoot.replaceChildren();
-      this.diagramManager.syncSlots(this.renderRoot, [], this.expandedOverlayNode);
-      this.searchBar.refresh();
-      return;
-    }
-
-    const renderGeneration = ++this.renderGeneration;
-    const stagedRoot = this.createRenderStage(renderGeneration);
-    this.renderRoot.setAttribute("aria-busy", "true");
-
-    const slots = await renderMarkdownDocument(
-      stagedRoot,
-      this.shellState.markdown,
-      this.shellState.backgroundMode,
-      this.shellState.contentBaseUrl ?? null,
-    );
-
-    if (renderGeneration !== this.renderGeneration) {
-      stagedRoot.remove();
-      return;
-    }
-
-    this.lastSlots = slots;
-    this.renderRoot.replaceChildren(...Array.from(stagedRoot.childNodes));
-    this.clearRenderStages(stagedRoot);
-    stagedRoot.remove();
-    this.renderRoot.removeAttribute("aria-busy");
-    this.diagramManager.syncSlots(this.renderRoot, slots, this.expandedOverlayNode);
-    this.searchBar.refresh();
-    this.maintainHotInteractionSurface();
-  }
-
-  private createRenderStage(renderGeneration: number): HTMLElement {
-    return createOffscreenRenderStage(
+    const epoch = ++this.docs.epoch;
+    if (!prepared) await prepareReader(state.markdown);
+    if (this.docs.epoch !== epoch) return;
+    const staged = createOffscreenRenderStage(
       this.container,
       this.renderRoot,
       this.shellNode,
       this.renderStageHost,
-      renderGeneration,
+      epoch,
     );
-  }
-
-  private clearRenderStages(activeStage?: HTMLElement): void {
-    clearOffscreenRenderStages(this.renderStageHost, activeStage);
+    try {
+      const rendered =
+        prepared ?? renderMarkdown(state.markdown, { interactive: true, baseHref: state.contentBaseUrl });
+      staged.innerHTML = rendered.html;
+      if (this.docs.epoch !== epoch) return;
+      this.docs.rendered = rendered;
+      this.lastSlots = rendered.diagramSlots;
+      this.renderRoot.replaceChildren(...Array.from(staged.childNodes));
+      this.diagramManager.setReadOnly(!this.hostCapabilities.canPersistPreviewEdits);
+      this.diagramManager.syncSlots(this.renderRoot, this.lastSlots, this.expandedOverlayNode);
+      this.searchBar.refresh();
+      void highlightCode(this.renderRoot, () => this.docs.epoch === epoch && !this.searchBar.isOpen());
+    } finally {
+      clearOffscreenRenderStages(this.renderStageHost);
+    }
   }
 
   private syncCapabilitySummary(): void {
@@ -644,9 +637,10 @@ export class PreviewShellApp {
   }
 
   private applyBackgroundMode(): void {
-    const isBlack = this.shellState.backgroundMode === "black";
-    document.body.dataset.backgroundMode = isBlack ? "black" : "white";
-    this.diagramManager.setPolarity(isBlack ? "dark" : "light");
+    this.appearance.update(this.currentPolarity(), (next) => {
+      this.diagramManager.setPolarity(next);
+      this.options.onTheme?.(this.shellState.backgroundMode);
+    });
   }
 
   private syncStatus(): void {
@@ -691,12 +685,10 @@ export class PreviewShellApp {
       await this.applyShellState(remoteState, true);
       return;
     }
+    if (this.bridge.session || isTauriRuntime()) return;
     const nextIndex = Math.max(
       0,
-      Math.min(
-        this.shellState.selectedWidthTierIndex + delta,
-        this.shellState.widthTiers.length - 1,
-      ),
+      Math.min(this.shellState.selectedWidthTierIndex + delta, this.shellState.widthTiers.length - 1),
     );
     this.shellState = {
       ...this.shellState,
@@ -715,6 +707,7 @@ export class PreviewShellApp {
       await this.applyShellState(remoteState, false);
       return;
     }
+    if (this.bridge.session || isTauriRuntime()) return;
     this.shellState = {
       ...this.shellState,
       backgroundMode: this.shellState.backgroundMode === "black" ? "white" : "black",
@@ -722,152 +715,13 @@ export class PreviewShellApp {
     this.applyBackgroundMode();
   }
 
-  private async editDiagramSlot(slot: DiagramSlot): Promise<void> {
-    if (this.editing || this.saving) {
-      return;
-    }
-    const blockNode = this.renderRoot
-      .querySelector<HTMLElement>(`.diagram-slot[data-diagram-index="${slot.index}"]`)
-      ?.closest<HTMLElement>(".md-block");
-    if (blockNode) {
-      await this.enterEdit(blockNode);
-    }
-  }
-
-  private async handleDiagramPatch(patch: DiagramSourcePatch): Promise<void> {
-    const edit = diagramPatchToDocumentEdit(this.shellState.markdown, patch);
-    await this.persistDocumentEdit(edit);
-  }
-
-  private async persistDocumentEdit(edit: DocumentEdit): Promise<boolean> {
-    const nextMarkdown = applyDocumentEdit(this.shellState.markdown, edit);
-    const docId = this.shellState.documentId;
-    const fingerprint = this.shellState.fingerprint;
-
-    if (this.bridge.hasEndpoint && docId && fingerprint && this.hostCapabilities.canPersistPreviewEdits) {
-      const result = await this.bridge.saveDocument(docId, fingerprint, edit);
-      if (result) {
-        if (result.status === "saved") {
-          this.transientStatus = null;
-          this.shellState = {
-            ...this.shellState,
-            markdown: nextMarkdown,
-            fingerprint: result.fingerprint ?? fingerprint,
-          };
-          await this.render(false);
-          return true;
-        }
-        this.transientStatus =
-          result.status === "conflict"
-            ? result.message || CONFLICT_SAVE_MESSAGE
-            : result.message || READ_ONLY_SAVE_MESSAGE;
-        this.syncStatus();
-        return false;
-      }
-    }
-
-    this.transientStatus = null;
-    this.shellState = {
-      ...this.shellState,
-      markdown: nextMarkdown,
-    };
-    await this.render(false);
-    return true;
-  }
-
   private scrollByDelta(delta: number): void {
-    if (this.activeScrollFrame) {
-      cancelAnimationFrame(this.activeScrollFrame);
-      this.activeScrollFrame = 0;
-    }
     const current = window.scrollY || document.documentElement.scrollTop || 0;
     const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
     window.scrollTo({
       top: Math.min(maxScroll, Math.max(0, current + delta)),
       behavior: "auto",
     });
-  }
-
-  private async enterEdit(blockNode: HTMLElement): Promise<void> {
-    const startLine = Number.parseInt(blockNode.dataset.startLine || "", 10);
-    const endLine = Number.parseInt(blockNode.dataset.endLine || "", 10);
-    if (!Number.isFinite(startLine) || !Number.isFinite(endLine) || endLine <= startLine) {
-      return;
-    }
-
-    this.editing = true;
-    this.currentEdit = { startLine, endLine };
-    this.transientStatus = null;
-    document.body.classList.add("is-editing");
-    blockNode.classList.add("is-editing");
-    await this.bridge.setEditingState(true);
-    this.syncStatus();
-
-    const originalSource = blockSource(this.shellState.markdown, startLine, endLine);
-    const blockHeight = Math.ceil(blockNode.getBoundingClientRect().height);
-
-    mountInlineBlockEditor({
-      blockNode,
-      startLine,
-      endLine,
-      originalSource,
-      blockHeight,
-      onCancel: () => void this.cancelEdit(),
-      onSave: () => void this.saveEdit(),
-    });
-  }
-
-  private async cancelEdit(): Promise<void> {
-    if (!this.editing || this.saving) {
-      return;
-    }
-    this.editing = false;
-    this.currentEdit = null;
-    this.transientStatus = null;
-    document.body.classList.remove("is-editing");
-    await this.bridge.setEditingState(false);
-    await this.render(false);
-    this.maintainHotInteractionSurface();
-  }
-
-  private async saveEdit(): Promise<void> {
-    if (!this.currentEdit || this.saving) {
-      return;
-    }
-    const textarea = document.getElementById("inline-editor-textarea");
-    if (!(textarea instanceof HTMLTextAreaElement)) {
-      return;
-    }
-
-    const replacementLines = textarea.value.replaceAll("\r\n", "\n").split("\n");
-    const edit: DocumentEdit = {
-      startLine: this.currentEdit.startLine + 1,
-      endLine: this.currentEdit.endLine + 1,
-      lines: replacementLines,
-    };
-
-    this.saving = true;
-    this.transientStatus = null;
-    this.syncStatus();
-
-    try {
-      const ok = await this.persistDocumentEdit(edit);
-      this.saving = false;
-      if (!ok) {
-        return;
-      }
-      this.editing = false;
-      this.currentEdit = null;
-      document.body.classList.remove("is-editing");
-      await this.bridge.setEditingState(false);
-      await this.render(false);
-      this.maintainHotInteractionSurface();
-    } catch (error) {
-      this.saving = false;
-      this.transientStatus =
-        error instanceof Error ? error.message : "Save failed inside the preview shell.";
-      this.syncStatus();
-    }
   }
 }
 

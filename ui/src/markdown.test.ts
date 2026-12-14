@@ -1,16 +1,10 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import basicMd from "../../Tests/Fixtures/Markdown/basic.md?raw";
+import richMd from "../../Tests/Fixtures/Markdown/rich-preview.md?raw";
+import cjkMd from "../../Tests/Fixtures/Markdown/cjk.md?raw";
 import { afterEach, describe, expect, it } from "vitest";
 import { PreviewShellApp } from "./app";
 import { demoBootstrapPayload } from "./fixtures";
 import { renderMarkdown } from "./markdown";
-
-const FIXTURES_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../Tests/Fixtures/Markdown");
-
-function loadMarkdownFixture(name: string): string {
-  return readFileSync(resolve(FIXTURES_DIR, name), "utf8");
-}
 
 let app: PreviewShellApp | null = null;
 const flush = () => new Promise((resolveDone) => setTimeout(resolveDone, 0));
@@ -40,13 +34,7 @@ describe("Migrated macOS renderer fixture and baseHref intents", () => {
   });
 
   it("resolves local relative media and links under baseHref while keeping raw video tags inert", async () => {
-    const md = [
-      "![Pipeline](media/pipeline.svg)",
-      "",
-      "[Notes](./media/notes.txt)",
-      "",
-      "<video></video>",
-    ].join("\n");
+    const md = ["![Pipeline](media/pipeline.svg)", "", "[Notes](./media/notes.txt)", "", "<video></video>"].join("\n");
 
     const { html } = renderMarkdown(md, {
       baseHref: "fastmd-local://doc/",
@@ -63,13 +51,13 @@ describe("Migrated macOS renderer fixture and baseHref intents", () => {
     const img = document.querySelector<HTMLImageElement>('[data-role="render-root"] img');
     const link = document.querySelector<HTMLAnchorElement>('[data-role="render-root"] a');
     expect(img?.getAttribute("src")).toBe("file:///Users/example/Docs/Markdown/media/pipeline.svg");
-    expect(link?.getAttribute("href")).toBe("file:///Users/example/Docs/Markdown/media/notes.txt");
+    expect(link?.hasAttribute("href")).toBe(false);
+    expect(link?.dataset.linkId).toBe("0");
     expect(document.querySelector('[data-role="render-root"] video')).toBeNull();
     expect(document.querySelector('[data-role="render-root"]')?.textContent).toContain("<video></video>");
   });
 
   it("renders basic.md fixture with title, inline code, external link, and Swift code block", async () => {
-    const basicMd = loadMarkdownFixture("basic.md");
     mountFixture(basicMd, { documentTitle: "basic.md" });
     await flush();
 
@@ -77,18 +65,13 @@ describe("Migrated macOS renderer fixture and baseHref intents", () => {
     const root = document.querySelector('[data-role="render-root"]') as HTMLElement;
     expect(root.textContent).toContain("FastMD Smoke Fixture");
     expect(root.querySelector("code")?.textContent).toContain("inline code");
-    expect(root.querySelector('a[href="https://example.com"]')).not.toBeNull();
+    expect(root.querySelector('a[data-link-id="0"]')).not.toBeNull();
     expect(root.textContent).toContain('print("FastMD")');
   });
 
   it("renders rich-preview.md fixture with tier 3 width, KaTeX, task lists, footnotes, inert raw HTML, diagram slots, and inline edit", async () => {
-    const richMd = loadMarkdownFixture("rich-preview.md");
     const rendered = renderMarkdown(richMd);
-    expect(rendered.diagramSlots.map((slot) => slot.lang)).toEqual([
-      "mermaid",
-      "mermaid",
-      "mermaid",
-    ]);
+    expect(rendered.diagramSlots.map((slot) => slot.lang)).toEqual(["mermaid", "mermaid", "mermaid"]);
 
     mountFixture(richMd, {
       documentTitle: "rich-preview.md",
@@ -96,7 +79,7 @@ describe("Migrated macOS renderer fixture and baseHref intents", () => {
     });
     await flush();
 
-    expect(document.querySelector("#width-label")?.textContent).toBe("← 4/4 →");
+    expect(document.querySelector("#width-label")?.textContent).toBe("4/4");
     expect((document.querySelector(".shell") as HTMLElement)?.dataset.widthTierPx).toBe("1920");
 
     const root = document.querySelector('[data-role="render-root"]') as HTMLElement;
@@ -116,7 +99,6 @@ describe("Migrated macOS renderer fixture and baseHref intents", () => {
   });
 
   it("preserves UTF-8 CJK text and default width tiers from cjk.md fixture", async () => {
-    const cjkMd = loadMarkdownFixture("cjk.md");
     mountFixture(cjkMd, { documentTitle: "cjk.md" });
     await flush();
 

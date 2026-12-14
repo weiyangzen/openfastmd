@@ -2,8 +2,29 @@ import MarkdownIt from 'markdown-it';
 import markdownItFootnote from 'markdown-it-footnote';
 import markdownItTaskLists from 'markdown-it-task-lists';
 import type { DiagramFenceLang } from '@fastmd/diagram-port';
-import { hljs } from './highlight.ts';
-import { katexMathPlugin } from './math.ts';
+import type { hljs as Engine } from './highlight.ts';
+let hljs: typeof Engine;
+export function installHighlight(runtime: typeof Engine) {
+  hljs = runtime;
+}
+export async function prepareReader(source: string) {
+  if (/[$]|\\[[(]/.test(source)) await prepareMath();
+}
+export async function highlightCode(root: HTMLElement, valid: () => boolean) {
+  const nodes = root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]');
+  if (!nodes.length) return;
+  const { hljs: runtime } = await import('./highlight.ts');
+  for (const el of nodes) {
+    if (!valid() || !root.contains(el)) return;
+    const lang = Array.from(el.classList)
+      .find((n) => n.startsWith('language-'))
+      ?.slice(9);
+    if (!lang || !runtime.getLanguage(lang) || el.children.length) continue;
+    const source = el.textContent ?? '';
+    if (source.length <= 32768) el.innerHTML = runtime.highlight(source, { language: lang }).value;
+  }
+}
+import { katexMathPlugin, prepareMath } from './math.ts';
 
 export interface DiagramSlot {
   index: number;
@@ -14,11 +35,13 @@ export interface DiagramSlot {
 }
 
 export interface RenderMarkdownOptions {
+  interactive?: boolean;
   baseHref?: string | null;
 }
 
 export interface RenderMarkdownResult {
   html: string;
+  links: string[];
   diagramSlots: DiagramSlot[];
 }
 
@@ -28,8 +51,9 @@ interface BlockMeta {
   endLine: number;
 }
 
-interface RenderEnv {
+interface RenderEnv extends RenderMarkdownOptions {
   baseHref?: string | null;
+  links: string[];
   diagramSlots: DiagramSlot[];
 }
 
@@ -122,6 +146,7 @@ function createSharedMarkdownIt(): MarkdownIt {
     linkify: true,
     typographer: true,
     highlight(source: string, language: string) {
+      if (!hljs) return instance.utils.escapeHtml(source);
       if (language && hljs.getLanguage(language)) {
         try {
           return hljs.highlight(source, { language }).value;
@@ -138,6 +163,8 @@ function createSharedMarkdownIt(): MarkdownIt {
     },
   });
 
+  // Preserve percent escapes until the host has validated the original relative path.
+  instance.normalizeLink = (url) => url;
   instance.use(markdownItFootnote);
   instance.use(markdownItTaskLists, {
     enabled: true,
@@ -181,21 +208,7 @@ function createSharedMarkdownIt(): MarkdownIt {
     const blockMeta = token.meta?.fastmdBlock as BlockMeta | undefined;
 
     if (info === 'mermaid' || info === 'mallard') {
-      const slots = env?.diagramSlots ?? [];
-      const slotIndex = slots.length;
-      const startLine = Array.isArray(token.map) ? token.map[0] + 1 : 1;
-      const endLine = Array.isArray(token.map) ? token.map[1] : startLine + 1;
-      const content = String(token.content || '');
-      const source = content.endsWith('\n') ? content.slice(0, -1) : content;
-
-      slots.push({
-        index: slotIndex,
-        lang: info,
-        source,
-        startLine,
-        endLine,
-      });
-
+      const slotIndex = token.meta.fenceIndex;
       return wrapBlockSection(
         blockMeta,
         `<div class="diagram-slot" data-diagram-index="${slotIndex}" data-diagram-lang="${info}"></div>`,
@@ -229,17 +242,26 @@ function createSharedMarkdownIt(): MarkdownIt {
     if (src !== null && env?.baseHref) {
       token.attrSet('src', resolveLocalHref(src, env.baseHref));
     }
-    return defaultImage ? defaultImage(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
+    return defaultImage
+      ? defaultImage(tokens, index, options, env, self)
+      : self.renderToken(tokens, index, options);
   };
 
   const defaultLinkOpen = instance.renderer.rules.link_open?.bind(instance.renderer);
   instance.renderer.rules.link_open = (tokens, index, options, env: RenderEnv, self) => {
     const token = tokens[index];
     const href = token.attrGet('href');
-    if (href !== null && env?.baseHref) {
+    if (href !== null && env?.interactive) {
+      token.attrSet('data-link-id', String(env.links.push(href) - 1));
+      token.attrSet('role', 'link');
+      token.attrSet('tabindex', '0');
+      token.attrs = token.attrs?.filter(([name]) => name !== 'href') ?? null;
+    } else if (href !== null && env?.baseHref) {
       token.attrSet('href', resolveLocalHref(href, env.baseHref));
     }
-    return defaultLinkOpen ? defaultLinkOpen(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
+    return defaultLinkOpen
+      ? defaultLinkOpen(tokens, index, options, env, self)
+      : self.renderToken(tokens, index, options);
   };
 
   return instance;
@@ -247,26 +269,57 @@ function createSharedMarkdownIt(): MarkdownIt {
 
 const sharedMarkdownIt = createSharedMarkdownIt();
 
-/**
- * Single shared Markdown rendering pipeline (`html: false`, KaTeX, highlight.js, footnotes,
- * task lists, local media under `baseHref`, and empty `mermaid`/`mallard` diagram slots).
- */
-export function renderMarkdown(
-  md: string,
-  options: RenderMarkdownOptions = {},
-): RenderMarkdownResult {
-  const normalized = String(md ?? '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-  const env: RenderEnv = {
-    baseHref: options.baseHref ?? null,
-    diagramSlots: [],
-  };
+export function tokenizeMarkdown(md: string, options: RenderMarkdownOptions = {}) {
+  const env: RenderEnv = { ...options, links: [], diagramSlots: [] };
+  const tokens = sharedMarkdownIt.parse(String(md ?? '').replace(/\r\n?/g, '\n'), env);
+  assignBlockMetadata(tokens);
+  const ids = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const [i, token] of tokens.entries()) {
+    if (token.type === 'heading_open') {
+      const inline = tokens[i + 1];
+      const plain =
+        inline?.children?.map((child) => (child.type === 'softbreak' ? ' ' : child.content)).join('') ??
+        inline?.content ??
+        '';
+      const base =
+        plain
+          .normalize()
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
+          .trim()
+          .replace(/\s+/g, '-') || 'section';
+      let serial = counts.get(base) ?? 1;
+      let slug = base;
+      while (ids.has(slug)) slug = base + '-' + ++serial;
+      counts.set(base, serial);
+      ids.add(slug);
+      token.attrSet('id', 'fm-heading-' + slug);
+    }
+    if (token.type !== 'fence') continue;
+    const lang = token.info.trim();
+    if (lang !== 'mermaid' && lang !== 'mallard') continue;
+    const index = env.diagramSlots.length;
+    token.meta.fenceIndex = index;
+    env.diagramSlots.push(
+      Object.freeze({
+        index,
+        lang,
+        source: token.content.replace(/\n$/, ''),
+        startLine: (token.map?.[0] ?? 0) + 1,
+        endLine: token.map?.[1] ?? 1,
+      }),
+    );
+  }
+  return { tokens, env, diagramSlots: env.diagramSlots };
+}
 
-  const tokens = sharedMarkdownIt.parse(normalized, env);
-  assignBlockMetadata(tokens as any[]);
+export function extractDiagramFenceInventory(md: string): readonly DiagramSlot[] {
+  return Object.freeze(tokenizeMarkdown(md).diagramSlots);
+}
+
+export function renderMarkdown(md: string, options: RenderMarkdownOptions = {}): RenderMarkdownResult {
+  const { tokens, env, diagramSlots } = tokenizeMarkdown(md, options);
   const html = sharedMarkdownIt.renderer.render(tokens, sharedMarkdownIt.options, env);
-
-  return {
-    html,
-    diagramSlots: env.diagramSlots,
-  };
+  return { html, diagramSlots, links: env.links };
 }

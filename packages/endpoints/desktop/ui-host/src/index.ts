@@ -1,15 +1,8 @@
-export type { HostCapability, HostClient } from './capabilities.ts';
-export { createHostClient, HOST_CAPABILITIES } from './capabilities.ts';
-
-export type {
-  DiagramSlot,
-  RenderMarkdownOptions,
-  RenderMarkdownResult,
-} from './markdown.ts';
-export {
-  blockSource,
-  escapeHtml,
-  renderMarkdown,
-  resolveLocalHref,
-  sourceLines,
-} from './markdown.ts';
+// The synchronous library entry keeps full fidelity for callers without a DOM.
+import katex from 'katex';
+import { hljs } from './highlight.ts';
+import { installMath } from './math.ts';
+import { installHighlight } from './markdown.ts';
+installMath(katex);
+installHighlight(hljs);
+export * from './reader.ts';

@@ -74,6 +74,7 @@ export interface CreateHistoryOptions {
   client?: HistoryClientLike | null;
   exists?: (documentId: string) => boolean | Promise<boolean>;
   maxEntries?: number;
+  sessionOnly?:boolean;
 }
 
 export interface HistoryController {

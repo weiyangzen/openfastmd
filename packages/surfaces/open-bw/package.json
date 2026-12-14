@@ -12,6 +12,7 @@
   "dependencies": {
     "@fastmd/diagram-port": "*",
     "@mallard/canvas-contract": "*",
+    "@mallard/scene": "*",
     "@mallard/core": "*",
     "@mallard/envelope": "*",
     "@mallard/render-bw": "*",

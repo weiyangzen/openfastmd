@@ -5,17 +5,26 @@ import type {
   Fingerprint,
   Polarity,
   SaveStatus,
+  ReaderHost,
+  ShellSession,
 } from "@fastmd/diagram-port";
 import type { BridgeEndpoint } from "@fastmd/diagram-port/bridge";
 import type { HostClient } from "@fastmd/ui-host";
 
 export type BackgroundMode = "white" | "black";
-export type PlatformId = "macos" | "windows" | "ubuntu" | "web" | "shell";
+export type PlatformId = "macos" | "windows" | "ubuntu" | "web" | "android" | "ios" | "shell";
 export type RuntimeMode = "desktop" | "fallback";
 export type CloseReason = "escape" | "focus-lost" | "outside-click" | "app-switch" | string;
 
 export interface ShellState {
+  sessionId?: string;
+  seq?: number;
+  revision?: number;
   documentId?: string | null;
+  writable?: boolean;
+  grantRef?: string;
+  contentDigest?: string;
+  canPromptWrite?: boolean;
   documentTitle: string;
   markdown: string;
   fingerprint?: Fingerprint | null;
@@ -37,7 +46,7 @@ export interface HostCapabilities {
   windowDragSupported?: boolean;
 }
 
-export interface BootstrapPayload {
+export interface BootstrapPayload extends Partial<ShellSession> {
   shellState: ShellState;
   hostCapabilities: HostCapabilities;
 }
@@ -60,6 +69,16 @@ export interface ShellMountOptions {
   surface?: DiagramSurfacePort | null;
   exists?: (documentId: string) => boolean | Promise<boolean>;
   onCloseRequested?: (reason: CloseReason) => void;
+  hostSurface?: "desktop" | "mobile" | "web";
+  prepareFirst?: (surface: DiagramSurfacePort, fence: DiagramSlotDescriptor, signal: AbortSignal) => void;
+  bindReader?: (surface: DiagramSurfacePort, host: ReaderHost) => () => void;
+  onDocumentCommit?: (state: ShellState) => void | Promise<void>;
+  onHistory?: (id: string) => Promise<void>;
+  onTheme?: (theme: BackgroundMode) => void;
+  resolveNested?: (href: string, sourceId: string, signal: AbortSignal) => Promise<ShellState>;
+  restoreDocument?: (documentId: string, signal: AbortSignal) => Promise<ShellState>;
+  promptDirty?: () => Promise<"save" | "discard" | "cancel">;
+  saveCopy?: ReaderHost["saveCopy"];
   onPinChange?: (pinned: boolean) => void;
 }
 

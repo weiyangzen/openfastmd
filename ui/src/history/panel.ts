@@ -28,6 +28,7 @@ export function renderHistoryPanelMarkup(): string {
 
 export interface HistoryPanelOptions {
   container: HTMLElement;
+  sessionOnly?:boolean;
   client?: HistoryClientLike | null;
   exists?: (documentId: string) => boolean | Promise<boolean>;
   onOpenEntry?: (entry: HistoryEntry, documentId: string) => void | Promise<void>;
@@ -103,6 +104,7 @@ export class HistoryPanelController {
 
     this.history = createHistory({
       client: options.client ?? null,
+      sessionOnly:options.sessionOnly,
       exists: options.exists,
     });
 

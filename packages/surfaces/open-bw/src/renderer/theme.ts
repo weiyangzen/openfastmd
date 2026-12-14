@@ -95,7 +95,7 @@ export function wrapMonochromeContainer(
     'padding:8px',
     'overflow:auto',
   ].join(';');
-  const kindAttr = opts.kind ? ` data-fastmd-kind="${escapeHtml(opts.kind)}"` : '';
+  const kindAttr = opts.kind ? ` data-fastmd-kind="${escapeHtml(opts.kind)}" data-mallard-kind="${escapeHtml(opts.kind)}"` : '';
   return (
     `<div class="fastmd-open-bw-surface" data-fastmd-edition="open" ` +
     `data-fastmd-color-mode="monochrome-bw" data-fastmd-polarity="${pal.polarity}" ` +

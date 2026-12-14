@@ -1,0 +1,253 @@
+import type { DiagramSurfacePort, ReaderHost, ReadSnapshot } from "@fastmd/diagram-port";
+import type { ShellMountOptions } from "./types";
+import type { HostSurface } from "./reader-chrome/toolbar";
+
+const tokens = new Set(
+  "page-bg paper-pattern ink muted prose-font heading-font mono-font heading-ink quote-border code-surface table-header katex-accent link-ink selection focus".split(
+    " ",
+  ),
+);
+function validToken(key: string, value: string) {
+  if (typeof value !== "string" || !key.startsWith("--fm-doc-") || !tokens.has(key.slice(9)) || value.length > 256)
+    return false;
+  if (key.endsWith("-font")) return /^[a-z0-9 ,"'-]+$/i.test(value);
+  if (key.endsWith("-pattern")) return /^(none|dots|grid|grain|lines)$/.test(value);
+  return /^#[a-f0-9]{6}$/i.test(value);
+}
+
+export class ChromeStore {
+  pinned = false;
+  pending = false;
+  private more: HTMLDetailsElement;
+  readonly actions: HTMLElement;
+  private toolbar: HTMLElement;
+  private media?: MediaQueryList;
+  private abort = new AbortController();
+  private cleanup?: () => void;
+  private applied: string[] = [];
+  private drawer?: HTMLDialogElement;
+  private previous?: HTMLButtonElement;
+  private next?: HTMLButtonElement;
+  constructor(toolbar: HTMLElement, surface: HostSurface) {
+    this.toolbar = toolbar;
+    this.more = toolbar.querySelector("details")!;
+    this.actions = this.more.querySelector(".reader-actions")!;
+    this.previous = toolbar.querySelector("[data-action=back]") ?? undefined;
+    this.next = toolbar.querySelector("[data-action=forward]") ?? undefined;
+    const row = toolbar.querySelector(".toolbar-actions")!;
+    const find = row.querySelector("[data-action=search-toggle]")!;
+    const pin = row.querySelector("[data-action=pin-toggle]");
+    const width = row.querySelector("[data-group=width]");
+    const theme = row.querySelector("[data-action=theme-toggle]")!;
+    const history = row.querySelector("[data-action=history-toggle]")!;
+    this.media = window.matchMedia?.(
+      surface === "desktop" ? "(max-width: 630px)" : "(max-width: 767px), (pointer: coarse)",
+    );
+    const layout = () => {
+      const compact = surface === "mobile" || this.media?.matches;
+      if (surface === "web") {
+        this.previous!.textContent = compact ? "←" : "Back";
+        this.next!.textContent = compact ? "→" : "Forward";
+      }
+      if (compact) {
+        this.actions.prepend(theme, history);
+        if (width) this.actions.prepend(width);
+      } else {
+        if (width) row.insertBefore(width, find);
+        row.insertBefore(theme, find);
+        row.insertBefore(history, pin ?? this.more);
+      }
+      this.refresh();
+    };
+    if (surface !== "desktop") {
+      const size = document.createElement("button");
+      size.type = "button";
+      size.textContent = "Text size";
+      let step = 0;
+      size.onclick = () => {
+        step = (step + 1) % 4;
+        toolbar.parentElement?.style.setProperty("--reading-size", 14 + step * 2 + "px");
+        size.textContent = "Text size · " + (14 + step * 2);
+      };
+      this.actions.append(size);
+    }
+    this.media?.addEventListener?.("change", layout, { signal: this.abort.signal });
+    this.actions.addEventListener(
+      "click",
+      (e) => {
+        if ((e.target as Element)?.closest("button")) this.more.open = false;
+      },
+      { signal: this.abort.signal },
+    );
+    layout();
+  }
+  refresh() {
+    this.more.hidden = !this.actions.children.length;
+  }
+  setDirections(back: boolean, forward: boolean, busy = false) {
+    if (this.previous) this.previous.disabled = busy || !back;
+    if (this.next) this.next.disabled = busy || !forward;
+  }
+  closeOverlay() {
+    if (this.drawer) {
+      this.drawer.close();
+      return true;
+    }
+    if (!this.more.open) return false;
+    this.more.open = false;
+    return true;
+  }
+  bind(
+    surface: DiagramSurfacePort | null,
+    binder: ShellMountOptions["bindReader"],
+    snapshot: () => ReadSnapshot,
+    save: ReaderHost["saveCopy"],
+    notice: (message: string) => void,
+  ) {
+    this.cleanup?.();
+    this.cleanup = undefined;
+    if (!surface || !binder) return;
+    const controller = new AbortController();
+    const ids = new Set<string>();
+    const disposals = new Set<() => void>();
+    const shell = this.toolbar.parentElement!;
+    let stylesheet: HTMLStyleElement | undefined;
+    const removeTokens = () => {
+      for (const key of this.applied) shell.style.removeProperty(key);
+      this.applied = [];
+      delete shell.dataset.paper;
+    };
+    const unbind = binder(surface, {
+      snapshot,
+      register: (action) => {
+        if (controller.signal.aborted || !action.id || !action.label || ids.has(action.id))
+          throw Error("Invalid action");
+        ids.add(action.id);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = action.label;
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const result = await action.run(controller.signal);
+            if (!controller.signal.aborted && result.ok === false && result.code !== "cancelled")
+              notice("Action unavailable.");
+          } catch {
+            if (!controller.signal.aborted) notice("Action failed.");
+          } finally {
+            button.disabled = false;
+          }
+        };
+        this.actions.append(button);
+        this.refresh();
+        const off = () => {
+          ids.delete(action.id);
+          button.remove();
+          disposals.delete(off);
+          this.refresh();
+        };
+        disposals.add(off);
+        return off;
+      },
+      choose: (search, signal) =>
+        new Promise((resolve) => {
+          if (this.drawer || signal.aborted || controller.signal.aborted)
+            return resolve({ ok: false, code: "cancelled" });
+          const dialog = (this.drawer = document.createElement("dialog"));
+          const input = document.createElement("input"),
+            list = document.createElement("div"),
+            cancel = document.createElement("button");
+          input.type = "search";
+          input.maxLength = 64;
+          input.setAttribute("aria-label", "Filter choices");
+          cancel.textContent = "Cancel";
+          const close = () => dialog.close();
+          cancel.onclick = close;
+          const render = () => {
+            const rows = search(input.value.slice(0, 64), 32).slice(0, 32);
+            list.replaceChildren(
+              ...rows.map((row) => {
+                const button = document.createElement("button");
+                button.textContent = row.label;
+                button.onclick = () => {
+                  resolve({ ok: true, value: row.id });
+                  close();
+                };
+                return button;
+              }),
+            );
+          };
+          dialog.onclose = () => {
+            signal.removeEventListener("abort", close);
+            controller.signal.removeEventListener("abort", close);
+            dialog.remove();
+            this.drawer = undefined;
+            resolve({ ok: false, code: "cancelled" });
+          };
+          signal.addEventListener("abort", close);
+          controller.signal.addEventListener("abort", close);
+          input.oninput = render;
+          dialog.append(input, list, cancel);
+          render();
+          shell.append(dialog);
+          dialog.showModal();
+        }),
+      applyTokens: (values) => {
+        const pairs = Object.entries(values);
+        if (controller.signal.aborted || pairs.some(([k, v]) => !validToken(k, v)))
+          throw Error("Invalid reader tokens");
+        removeTokens();
+        if (!pairs.length) return;
+        if (!stylesheet) {
+          stylesheet = document.createElement("style");
+          stylesheet.textContent = `
+            .shell[data-paper] .shell-workspace {background-color:var(--fm-doc-page-bg)}
+            .shell[data-paper] .render-root {
+              color:var(--fm-doc-ink);background:var(--fm-doc-page-bg);font-family:var(--fm-doc-prose-font);
+              --font-code:var(--fm-doc-mono-font);--muted:var(--fm-doc-muted);--code-bg:var(--fm-doc-code-surface);
+            }
+            .shell[data-paper] .render-root :is(h1,h2,h3,h4,h5,h6) {
+              font-family:var(--fm-doc-heading-font);color:var(--fm-doc-heading-ink)
+            }
+            .shell[data-paper] .render-root blockquote {border-inline-start:3px solid var(--fm-doc-quote-border)}
+            .shell[data-paper] .render-root th {background:var(--fm-doc-table-header)}
+            .shell[data-paper] .render-root .katex .tag {color:var(--fm-doc-katex-accent)}
+            .shell[data-paper] .render-root a {color:var(--fm-doc-link-ink);text-decoration:underline}
+            .shell[data-paper] .render-root ::selection {background:var(--fm-doc-selection);color:var(--fm-doc-ink)}
+            .shell[data-paper] .render-root :focus-visible {outline:2px solid var(--fm-doc-focus)}
+            @media screen and (forced-colors:none){
+              .shell:is([data-paper=dots],[data-paper=grain]) .shell-workspace {
+                background-image:radial-gradient(currentColor .4px,transparent .6px);background-size:12px 12px
+              }
+              .shell:is([data-paper=lines],[data-paper=grid]) .shell-workspace {
+                background-image:linear-gradient(var(--fm-doc-muted) .4px,transparent .6px);background-size:20px 20px
+              }
+            }`;
+          shell.append(stylesheet);
+        }
+        for (const [k, v] of pairs) {
+          shell.style.setProperty(k, v);
+          this.applied.push(k);
+        }
+        shell.dataset.paper = values["--fm-doc-paper-pattern"] ?? "none";
+      },
+      saveCopy: (file, revision, signal) => {
+        if (controller.signal.aborted || signal.aborted || snapshot().revision !== revision)
+          return Promise.resolve({ ok: false, code: "stale" });
+        if (file.bytes.length > 33554432) return Promise.resolve({ ok: false, code: "tooLarge" });
+        return save(file, revision, signal);
+      },
+    });
+    this.cleanup = () => {
+      controller.abort();
+      unbind();
+      stylesheet?.remove();
+      for (const off of disposals) off();
+      removeTokens();
+    };
+  }
+  dispose() {
+    this.cleanup?.();
+    this.abort.abort();
+  }
+}

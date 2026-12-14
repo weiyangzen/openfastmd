@@ -1,31 +1,30 @@
-import mermaid from 'mermaid';
-import type { DiagramSurfacePort } from '@fastmd/diagram-port';
+export { bindReader } from './index.ts';
+import type { DiagramFenceSpec, DiagramSurfacePort } from '@fastmd/diagram-port';
 import type { MermaidLike } from '@mallard/render-bw';
+import { createTaskLane } from './task_lane.ts';
 import { createOpenEdition } from './index.ts';
 
-let mermaidInitialized = false;
-
+// The upstream runtime owns process-global configuration. Serialize each init/render pair.
+let lane = Promise.resolve();
 function createBrowserMermaidAdapter(): MermaidLike {
+  let config: Record<string, unknown> = {};
   return {
-    initialize(config: Record<string, unknown>) {
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        ...config,
-      });
-      mermaidInitialized = true;
+    initialize(next) {
+      config = next;
     },
-    async render(id: string, text: string): Promise<{ svg: string }> {
-      if (!mermaidInitialized) {
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: 'base',
-        });
-        mermaidInitialized = true;
-      }
-      const rendered = await mermaid.render(id, text);
-      return { svg: rendered.svg };
+    render(id, text) {
+      const params = config;
+      const result = lane.then(async () => {
+        const { default: runtime } = await import('mermaid');
+        runtime.initialize({ ...params, startOnLoad: false, securityLevel: 'strict' });
+        const { svg } = await runtime.render(id, text);
+        return { svg };
+      });
+      lane = result.then(
+        () => {},
+        () => {},
+      );
+      return result;
     },
   };
 }
@@ -33,9 +32,18 @@ function createBrowserMermaidAdapter(): MermaidLike {
 /** Browser / WebView entrypoint invoked by the shared `ui/` build when wired for the open bundle. */
 export function createWiredSurface(doc?: unknown): DiagramSurfacePort {
   const targetDoc = doc ?? (typeof document !== 'undefined' ? document : undefined);
-  return createOpenEdition({
+  const taskLane = createTaskLane();
+  const { surface } = createOpenEdition({
     mermaid: createBrowserMermaidAdapter(),
     document: targetDoc,
+    taskLane,
     readOnly: true,
-  }).surface;
+  });
+  if (taskLane) lanes.set(surface, taskLane);
+  return surface;
+}
+
+const lanes = new WeakMap<DiagramSurfacePort, NonNullable<ReturnType<typeof createTaskLane>>>();
+export function prepareFirst(surface: DiagramSurfacePort, fence: DiagramFenceSpec, signal: AbortSignal) {
+  lanes.get(surface)?.prepare(fence, signal);
 }

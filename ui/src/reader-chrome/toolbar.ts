@@ -1,32 +1,35 @@
-import {
-  applySearchHighlights,
-  clearSearchHighlights,
-  formatSearchCount,
-  setActiveSearchMatch,
-} from "./search";
+import { applySearchHighlights, clearSearchHighlights, formatSearchCount, setActiveSearchMatch } from "./search";
 
-export function renderReaderToolbarMarkup(): string {
+export type HostSurface = "desktop" | "mobile" | "web";
+export function renderReaderToolbarMarkup(surface: HostSurface = "desktop"): string {
+  const desktop = surface === "desktop";
+  const action = (name: string, text: string, label: string, attrs = "") =>
+    `<button type="button" class="chrome-action-btn" data-action="${name}" aria-label="${label}" title="${label}" ${attrs}>${text}</button>`;
   return `
     <header class="toolbar" data-role="toolbar">
+      ${desktop ? "" : `<nav aria-label="Document navigation">${action("back", "←", "Back", "disabled")}${action("forward", "→", "Forward", "disabled")}</nav>`}
       <div class="toolbar-title">
-        <span class="eyebrow">FastMD Preview</span>
         <strong data-role="doc-title"></strong>
-        <span class="toolbar-caption" data-role="capability-summary"></span>
+        <span class="toolbar-caption" data-role="capability-summary" hidden></span>
       </div>
       <div class="toolbar-actions" aria-label="Preview controls">
-        <span class="hint-chip">
-          <button type="button" class="hint-chip-control" data-no-window-drag="true" data-action="width-prev" aria-label="Previous width tier" title="Previous width tier">←</button>
-          <span id="width-label" class="hint-item hint-item-width" data-role="width-label">← 1/4 →</span>
-          <button type="button" class="hint-chip-control" data-no-window-drag="true" data-action="width-next" aria-label="Next width tier" title="Next width tier">→</button>
-          <span class="hint-separator" aria-hidden="true"></span>
-          <button type="button" class="hint-item hint-item-button" data-no-window-drag="true" data-action="theme-toggle" aria-label="Toggle white or black reading mode" title="Toggle reading mode">
-            <span class="hint-icon hint-icon-theme" aria-hidden="true"></span>
-            <span class="hint-text">Tab</span>
-          </button>
-        </span>
-        <button type="button" class="chrome-action-btn" data-no-window-drag="true" data-action="search-toggle" aria-expanded="false" aria-label="Search in document" title="Search in document (⌘F)">Search</button>
-        <button type="button" class="chrome-action-btn" data-no-window-drag="true" data-action="history-toggle" aria-expanded="false" aria-label="Toggle local history" title="Toggle local history">History</button>
-        <button type="button" class="pin-toggle" data-no-window-drag="true" data-pin-control="true" data-action="pin-toggle" aria-pressed="false" aria-label="Pin preview window" title="Pin preview window">Pin</button>
+        ${
+          desktop
+            ? `<span class="hint-chip" data-group="width">
+          ${action("width-prev", "←", "Previous width tier")}
+          <span id="width-label" class="hint-item hint-item-width" data-role="width-label">1/4</span>
+          ${action("width-next", "→", "Next width tier")}
+        </span>`
+            : ""
+        }
+        ${action("theme-toggle", "Theme", "Toggle reading mode")}
+        ${action("search-toggle", "Find", "Search in document", 'aria-expanded="false"')}
+        ${action("history-toggle", "History", "Local history", 'aria-expanded="false"')}
+        ${desktop ? action("pin-toggle", "Pin", "Pin preview window", 'aria-pressed="false" data-pin-control="true"') : ""}
+        <details class="reader-more" hidden>
+          <summary class="chrome-action-btn">More</summary>
+          <div class="reader-actions"></div>
+        </details>
       </div>
     </header>
     <section class="reader-search-bar" data-role="reader-search-bar" hidden>
@@ -128,8 +131,8 @@ export class DocumentSearchController {
       if (typeof query === "string") {
         this.inputNode.value = query;
       }
-      this.runSearch(0);
-      this.inputNode.focus();
+      if (this.inputNode.value) this.runSearch(0);
+      this.inputNode.focus({ preventScroll: true });
       this.inputNode.select?.();
     } else {
       this.inputNode.value = "";
@@ -157,9 +160,9 @@ export class DocumentSearchController {
   }
 
   clear(): void {
+    if (this.matches.length) clearSearchHighlights(this.getRenderRoot());
     this.matches = [];
     this.activeIndex = -1;
-    clearSearchHighlights(this.getRenderRoot());
     this.syncControls();
   }
 
@@ -175,8 +178,7 @@ export class DocumentSearchController {
   private runSearch(preferredIndex: number): void {
     const root = this.getRenderRoot();
     this.matches = applySearchHighlights(root, this.inputNode.value);
-    this.activeIndex =
-      this.matches.length > 0 ? setActiveSearchMatch(this.matches, preferredIndex) : -1;
+    this.activeIndex = this.matches.length > 0 ? setActiveSearchMatch(this.matches, preferredIndex) : -1;
     this.syncControls();
   }
 

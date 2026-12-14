@@ -43,12 +43,22 @@ export interface DiagramSourcePatch {
 
 export interface DiagramFenceInput {
   fence: DiagramFenceSpec;
+  chromeOwner?: 'host';
+  signal?: AbortSignal;
+  scene?: unknown;
+  view?: DualViewMode;
+  /** Return false from a bounded detached build step to yield to the frame ledger. */
+  stage?: (work: () => void | false) => Promise<void>;
   polarity?: Polarity;
   onPatch?: (patch: DiagramSourcePatch) => void;
 }
 
 export interface DiagramSurfaceMountHandle {
   diagnostics: Diagnostic[];
+  readonly views?: readonly DualViewMode[];
+  readonly scene?: unknown;
+  readonly sceneBytes?: number;
+  setView?(mode: DualViewMode): void | Promise<void>;
   dispose(): void;
 }
 
@@ -57,7 +67,58 @@ export interface ExpandedCanvasHandle extends DiagramSurfaceMountHandle {
   selectCell(rowId: string, colId: string): LinkageEvent[];
 }
 
+export type ActionFailure =
+  'cancelled' | 'stale' | 'invalid' | 'tooLarge' | 'unavailable' | 'conflict' | 'denied' | 'io';
+export type ActionResult<T> = { ok: true; value: T } | { ok: false; code: ActionFailure };
+export type ReadSnapshot = Readonly<{
+  documentKey: string;
+  revision: number;
+  displayName: string;
+  markdown: string;
+  polarity: Polarity;
+  fences: readonly Readonly<DiagramFenceSpec>[];
+}>;
+export type Appearance = Readonly<{
+  id: string;
+  polarity: Polarity;
+  tokens: Readonly<Record<string, string>>;
+}>;
+export type OutputFile = Readonly<{
+  suggestedName: string;
+  mediaType: string;
+  bytes: Uint8Array;
+}>;
+export type DocumentSkinContribution = Readonly<{
+  search(query: string, limit: number): readonly Readonly<{ id: string; label: string }>[];
+  current(): Appearance;
+  select(id: string, polarity: Polarity): ActionResult<Appearance>;
+  subscribe(listener: (next: Appearance) => void): () => void;
+}>;
+export type OfflineExportContribution = (
+  doc: ReadSnapshot,
+  signal: AbortSignal,
+) => Promise<ActionResult<OutputFile>>;
+
+export interface ReaderHost {
+  snapshot(): ReadSnapshot;
+  register(
+    action: Readonly<{
+      id: string;
+      label: string;
+      run(signal: AbortSignal): Promise<ActionResult<void>>;
+    }>,
+  ): () => void;
+  choose(
+    search: (query: string, limit: number) => readonly Readonly<{ id: string; label: string }>[],
+    signal: AbortSignal,
+  ): Promise<ActionResult<string>>;
+  applyTokens(values: Readonly<Record<string, string>>): void;
+  saveCopy(file: OutputFile, revision: number, signal: AbortSignal): Promise<ActionResult<void>>;
+}
+
 export interface DiagramSurfacePort {
+  readonly documentSkin?: DocumentSkinContribution;
+  readonly exportOfflineHtml?: OfflineExportContribution;
   edition: EditionKind;
   colorMode: ColorMode;
   supportsInteractiveCanvas: boolean;

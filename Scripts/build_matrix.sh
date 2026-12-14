@@ -152,9 +152,11 @@ missing_prereqs() {
 webbundle() {
   local wiring="$FM_ROOT/packages/edition-wiring"
   [[ $FASTMD_EDITION == open ]] || wiring="$FM_ROOT/closed/edition"
-  [[ -d $wiring ]] || wiring=""
+  [[ -d $wiring ]] || { echo "Missing edition wiring" >&2; return 1; }
+  local mode=production
+  [[ $FASTMD_HOST != web ]] || mode=web
   fm_step "$FASTMD_CELL_ID: WebBundle for $FASTMD_HOST -> ${1#"$FM_ROOT"/}"
-  FASTMD_WIRING_ENTRY=$wiring npm --prefix "$FM_ROOT/ui" run build -- --outDir "$1" --emptyOutDir
+  FASTMD_WIRING_ENTRY=$wiring npm --prefix "$FM_ROOT/ui" run build -- --mode "$mode" --outDir "$1" --emptyOutDir
 }
 
 xcode_args() { local a; while IFS= read -r a; do [[ -z $a ]] || printf '%s\n' "$a"; done <"$1/xcodebuild.args"; }

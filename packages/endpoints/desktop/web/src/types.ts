@@ -17,6 +17,7 @@ export interface BrowserFileLike {
   readonly size: number;
   readonly lastModified?: number;
   text(): Promise<string>;
+  arrayBuffer?():Promise<ArrayBuffer>;
 }
 
 export interface FileSystemWritableLike {
@@ -92,13 +93,14 @@ export interface BrowserHostOptions {
 
 export interface BrowserHost {
   readonly shell: BridgeEndpoint;
+  release?(keep:ReadonlySet<string>):void;
   openFileHandle(
     handle: FileSystemFileHandleLike,
-    options?: { via?: OpenVia; documentId?: string },
+    options?: { via?: OpenVia; documentId?: string;defer?:(commit:()=>Promise<void>)=>void },
   ): Promise<OpenedDocumentResult>;
   openFile(
     file: BrowserFileLike,
-    options?: { via?: OpenVia; documentId?: string },
+    options?: { via?: OpenVia; documentId?: string;defer?:(commit:()=>Promise<void>)=>void },
   ): Promise<OpenedDocumentResult>;
   requestWritePermission(documentId: string): Promise<boolean>;
   canSave(documentId: string): Promise<SaveCapabilityInfo>;

@@ -1,5 +1,4 @@
 @import "highlight.js/styles/grayscale.css";
-@import "katex/dist/katex.min.css";
 @import "./reader-chrome/chrome.css";
 @import "./history/history.css";
 
@@ -609,4 +608,54 @@ video {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.shell [hidden] {display:none!important}
+.toolbar .toolbar-title {flex:1;overflow:hidden}
+.toolbar .hint-chip {white-space:nowrap;flex-wrap:nowrap}
+.reader-more {position:relative}
+.reader-more summary {display:flex;align-items:center;list-style:none;cursor:pointer}
+.reader-more summary::-webkit-details-marker {display:none}
+.reader-actions {
+  position:absolute;inset-block-start:calc(100% + 8px);inset-inline-end:0;
+  padding:8px;display:grid;gap:4px;min-width:12rem;max-width:90vw;
+  max-height:75vh;overflow:auto;background:var(--surface);box-shadow:var(--shadow);
+  border:1px solid var(--border);border-radius:10px;
+}
+.reader-actions>button, .shell dialog button {
+  display:block;background:var(--surface);color:var(--text);
+  border:0;cursor:pointer;font:inherit;font-size:.9rem;text-align:start;
+  padding:8px;border-radius:6px;
+}
+.reader-actions>button:hover, .shell dialog button:hover {background:var(--accent-soft)}
+.shell dialog {color:var(--text);background:var(--surface);max-height:80vh;border:1px solid var(--border)}
+.shell:not([data-host-surface="desktop"]) .toolbar button,
+.shell:not([data-host-surface="desktop"]) .toolbar summary {min-height:48px;min-width:44px}
+.shell .toolbar {padding-top:max(8px,env(safe-area-inset-top))}
+.render-root a[data-link-id]{cursor:pointer;text-decoration:underline}
+.render-root [id]{scroll-margin-top:calc(var(--header-height,64px) + 12px)}
+.render-root {font-size:var(--reading-size,14px)}
+.diagram-card {container-type:inline-size;contain:layout paint;overflow:hidden}
+.diagram-card-bar {height:44px;white-space:nowrap;overflow-x:auto}
+.diagram-card-actions {flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto}
+.diagram-card-actions>span {flex:1;justify-content:flex-end}
+.diagram-card-actions button {flex-shrink:0}
+@container (max-width:460px) {
+  .diagram-card-actions button {padding-inline:5px;font-size:11px}
+  .diagram-card-actions>span {min-width:0;overflow-x:auto;justify-content:flex-start}
+  .diagram-lang-badge {display:none}
+}
+.diagram-card-actions>span {display:inline-flex;gap:4px}
+.diagram-mount-target {
+  width:100%;aspect-ratio:16/9;block-size:clamp(160px,56.25cqw,420px);
+  contain:layout paint;contain-intrinsic-block-size:clamp(160px,56.25cqw,420px);
+  display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);padding:4px;overflow:auto
+}
+.diagram-vector,.diagram-vector>.fastmd-open-bw-surface {height:100%;min-width:0;min-height:0}
+.diagram-vector svg {display:block;width:100%;height:100%;max-height:100%;object-fit:contain}
+.diagram-expanded-overlay {position:fixed;top:var(--header-height,64px);overflow:auto}
+.diagram-expanded-mount svg {max-width:none}
+@media(prefers-reduced-motion:reduce){
+  .shell *{transition:none!important;scroll-behavior:auto!important}
+  .shell.is-width-transition .render-root{transform:none;opacity:1}
 }
