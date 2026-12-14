@@ -1,216 +1,165 @@
-# FastMD
+# OpenFastMD
 
-FastMD is a macOS menu bar app for previewing and editing the Markdown file currently selected in Finder.
+**Instant, offline-first Markdown preview, inline editing, and Mallard diagram rendering across macOS, Windows 11, Ubuntu, iOS, Android, and Web.**
 
-Markdown won.
+> **中文简介**：OpenFastMD 是 FastMD 的 **MIT 开源版本**。选中本地 `.md` 文件按一下空格即可即时预览、双击块原地编辑写回，完全离线（零外网请求），并内置 **Mallard** 图表语言标准（Mermaid 严格超集 + Agent/HAI 数学拓扑）。闭源商业版 **FastMD** 在完全相同的壳、触发器与单文件格式之上，提供多风格彩色视觉工作室与交互式联动画布。
 
-It is the de-facto documentation standard whether people like it or not. Specs, RFCs, READMEs, runbooks, design notes, changelogs, research notes, private notes, public notes, startup notes, enterprise notes, all of it keeps collapsing into `.md`.
+---
 
-And yet the desktop still treats Markdown like a dead file on disk instead of a living surface you should be able to read and fix instantly.
+## Why FastMD / OpenFastMD
 
-That is the thing FastMD is angry at.
+Markdown won — specs, RFCs, READMEs, runbooks, design notes, and AI agent plans all live in `.md` files. Yet desktop operating systems still treat Markdown like a dead text file instead of a living surface you can read and edit in place.
 
-Select one `.md` file and press Space: you should see that exact file. Double-click a rendered block and you should edit the source right there. OS-native inline editing is so f**king important because documentation work is not a separate ceremony. It is part of thinking, reviewing, debugging, shipping, and surviving.
+Select a single `.md` file in your OS file manager and press **Space**: preview opens instantly. Double-click any rendered block to edit its original Markdown source and write it straight back to disk — with fingerprint conflict checks and zero sidecar files.
 
-FastMD is built out of dissatisfaction with how much friction the current world still puts between a human and a Markdown document, and out of the belief that this can be made dramatically better with a smaller, sharper tool.
+---
 
-## Host Shell
+## Open Edition vs. Closed Edition vs. Mallard Standard
 
-FastMD should expose a lightweight host-level status toggle from the desktop's active tray area:
+The FastMD ecosystem is organized cleanly into **three repositories** with a **single functional distinction** between the open-source and commercial editions:
 
-- macOS: menu bar status item at the top-right of the screen
-- Windows 11: notification-area / system-tray icon at the bottom-right of the screen
-- Ubuntu GNOME: top-bar status item at the top-right of the screen
-
-That tray/status surface is where host-level switches such as monitoring enablement should remain reachable without opening a preview first.
-
-## How To Use
-
-If you want the shortest path to "does this actually work on my Mac?", do this first:
-
-1. Launch the app.
-2. If macOS blocks it, open `System Settings -> Privacy & Security` and confirm that the app is safe / allow it to open.
-3. Then go to `System Settings -> Privacy & Security -> Accessibility` and allow FastMD to control the computer.
-4. Bring Finder to the front, select exactly one local `.md` file, and press Space.
-
-If the preview opens normally, immediately try the core interactions:
-
-- `Space`
-- `Tab`
-- `Left Arrow` / `Right Arrow`
-- double-click a rendered block
-
-That is the real smoke test. If those actions do not work, the app is not set up correctly yet.
-
-## Why
-
-- Markdown is the de-facto documentation standard.
-- Documentation is not secondary work. It is core operational work.
-- Finder already knows where the file is; the OS should help you read it immediately.
-- Inline editing should feel native, not like context switching into another app for every tiny fix.
-- Good tools should remove friction, not teach you to tolerate it.
-
-## Current goal
-
-The first pass focuses on the narrowest viable path that still feels like a real product:
-
-- Finder must be frontmost
-- Accessibility permission must be granted
-- Press Space with exactly one Finder item selected
-- If that one real selection is a local `.md` regular file, show a floating preview panel near the cursor
-- Let Finder/Quick Look handle zero, multiple, or non-Markdown selections
-- Keep the chosen preview size stable unless the screen truly cannot fit it
-- Allow inline block editing without forcing the user into another editor
-
-## Current implementation status
-
-This repository currently contains:
-
-- a menu bar app shell
-- accessibility permission prompting
-- strict Finder single-selection resolution with immediate stale-cache invalidation
-- a dedicated Space-key event-tap thread with fail-open Quick Look behavior
-- a floating preview panel backed by `WKWebView`
-- four preview width tiers, with the largest tier targeting `1920x1440` at `4:3`
-- preview hotkeys for width changes, background toggling, and paging/scrolling
-- rich Markdown preview rendering inside the panel
-- inline block editing that writes Markdown back to the source file
-- bounded runtime diagnostics
-- a Stage 2 Rust workspace rooted at `Cargo.toml`
-- shared Rust crates for contracts, core semantics, render contracts, and platform traits under `crates/`
-
-## Stage 2 shared Rust workspace
-
-Stage 2 now uses one repository-root Cargo workspace for the shared product-semantic layers, the platform adapter crates, and the future desktop shell:
-
-- `apps/desktop-tauri/src-tauri`
-  Shared Tauri shell entrypoint for the cross-platform desktop app.
-- `crates/fastmd-contracts`
-  Shared DTOs, commands, events, preview state, validation metadata, and host error envelopes.
-- `crates/fastmd-core`
-  Shared open/replace/close/edit/paging semantics derived from the current macOS app.
-- `crates/fastmd-render`
-  Shared width tiers, theme variables, hint-chip contract, render DTOs, diagnostics DTOs, and block-mapping contracts.
-- `crates/fastmd-platform`
-  Shared host traits for front-surface detection, preview windows, and document loading/saving.
-- `crates/fastmd-platform-macos`
-  macOS Finder adapter lane.
-- `crates/fastmd-platform-windows`
-  Windows 11 Explorer adapter lane.
-- `crates/fastmd-platform-linux-nautilus`
-  Ubuntu 24.04 GNOME Files adapter lane.
-
-Cross-platform direction stays strict:
-
-- `apps/macos` remains the behavioral reference implementation during Stage 2.
-- Shared contracts, core, and render logic define the product semantics every desktop target must reproduce.
-- Windows 11 + Explorer and Ubuntu 24.04 + GNOME Files stay isolated behind adapter crates instead of leaking OS-specific behavior into the shared core.
-- Real-machine validation evidence is still required before any non-macOS platform can be claimed as parity-complete.
-
-## Stage 2 validation commands
-
-These are the repo-root validation commands that currently anchor Stage 2 work:
-
-```bash
-cargo check -p fastmd-contracts -p fastmd-core -p fastmd-render
-cargo test -p fastmd-contracts -p fastmd-core -p fastmd-render
-swift build --package-path apps/macos
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' build
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' test
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│  weiyangzen/mallard  (MIT — Open Diagram Standard & Headless Toolkit)   │
+│  • Strict superset of mermaid@11.14.0 (all 30 upstream diagram types)   │
+│  • 3 families / 7 classes of Agent & HAI mathematical topologies        │
+│  • Single-file `mallard:` YAML fence envelope + Graph ↔ Matrix algebra  │
+│  • Monochrome reference renderer (`chroma = 0`) + `mallard` CLI         │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │ shared standard & single-file format
+          ┌─────────────────────┴─────────────────────┐
+          ▼                                           ▼
+┌───────────────────────────────────┐   ┌───────────────────────────────────┐
+│  OpenFastMD (MIT, Open Source)    │   │  FastMD (Closed / Commercial)     │
+│  github.com/weiyangzen/openfastmd │   │  Commercial Desktop & Mobile App  │
+├───────────────────────────────────┤   ├───────────────────────────────────┤
+│ • All 6 hosts (macOS, Windows,    │   │ • Identical 6 hosts, triggers,    │
+│   Ubuntu, iOS, Android, Web)      │   │   offline CSP, search & editor    │
+│ • Instant Space preview + inline  │   │ • Identical Mallard + Mermaid     │
+│   block editing + KaTeX + search  │   │   grammar & single-file format    │
+│ • Monochrome wireframe diagram    │   │ • 21 polychrome visual style      │
+│   rendering (`chroma = 0`, RO)    │   │   presets & background programs   │
+│ • Lossless round-trip of closed   │   │ • Interactive coupled canvas      │
+│   `mallard:` fence headers        │   │   (drag/restyle → writes back to  │
+│                                   │   │   same `.md` fence header only)   │
+└───────────────────────────────────┘   └───────────────────────────────────┘
 ```
 
-The shared-crate commands above validate the current Stage 2 contracts/core/render lane without over-claiming full desktop-shell or per-platform host parity. Windows and Ubuntu parity still require their adapter-owned checks plus real-machine evidence capture before those lanes can be called complete.
+### Side-by-Side Comparison（开源版 vs 闭源版边界）
 
-## Cross-platform development environments
+| Capability | **OpenFastMD** (`weiyangzen/openfastmd`, MIT) | **FastMD** (Closed Commercial Edition) |
+| --- | --- | --- |
+| **License** | MIT | Proprietary |
+| **Platforms** | macOS (Universal), Windows 11 (x64/ARM64), Ubuntu 24.04 (amd64/arm64), iOS, Android, Static Web | Identical 6 platforms & 16-cell build matrix |
+| **OS File-Manager Trigger** | Select single `.md` + **Space** (macOS Finder, Windows 11 Explorer, Ubuntu GNOME Files Wayland & X11) | Identical |
+| **Markdown, KaTeX, Search & Inline Edit** | Full offline Markdown (`html: false`), CJK, tables, task lists, footnotes, KaTeX, full-text search, inline block writeback | Identical |
+| **Diagram Grammar** | Full **Mallard** standard (30 Mermaid v11.14.0 types + 7 Agent/HAI topology classes) | Identical |
+| **Diagram Visual Style** | **Single monochrome wireframe style** (strictly `chroma = 0`, black/white/neutral greys, read-only) | **Multi-style polychrome studio** (21 visual presets, themed backgrounds, light/dark polarity, semantic status coloring) |
+| **Interactive Diagram Canvas** | Read-only preview | **Coupled interactive canvas** (node dragging, style switching, Matrix ↔ Graph dual view, single-file writeback to `mallard:` header) |
+| **File Compatibility** | Opens closed-edition `.md` files with zero errors; preserves `mallard:` headers byte-for-byte when editing prose | Opens any plain Markdown, Mermaid, or Mallard `.md` file; never creates sidecar files |
+| **Side-by-Side Coexistence** | Distinct bundle IDs (`io.github.weiyangzen.openfastmd.*`), binary names (`openfastmd`), and cross-edition trigger mutex | Distinct bundle IDs (`ai.zenkit.fastmd.*`) and binary names (`fastmd`); safely coexists with OpenFastMD |
 
-FastMD is developed and validated directly on physical hosts: an Apple-silicon macOS host (`mac-host`, with iOS simulator and Android emulator tooling), a physical Windows 11 x64 host (`win-host-x64`), and a physical Ubuntu 24.04 GNOME/CI host (`ci-linux-x64`). The reproducible bootstrap, runner matrix, and platform-specific build/test commands are in [Docs/Development_Environments.md](Docs/Development_Environments.md).
+---
 
-## Known limitations
+## Mallard Diagram Language Relationship（Mallard 语法关系）
 
-- Finder selection is queried through Finder automation; the trigger does not depend on list/icon/gallery hover geometry.
-- Rich preview libraries are vendored locally. The Markdown shell blocks network connections and remote subresources; explicit `http`/`https` link clicks open a separate child WebView.
-- Raw HTML inside Markdown is rendered as text. This intentionally trades embedded HTML media/widgets for a safer default.
-- Inline editing currently works at the smallest detected rendered block boundary, not arbitrary freeform text selections.
-- Packaging as a polished `.app` bundle with full signing/notarization is not done yet.
+**[Mallard](https://github.com/weiyangzen/mallard)** (also developed under `mallard/` in this workspace and mirrored to `weiyangzen/mallard` under MIT) is the open diagram specification shared by OpenFastMD and FastMD:
 
-## Run with SwiftPM
+1. **Strict Superset of Mermaid (`mermaid@11.14.0`)**:
+   - All **30 upstream Mermaid diagram keywords** (`flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, `erDiagram`, `gantt`, `pie`, `mindmap`, `timeline`, `architecture-beta`, `block-beta`, `c4`, `xychart-beta`, etc.) parse and render with zero migration effort.
+   - 6 forward aliases normalize cleanly with diagnostics, and unknown future diagram keywords pass through opaquely without losing a single byte.
+2. **Agent & Human-Agent Interaction (HAI) Topologies** (3 families / 7 classes in ```` ```mallard ```` fences):
+   - **Tree family**: `tree` (spanning tree + back/cross edges), `behaviorTree` / `bt` (`seq`, `fallback`, `parallel(k/n)`, `humanGate`, decorators, semantic status), `searchTree` / `mcts` / `tot` / `proofTree` (`N`, `V`, `P`, `ucb`, principal variation `pv=true`, pruned collapse).
+   - **Matrix family**: `matrix` (`adjacency`, `dsm`, `transition`, `incidence`) with deterministic `topological`, `rcm`, and `spectral` reorderings, cycle flags, and bidirectional Graph ↔ Matrix projection.
+   - **Composite family**: `dag` / `causalDag` / `hasse` (`observed`, `latent`, `do(...)` interventions), `hypergraph` (multi-vertex hyperedges), `petriNet` (places with tokens, weighted arcs, human-gated transitions), and `wiringDiagram` (typed input/output ports and wires).
+3. **Single-File `mallard:` Envelope (Zero Sidecar Files)**:
+   - Optional YAML frontmatter inside any ```` ```mermaid ```` or ```` ```mallard ```` fence stores view mode, visual preset hint, and node coordinates under a single `mallard:` namespace:
 
-The macOS Swift package now lives under `apps/macos/`. Build it from the repository root like this:
+````markdown
+```mallard
+---
+mallard:
+  view: split
+---
+behaviorTree TD
+  root: seq "Release Orchestrator" [status=running]
+    check: cond "All Oracles Green" [status=success]
+    gate: humanGate "Owner Sign-off" [status=blocked_human]
+      push: act "Publish Release" [status=idle]
+```
+````
+
+- In **OpenFastMD**, this renders as a crisp monochrome diagram and every `mallard:` key is preserved untouched across edits.
+- In **FastMD (closed edition)**, the same header drives full polychrome styling and coupled interactive canvas editing, writing changes back only to that fence's `mallard:` block.
+
+---
+
+## Supported Platforms & Release Artifacts (`v0.1.0`)
+
+Every open-edition ship target is built from the declarative matrix in `release/matrix.json` and audited for zero chroma (`artifact_chroma`), zero closed symbols (`closed_symbol_scan`), and zero leaks (`head_leak_scan`):
+
+| Platform | Architecture | Packaging | Trigger |
+| --- | --- | --- | --- |
+| **macOS** (14+) | Universal (`arm64` + `x86_64`) | Native Swift `.app` / `.dmg` | Finder select single `.md` + **Space** |
+| **Windows 11** | `x64` & `ARM64` | Tauri NSIS `.exe` installer | Explorer select single `.md` + **Space** |
+| **Ubuntu 24.04 LTS** | `amd64` & `arm64` | Tauri `.deb` package (`openfastmd`) | GNOME Files (Wayland & X11) D-Bus previewer + **Space** |
+| **iOS** | `arm64` | Native Swift `.xcarchive` (unsigned) | Document picker / Share |
+| **Android** (API 27–35) | `arm64-v8a` + `x86_64` | Native Kotlin `.apk` & `.aab` | Document picker / `VIEW` intent |
+| **Web** | `noarch` | Offline static site bundle | File picker / Drag & Drop |
+
+Download prebuilt `v0.1.0` open-edition binaries from [GitHub Releases](https://github.com/weiyangzen/openfastmd/releases).
+
+---
+
+## Quick Start & Controls
+
+### macOS
+1. Download `openfastmd-0.1.0-universal.dmg` from Releases and drag **OpenFastMD.app** to `/Applications`.
+2. Launch **OpenFastMD** (or approve in `System Settings → Privacy & Security` since open builds are unsigned).
+3. Grant **Accessibility** and **Input Monitoring** in `System Settings → Privacy & Security`.
+4. Select any single local `.md` file in Finder and press **Space**.
+
+### Windows 11 & Ubuntu 24.04
+- **Windows 11**: Run `openfastmd-0.1.0-x64.exe` (or `arm64.exe`). Select a single `.md` file in File Explorer and press **Space** (text boxes such as F2 rename, address bar, and search automatically release Space).
+- **Ubuntu 24.04**: Install `sudo dpkg -i openfastmd-0.1.0-amd64.deb` (or `arm64.deb`). OpenFastMD integrates with GNOME Files (`org.gnome.NautilusPreviewer` / `NautilusPreviewer2`) on both Wayland and X11 and restores the system previewer on uninstall.
+
+### Preview Controls
+- **`Space` / `Esc`**: Toggle preview open/close (reserved for file-manager toggle; never hijacked for scrolling).
+- **`Left` / `Right Arrow`**: Switch preview width tiers (up to `1920x1440`).
+- **`Tab`**: Toggle pure white / pure black preview background.
+- **`Cmd/Ctrl + F`**: In-document search with `1 of N` match navigation.
+- **Double-click a block**: Inline edit the underlying Markdown source and save back to disk.
+- **Top-right `Pin` toggle**: Keep the preview window open across focus changes; external `http`/`https` clicks open in a child window and auto-pin the parent.
+
+---
+
+## Building From Source
 
 ```bash
 git clone https://github.com/weiyangzen/openfastmd.git
 cd openfastmd
-swift build --package-path apps/macos
+
+# Install JS dependencies & run Mallard + UI + workspace tests
+npm ci
+npm --prefix ui ci
+npm --prefix ui test
+cargo test --workspace --offline
+
+# macOS native Swift app
+swift test --package-path apps/macos
 swift run --package-path apps/macos
+
+# Build any cell in the declarative matrix
+bash Scripts/build_matrix.sh --dry-run --all
+bash Scripts/build_matrix.sh --cell open-web-noarch
 ```
 
-On first run, grant Accessibility permission when macOS prompts for it.
+See [Docs/Development_Environments.md](Docs/Development_Environments.md), [Docs/Support_Matrix.md](Docs/Support_Matrix.md), and [Docs/Architecture_Notes.md](Docs/Architecture_Notes.md) for host prerequisites and verification details.
 
-If macOS quarantines or blocks the app, you may also need to manually approve it in `System Settings -> Privacy & Security` before the preview loop will work at all.
+---
 
-## Preview Controls
+## Security, Contributing & License
 
-When the preview is visible and hot:
-
-- The first small control at the top-right is a `Pin` toggle for the current window
-- `Left Arrow` and `Right Arrow` change preview width tiers
-- `Tab` toggles pure white and pure black preview backgrounds
-- `Up Arrow`, `Down Arrow`, mouse wheel, and touchpad scrolling move through the preview
-- Double-clicking a rendered block enters inline edit mode for that block's original Markdown source
-
-Do not use `Space`, `Shift+Space`, `Page Up`, or `Page Down` for preview paging on macOS, Linux, or Windows. Keep Space-based behavior reserved for host file-manager actions such as the Finder preview toggle.
-
-## External Links
-
-External links rendered from Markdown should follow the same product rule on macOS, Windows, and Ubuntu:
-
-- Every preview window starts unpinned by default
-- Clicking an external `http` or `https` link opens the destination in a new FastMD window instead of reusing the current one
-- When that happens, the old window becomes pinned automatically and the new window remains unpinned
-- Pin means the window should not disappear automatically from ordinary outside-click or host-focus-loss behavior; it must still remain draggable
-- The tray/status surface should expose a simple host-level monitoring switch, while the window-level pin toggle stays inside each preview window
-
-## Run with Xcode
-
-This repository now also includes a checked-in macOS project at `apps/macos/FastMD.xcodeproj`, plus a generator script to keep the project in sync with the app-local `Sources/` and `Tests/` tree.
-
-Open the project directly in Xcode:
-
-```bash
-open apps/macos/FastMD.xcodeproj
-```
-
-Or regenerate it from Terminal:
-
-```bash
-Scripts/generate_xcodeproj.rb
-```
-
-Useful Xcode build commands:
-
-```bash
-xcodebuild -list -project apps/macos/FastMD.xcodeproj
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' build
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'platform=macOS,arch=arm64' test
-xcodebuild -project apps/macos/FastMD.xcodeproj -scheme FastMD -destination 'generic/platform=macOS' archive -archivePath build/FastMD.xcarchive
-```
-
-The generated archive lands at `build/FastMD.xcarchive`. The project is configured to build and archive locally without requiring immediate code signing setup; signing and notarization can be added later if you want to distribute the app outside local development.
-
-## Finder Selection Debugging
-
-The app now writes runtime diagnostics to:
-
-```bash
-~/Library/Logs/FastMD/runtime.log
-```
-
-Selection state, generation invalidation, and Space decisions are recorded there. The old pointer hit-test/AX snapshot tooling was removed because it is not part of the Space-only runtime.
-
-## Contributing
-
-Contribution guidelines live in `CONTRIBUTING.md`. Security reporting guidance lives in `SECURITY.md`.
-
-## License
-
-FastMD is released under the MIT License. See `LICENSE`.
+- **Offline-by-default security**: Raw HTML inside Markdown is disabled (`html: false`), strict offline CSP blocks all remote origins, and relative media is confined to the active document's directory. See [SECURITY.md](SECURITY.md).
+- **Contributing**: PRs to `weiyangzen/openfastmd` and `weiyangzen/mallard` are welcome under MIT. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **License**: Released under the **MIT License**. See [LICENSE](LICENSE).
