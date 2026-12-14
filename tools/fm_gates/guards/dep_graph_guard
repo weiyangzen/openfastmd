@@ -32,6 +32,7 @@ DEFAULT_BOUNDARIES = {
     "platform_root": "mallard/packages", "platform_roots_extra": ["packages/platform"],
     "host_roots": ["apps", "crates", "ui", "ios", "android"],
     "leaf_roots": {"mallard-mermaid": "mallard/dialects/mermaid-compat", "mallard-topology": "mallard/dialects/topology",
+                   "mallard-math": "mallard/dialects/math",
                    "open-surface": "packages/surfaces/open-bw", "closed-studio": "closed/packages/color" + "-studio",
                    "desktop-endpoints": "packages/endpoints/desktop", "mobile-endpoints": "packages/endpoints/mobile"},
 }
@@ -45,9 +46,13 @@ TS_IMPORT = re.compile(r"""(?:\bimport\s+(?:type\s+)?[^'";]*?\bfrom\s*|\bexport\
 
 def boundaries(root):
     for base in (root, fmscan.HUB_ROOT):
-        p = os.path.join(base, "Docs", "refactor", "blueprint_stack.json")
-        if os.path.isfile(p):
-            return json.load(open(p, encoding="utf-8")).get("boundaries", DEFAULT_BOUNDARIES)
+        for rel in (os.path.join("Docs", "refactor", "v2", "blueprint_stack.json"),
+                    os.path.join("Docs", "refactor", "blueprint_stack.json")):
+            p = os.path.join(base, rel)
+            if os.path.isfile(p):
+                loaded = json.load(open(p, encoding="utf-8")).get("boundaries")
+                if loaded:
+                    return loaded
     return DEFAULT_BOUNDARIES
 
 

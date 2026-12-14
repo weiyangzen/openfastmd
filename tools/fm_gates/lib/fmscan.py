@@ -144,14 +144,20 @@ def blueprint_items(bp_dir):
     items = {}
     if not bp_dir:
         return items
-    for name in sorted(os.listdir(bp_dir)):
-        if not (name.startswith("FM_") and name.endswith("_Blueprint.md")):
-            continue
+    bp_files = []
+    for cur_root, dirs, files in os.walk(bp_dir):
+        dirs.sort()
+        for name in sorted(files):
+            if name.startswith("FM_") and name.endswith("_Blueprint.md"):
+                bp_files.append(os.path.join(cur_root, name))
+    for path in bp_files:
         cur = None
-        for line in open(os.path.join(bp_dir, name), encoding="utf-8"):
-            m = re.match(r"^- \[.\] \[([A-Z]+-[A-Z]+-\d{2})\]\s*(.*)", line)
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"^- \[.\] \[([A-Z][A-Z0-9]*-[A-Z]+-\d{2})\]\s*(.*)", line)
             if m:
                 cur = m.group(1)
+                if cur in items:
+                    raise ValueError(f"duplicate blueprint item id: {cur}")
                 items[cur] = {"budget": None, "owned_paths": [], "tier": None, "title": m.group(2).strip()}
                 continue
             if cur is None:
