@@ -1,18 +1,26 @@
-// J-07 slice of FM-S-01: 21 polychrome presets x 5 backgrounds x both polarities are legible, colourful and leak-free.
+// J-07 slice of FM-S-01: 10 orthogonal polychrome presets (+ 21 legacy aliases) x 5 backgrounds x both polarities are legible, colourful and leak-free.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closedLeaf, closedMod, contrast, walkText, ROOT } from '../../lib/repo.ts';
 import { guard } from '../../lib/guards.ts';
 import { join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const sty = () => closedMod('stylization', 'FM-S-01');
 const HEX = /^#[0-9a-f]{6}$/i;
 const chromatic = (h: string) => new Set([1, 3, 5].map((i) => h.slice(i, i + 2).toLowerCase())).size > 1;
 
-test('J-07 21 presets x 5 backgrounds x light/dark x graph/tree/matrix: text >= 4.5:1, edges >= 3:1, accent polychrome', async () => {
+function loadManifest() {
+  const p = join(ROOT, closedLeaf(), 'verify', 'contracts', 'manifest.json');
+  assert.ok(existsSync(p), `missing pinned contract manifest ${p}`);
+  return JSON.parse(readFileSync(p, 'utf8'));
+}
+
+test('J-07 10 flagship presets x 5 backgrounds x light/dark x graph/tree/matrix + 21 legacy aliases: text >= 4.5:1, edges >= 3:1, accent polychrome', async () => {
   const s = await sty();
-  assert.equal(new Set(s.presetIds).size, 21);
+  const manifest = loadManifest();
+  const expectedKeys: string[] = manifest.flagship_styles.map((x: any) => x.key);
+  assert.deepEqual([...s.presetIds], expectedKeys);
   assert.equal(new Set(s.backgroundIds).size, 5);
   const bad: string[] = [];
   for (const styleKey of s.presetIds) for (const backgroundId of s.backgroundIds) for (const polarity of ['light', 'dark']) for (const diagramType of ['flowchart', 'behaviorTree', 'matrix']) {
@@ -22,6 +30,10 @@ test('J-07 21 presets x 5 backgrounds x light/dark x graph/tree/matrix: text >= 
     if (contrast(t.text, t.background) < 4.5 || contrast(t.text, t.surface) < 4.5) bad.push(`${at}: text contrast`);
     if (contrast(t.edge, t.background) < 3) bad.push(`${at}: edge contrast`);
     if (!chromatic(t.accent)) bad.push(`${at}: accent is not polychrome`);
+  }
+  for (const [oldKey, canonical] of Object.entries(manifest.legacy_preset_aliases as Record<string, string>)) {
+    const t = s.resolveStyleTokens({ diagramType: 'flowchart', styleKey: oldKey, backgroundId: `${oldKey}-bg`, polarity: 'dark' });
+    if (t.styleKey !== canonical) bad.push(`alias ${oldKey} -> ${t.styleKey} expected ${canonical}`);
   }
   assert.deepEqual(bad.slice(0, 10), []);
 });

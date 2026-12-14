@@ -49,6 +49,47 @@ final class CFRunLoopBox: @unchecked Sendable {
     }
 }
 
+/// Thread-safe frontmost application PID cache read by the event-tap callback
+/// when macOS delivers a hardware keyDown whose `eventTargetUnixProcessID` is 0.
+final class AtomicPid: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: pid_t
+
+    init(_ initial: pid_t) {
+        self.value = initial
+    }
+
+    var current: pid_t {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func store(_ new: pid_t) {
+        lock.lock()
+        defer { lock.unlock() }
+        value = new
+    }
+}
+
+/// Holds the active `CFMachPort` so `.tapDisabledByTimeout` can re-enable it.
+final class CFMachPortBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: CFMachPort?
+
+    var current: CFMachPort? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func store(_ new: CFMachPort?) {
+        lock.lock()
+        defer { lock.unlock() }
+        value = new
+    }
+}
+
 /// CGEventTap wrapper that intercepts Space and Escape when the user is in
 /// Finder and has a Markdown file selected.
 ///
@@ -86,13 +127,30 @@ final class SpaceKeyMonitor {
     private let snapshotHolder: SelectionSnapshotHolder
     private let previewVisible = AtomicBool(false)
     private let previewScrollEnabled = AtomicBool(false)
+    private let frontmostPid = AtomicPid(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
     private let runLoopBox = CFRunLoopBox()
+    nonisolated(unsafe) private var activationObserver: NSObjectProtocol?
 
     private var tapThread: Thread?
     private var isRunningFlag = false
 
     init(snapshotHolder: SelectionSnapshotHolder) {
         self.snapshotHolder = snapshotHolder
+        let pidBox = frontmostPid
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            pidBox.store(app?.processIdentifier ?? 0)
+        }
+    }
+
+    deinit {
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+        }
     }
 
     var isRunning: Bool { isRunningFlag }
@@ -114,10 +172,13 @@ final class SpaceKeyMonitor {
             return
         }
 
+        frontmostPid.store(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+
         let context = SpaceKeyTapContext(
             snapshotHolder: snapshotHolder,
             previewVisible: previewVisible,
             previewScrollEnabled: previewScrollEnabled,
+            frontmostPid: frontmostPid,
             onSpacePressed: { [weak self] snapshot in
                 guard let self else { return }
                 self.onSpacePressed?(snapshot)
@@ -181,6 +242,13 @@ final class SpaceKeyMonitor {
             | (1 << CGEventType.tapDisabledByUserInput.rawValue)
 
         guard let tap = CGEvent.tapCreate(
+            tap: .cgAnnotatedSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: CGEventMask(eventsOfInterest),
+            callback: spaceKeyTapCallback,
+            userInfo: refcon
+        ) ?? CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
@@ -195,6 +263,7 @@ final class SpaceKeyMonitor {
             return
         }
 
+        context.tapPortBox.store(tap)
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         CFRunLoopAddSource(runLoop, source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
@@ -206,6 +275,7 @@ final class SpaceKeyMonitor {
 
         CFRunLoopRemoveSource(runLoop, source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: false)
+        context.tapPortBox.store(nil)
         Unmanaged<SpaceKeyTapContext>.fromOpaque(refcon).release()
     }
 }
@@ -219,6 +289,8 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
     let snapshotHolder: SelectionSnapshotHolder
     let previewVisible: AtomicBool
     let previewScrollEnabled: AtomicBool
+    let frontmostPid: AtomicPid
+    let tapPortBox = CFMachPortBox()
     let onSpacePressed: @MainActor (FinderSelectionSnapshot) -> Void
     let onEscapePressed: @MainActor () -> Void
     let onPreviewScrollRequested: @MainActor (CGFloat) -> Void
@@ -228,6 +300,7 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
         snapshotHolder: SelectionSnapshotHolder,
         previewVisible: AtomicBool,
         previewScrollEnabled: AtomicBool,
+        frontmostPid: AtomicPid,
         onSpacePressed: @escaping @MainActor (FinderSelectionSnapshot) -> Void,
         onEscapePressed: @escaping @MainActor () -> Void,
         onPreviewScrollRequested: @escaping @MainActor (CGFloat) -> Void,
@@ -236,6 +309,7 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
         self.snapshotHolder = snapshotHolder
         self.previewVisible = previewVisible
         self.previewScrollEnabled = previewScrollEnabled
+        self.frontmostPid = frontmostPid
         self.onSpacePressed = onSpacePressed
         self.onEscapePressed = onEscapePressed
         self.onPreviewScrollRequested = onPreviewScrollRequested
@@ -254,6 +328,19 @@ private let modifierMask: CGEventFlags = [
     .maskSecondaryFn,
 ]
 
+private func isEventTargetingFinder(
+    _ event: CGEvent,
+    finderPid: pid_t,
+    frontmostPid: pid_t
+) -> Bool {
+    guard finderPid != 0 else { return false }
+    let targetPid = event.getIntegerValueField(.eventTargetUnixProcessID)
+    if targetPid != 0 {
+        return targetPid == Int64(finderPid)
+    }
+    return frontmostPid == finderPid
+}
+
 /// C callback. Runs on the tap thread. Keep it allocation-free and
 /// allocation-adjacent-free: the OS will disable a slow tap.
 private let spaceKeyTapCallback: CGEventTapCallBack = {
@@ -266,7 +353,9 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
             let ctx = Unmanaged<SpaceKeyTapContext>
                 .fromOpaque(refcon)
                 .takeUnretainedValue()
-            _ = ctx  // silence unused warning in release builds
+            if let port = ctx.tapPortBox.current {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
         }
         return Unmanaged.passUnretained(event)
     }
@@ -282,8 +371,7 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
 
     if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
         let snapshot = ctx.snapshotHolder.current
-        let targetPid = event.getIntegerValueField(.eventTargetUnixProcessID)
-        if snapshot.finderPid != 0, targetPid == Int64(snapshot.finderPid) {
+        if isEventTargetingFinder(event, finderPid: snapshot.finderPid, frontmostPid: ctx.frontmostPid.current) {
             ctx.snapshotHolder.invalidateSelection()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -303,8 +391,7 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
             return Unmanaged.passUnretained(event)
         }
 
-        let targetPid = event.getIntegerValueField(.eventTargetUnixProcessID)
-        guard targetPid == Int64(snapshot.finderPid) else {
+        guard isEventTargetingFinder(event, finderPid: snapshot.finderPid, frontmostPid: ctx.frontmostPid.current) else {
             return Unmanaged.passUnretained(event)
         }
 
@@ -339,8 +426,7 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
     }
 
     // Only act when Finder is the event target, i.e. the frontmost key app.
-    let targetPid = event.getIntegerValueField(.eventTargetUnixProcessID)
-    if targetPid != Int64(snapshot.finderPid) {
+    guard isEventTargetingFinder(event, finderPid: snapshot.finderPid, frontmostPid: ctx.frontmostPid.current) else {
         return Unmanaged.passUnretained(event)
     }
 
@@ -361,16 +447,32 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
 
     // Any modifier (Cmd, Ctrl, Opt, Fn) — let the OS handle Cmd+Space etc.
     if !event.flags.intersection(modifierMask).isEmpty {
+        if keyCode == spaceKeyCode {
+            let rawFlags = event.flags.rawValue
+            DispatchQueue.main.async {
+                RuntimeLogger.log("SpaceKeyMonitor: pass-through Space (modifiers flags=0x\(String(rawFlags, radix: 16)))")
+            }
+        }
         return Unmanaged.passUnretained(event)
     }
 
     if snapshot.blocksPreviewTriggers {
+        if keyCode == spaceKeyCode {
+            DispatchQueue.main.async {
+                RuntimeLogger.log("SpaceKeyMonitor: pass-through Space (Finder text editing active)")
+            }
+        }
         return Unmanaged.passUnretained(event)
     }
 
     if keyCode == spaceKeyCode {
         // Fail-open: pass through unless the selection is a markdown file.
         guard case .markdown = snapshot.state else {
+            let stateDesc = String(describing: snapshot.state)
+            let gen = snapshot.generation
+            DispatchQueue.main.async {
+                RuntimeLogger.log("SpaceKeyMonitor: pass-through Space (gen=\(gen) state=\(stateDesc))")
+            }
             return Unmanaged.passUnretained(event)
         }
         DispatchQueue.main.async {

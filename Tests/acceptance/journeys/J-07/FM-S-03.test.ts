@@ -1,4 +1,4 @@
-// J-07 slice of FM-S-03: the closed adapter renders graph/tree/matrix cards polychrome for all 21 presets, both polarities.
+// J-07 slice of FM-S-03: the closed adapter renders graph/tree/matrix cards polychrome for all 10 flagship presets, both polarities.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { core } from '../../lib/need.ts';
@@ -15,8 +15,9 @@ test('J-07 closed adapter identity: closed / polychrome / interactive canvas / s
   assert.deepEqual([s.edition, s.colorMode, s.supportsInteractiveCanvas, s.supportsStylePresets], ['closed', 'polychrome', true, true]);
 });
 
-test('J-07 21 presets x light/dark x graph/tree/matrix render colourful, script-free cards', async () => {
+test('J-07 10 flagship presets x light/dark x graph/tree/matrix render colourful, script-free cards', async () => {
   const { presetIds } = await closedMod('stylization', 'FM-S-01');
+  assert.equal(presetIds.length, 10);
   const { document, el } = await newDocument();
   const s = (await adapter())({ dialects: stubDialects(await core()), mermaid: fakeMermaid(), document });
   for (const preset of presetIds) for (const polarity of ['light', 'dark']) {
