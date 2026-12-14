@@ -1,87 +1,99 @@
 import AppKit
 import WebKit
 
-private enum PreviewNavigationMode {
-    case markdown
-    case externalURL(URL)
-}
-
 enum MarkdownOpenWidthTierBehavior {
     case bestFitCurrentScreen
     case preserveCurrent
 }
 
+enum PreviewWindowLifecycle: Equatable, Sendable {
+    case creating
+    case visible
+    case hiding
+    case disposed
+}
+
 @MainActor
 final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDelegate, PreviewPanelBridgeHost {
-    nonisolated static let topChromeDragHeight: CGFloat = 58
     private static let sharedPreviewDocumentCache = PreviewDocumentCache()
-    private static let sharedDocumentBridge = DocumentBridgeService()
 
+    let windowID = UUID()
+    let sessionID = UUID()
+    let launchKind: ShellLaunchKind
+    let parentID: UUID?
     let panel: PreviewPanelWindow
     let webView: WKWebView
-    let documentBridge: DocumentBridgeService = PreviewPanelController.sharedDocumentBridge
+    let documentBridge: DocumentBridgeService
+    weak var registry: PreviewWindowRegistry?
 
     private let contentContainer = NSView()
     private let localAssetSchemeHandler: LocalAssetSchemeHandler
     private let webBundleSchemeHandler: WebBundleSchemeHandler
-    private let pinButton = NSButton()
+    private let headless: Bool
     private var bridgeRouter: PreviewPanelBridgeRouter?
 
+    private(set) var lifecycle: PreviewWindowLifecycle = .creating
+    private(set) var authorizedRoot: URL?
     private(set) var currentDocumentID: String?
     private(set) var currentURL: URL?
     private(set) var currentMarkdown: String?
     private var currentFingerprint: MarkdownDocumentFingerprint?
     private(set) var currentWireFingerprint: WireFingerprint?
     private(set) var currentRedactedPath: String?
-    private var lastAnchorPoint = NSPoint(x: 0, y: 0)
-    private var globalClickMonitor: Any?
-    private var localClickMonitor: Any?
-    private var lastHandledClickTimestamp: TimeInterval = 0
-    private var lastHandledClickType: NSEvent.EventType?
-    private var localKeyMonitor: Any?
-    private var localScrollMonitor: Any?
+    private(set) var initialFragment: String = ""
+    private(set) var revision: UInt64 = 0
+    private(set) var seq: UInt64 = 0
     private(set) var widthTierIndex = 0
     private(set) var backgroundMode: MarkdownRenderer.BackgroundMode = .white
-    private var interactionHot = false
-    private var animationGeneration = 0
-    private var previewDocumentCache: PreviewDocumentCache { Self.sharedPreviewDocumentCache }
+    private(set) var pinned = false
     private(set) var shellLoaded = false
+    private(set) var isEditing = false
+    private(set) var isDirty = false
+    private(set) var isSaving = false
+    var modalDepth = 0
+
+    let saveCopyStore = SaveCopySessionStore()
+    let requestCache = ShellRequestCache()
+
+    private var lastAnchorPoint = NSPoint(x: 0, y: 0)
+    private var animationGeneration = 0
     private var shellLoadInFlight = false
     private var pendingOpenedSession: OpenedDocumentSession?
     private var pendingScrollDelta: CGFloat = 0
     private var scrollFlushScheduled = false
-    private var navigationMode: PreviewNavigationMode = .markdown
-    private var retainedPinnedPanels: [UUID: PreviewPanelController] = [:]
-    private var activeChildPanelID: UUID?
-    private var isPinnedManually = false
-    private var isPinnedForChildLayer = false
 
     private let showAnimationDuration: TimeInterval = 0.27
     private let hideAnimationDuration: TimeInterval = 0.21
     private let resizeAnimationDuration: TimeInterval = 0.36
 
-    var isVisible: Bool { panel.isVisible }
-    var isEditing = false
-    var pinned: Bool { isPinnedManually || isPinnedForChildLayer }
-    var onOutsideClick: (() -> Void)?
-    var onFrameChanged: ((CGRect?, Bool) -> Void)?
-    var onDidHide: (() -> Void)?
-    var onScrollInterceptionChanged: ((Bool) -> Void)?
+    var isVisible: Bool { lifecycle == .visible }
+    var isDisposed: Bool { lifecycle == .disposed }
+    var isMarkdownNavigationMode: Bool { true }
 
-    var isMarkdownNavigationMode: Bool {
-        if case .markdown = navigationMode { return true }
-        return false
+    var shellCapabilities: ShellCapabilitiesV2 {
+        ShellCapabilitiesV2(
+            canPin: true,
+            canOpenNested: authorizedRoot != nil,
+            canResize: true,
+            canSaveCopy: true
+        )
     }
 
-    private var activeVisibleChildPanel: PreviewPanelController? {
-        guard let activeChildPanelID,
-              let child = retainedPinnedPanels[activeChildPanelID],
-              child.isVisible
-        else { return nil }
-        return child
-    }
+    init(
+        registry: PreviewWindowRegistry? = nil,
+        documentBridge: DocumentBridgeService = DocumentBridgeService(),
+        launchKind: ShellLaunchKind = .explicit,
+        parentID: UUID? = nil,
+        authorizedRoot: URL? = nil,
+        headless: Bool = false
+    ) {
+        self.registry = registry
+        self.documentBridge = documentBridge
+        self.launchKind = launchKind
+        self.parentID = parentID
+        self.authorizedRoot = authorizedRoot?.standardizedFileURL.resolvingSymlinksInPath()
+        self.headless = headless
 
-    override init() {
         let contentController = WKUserContentController()
         let configuration = WKWebViewConfiguration()
         let localHandler = LocalAssetSchemeHandler()
@@ -89,62 +101,71 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
         configuration.setURLSchemeHandler(localHandler, forURLScheme: LocalAssetSchemeHandler.scheme)
         configuration.setURLSchemeHandler(bundleHandler, forURLScheme: WebBundleSchemeHandler.scheme)
         contentController.addUserScript(ShellBridgeScript.makeStartUserScript())
-        contentController.addUserScript(ShellBridgeScript.makeEndUserScript())
         configuration.userContentController = contentController
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 
         self.localAssetSchemeHandler = localHandler
         self.webBundleSchemeHandler = bundleHandler
-        webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.setValue(false, forKey: "drawsBackground")
+        self.webView = WKWebView(frame: .zero, configuration: configuration)
+        self.webView.setValue(false, forKey: "drawsBackground")
 
-        panel = PreviewPanelWindow(
+        self.panel = PreviewPanelWindow(
             contentRect: NSRect(x: 0, y: 0, width: CGFloat(MarkdownRenderer.widthTiers[0]), height: 680),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        panel.isFloatingPanel = true
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.hidesOnDeactivate = false
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isReleasedWhenClosed = false
-        panel.isMovable = true
-        panel.becomesKeyOnlyIfNeeded = false
+        // Start unpinned at normal window level so every peer starts clean and independent.
+        self.panel.isFloatingPanel = false
+        self.panel.level = .normal
+        self.panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        self.panel.hidesOnDeactivate = false
+        self.panel.titleVisibility = .hidden
+        self.panel.titlebarAppearsTransparent = true
+        self.panel.isReleasedWhenClosed = false
+        self.panel.isMovable = true
+        self.panel.becomesKeyOnlyIfNeeded = false
 
         super.init()
 
         let router = PreviewPanelBridgeRouter(host: self)
-        bridgeRouter = router
-        panel.delegate = self
-        panel.shouldStartTopChromeDrag = { [weak self] event in
-            self?.shouldStartTopChromeDrag(for: event) ?? false
+        self.bridgeRouter = router
+        self.panel.delegate = self
+        self.panel.onCancelOperation = { [weak self] in
+            guard let self else { return }
+            _ = self.registry?.dismiss(id: self.windowID, reason: .escape, force: false)
         }
-
-        webView.navigationDelegate = self
+        self.webView.navigationDelegate = self
         contentController.add(router, name: ShellBridgeScript.channelName)
         configureContentContainer()
-        installClickMonitors()
-        installKeyMonitors()
-        installScrollMonitors()
-        ensureShellLoaded()
-        updatePinButtonAppearance()
+        if !headless {
+            ensureShellLoaded()
+        }
     }
 
-    func showMarkdown(
+    var routerForTesting: PreviewPanelBridgeRouter? { bridgeRouter }
+
+    func applyInitialAppearance(widthTierIndex: Int, backgroundMode: MarkdownRenderer.BackgroundMode) {
+        self.widthTierIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex)
+        self.backgroundMode = backgroundMode
+    }
+
+    @discardableResult
+    func openMarkdown(
         fileURL: URL,
         near screenPoint: NSPoint,
+        via: WireOpenVia = .space,
         widthTierBehavior: MarkdownOpenWidthTierBehavior = .bestFitCurrentScreen,
-        preferredFrame: NSRect? = nil
-    ) {
+        preferredFrame: NSRect? = nil,
+        initialFragment: String = ""
+    ) -> Bool {
+        guard !isDisposed else { return false }
         let selectedWidthTierIndex = resolvedWidthTierIndex(for: widthTierBehavior, near: screenPoint)
         widthTierIndex = selectedWidthTierIndex
         let normalizedURL = fileURL.standardizedFileURL
 
-        let snapshot = previewDocumentCache.snapshot(
+        let snapshot = Self.sharedPreviewDocumentCache.snapshot(
             for: normalizedURL,
             selectedWidthTierIndex: selectedWidthTierIndex,
             backgroundMode: backgroundMode
@@ -152,116 +173,120 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
 
         guard let snapshot else {
             RuntimeLogger.log("Preview load failed for \(normalizedURL.path) using UTF-8.")
-            hide(force: true)
-            return
+            return false
         }
 
         let session: OpenedDocumentSession
         do {
-            session = try documentBridge.openLocalMarkdown(fileURL: snapshot.fileURL, via: .space)
+            session = try documentBridge.openLocalMarkdown(fileURL: snapshot.fileURL, via: via)
         } catch {
             RuntimeLogger.log("Preview bridge open failed for \(snapshot.fileURL.path): \(error)")
-            hide(force: true)
-            return
+            return false
         }
 
-        previewDocumentCache.store(snapshot)
-        navigationMode = .markdown
-        setPinnedForChildLayer(false)
+        Self.sharedPreviewDocumentCache.store(snapshot)
+        if authorizedRoot == nil {
+            authorizedRoot = session.fileURL.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        }
         currentDocumentID = session.documentId
         currentURL = session.fileURL
         currentMarkdown = session.markdown
         currentFingerprint = session.docFingerprint
         currentWireFingerprint = session.fingerprint
         currentRedactedPath = session.redactedPath
+        self.initialFragment = initialFragment
+        revision += 1
+        seq += 1
+        saveCopyStore.invalidateForRevisionChange(newRevision: revision)
         lastAnchorPoint = screenPoint
-        interactionHot = true
         localAssetSchemeHandler.setAllowedDocumentURL(session.fileURL)
 
-        let targetFrame = preferredFrame ?? PreviewPanelPlacement.frameForPanel(near: screenPoint, widthTierIndex: widthTierIndex)
-        deliverOpenedSession(session)
-
-        if panel.isVisible {
-            animatePanel(to: targetFrame, alpha: 1.0, duration: resizeAnimationDuration)
-            panel.makeKey()
-            panel.makeFirstResponder(webView)
-        } else {
-            presentPanel(at: targetFrame)
-        }
-        publishFrameChange()
-        RuntimeLogger.log("Preview shown for \(session.redactedPath) widthTier=\(widthTierIndex)")
-    }
-
-    func showExternalURL(
-        _ url: URL,
-        near screenPoint: NSPoint? = nil,
-        preferredFrame: NSRect? = nil
-    ) {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-            RuntimeLogger.log("Blocked non-web external preview URL: \(url.absoluteString)")
-            return
-        }
-        interactionHot = true
-        navigationMode = .externalURL(url)
-        setPinnedManually(false)
-        setPinnedForChildLayer(false)
-        clearDocumentState()
-        shellLoaded = false
-        shellLoadInFlight = false
-        webView.alphaValue = 1.0
-
         let targetFrame = preferredFrame ?? PreviewPanelPlacement.frameForPanel(
-            near: screenPoint ?? lastAnchorPoint,
+            near: screenPoint,
             widthTierIndex: widthTierIndex
         )
-        if panel.isVisible {
-            if preferredFrame != nil {
-                animatePanel(to: targetFrame, alpha: 1.0, duration: resizeAnimationDuration)
-            }
-            panel.makeKey()
-            panel.makeFirstResponder(webView)
-        } else {
-            presentPanel(at: targetFrame)
-        }
+        lifecycle = .visible
 
-        webView.load(URLRequest(url: url))
-        publishFrameChange()
+        if headless {
+            panel.setFrame(targetFrame, display: false)
+        } else {
+            deliverOpenedSession(session)
+            if panel.isVisible {
+                animatePanel(to: targetFrame, alpha: 1.0, duration: resizeAnimationDuration)
+                panel.makeKey()
+                panel.makeFirstResponder(webView)
+            } else {
+                presentPanel(at: targetFrame)
+            }
+        }
+        RuntimeLogger.log("Preview shown id=\(windowID.uuidString) doc=\(session.redactedPath) widthTier=\(widthTierIndex)")
+        return true
     }
 
-    func hide(force: Bool = false) {
-        if isEditing && !force {
-            RuntimeLogger.log("Preview hide ignored because inline edit mode is active.")
-            return
+    func applyNativePin(_ desired: Bool) -> Result<(pinned: Bool, seq: UInt64), ShellErrorCode> {
+        guard !isDisposed else { return .failure(.stale) }
+        let targetLevel: NSWindow.Level = desired ? .floating : .normal
+        panel.isFloatingPanel = desired
+        panel.level = targetLevel
+        let actualPinned = panel.level == .floating
+        guard actualPinned == desired else {
+            // Restore previous verified level on refusal.
+            let prevLevel: NSWindow.Level = pinned ? .floating : .normal
+            panel.isFloatingPanel = pinned
+            panel.level = prevLevel
+            return .failure(.unsupported)
         }
-        guard currentURL != nil || panel.isVisible else { return }
-        clearDocumentState()
-        isEditing = false
-        onScrollInterceptionChanged?(false)
-        interactionHot = false
-        navigationMode = .markdown
-        dismissPanel()
-        publishFrameChange()
-        if force {
-            let retainedPanels = retainedPinnedPanels.values
-            retainedPinnedPanels.removeAll()
-            retainedPanels.forEach { $0.hide(force: true) }
+        pinned = actualPinned
+        seq += 1
+        return .success((pinned: pinned, seq: seq))
+    }
+
+    func advanceSeq() -> UInt64 {
+        seq += 1
+        return seq
+    }
+
+    func updateEditingState(editing: Bool, dirty: Bool, saving: Bool) {
+        isEditing = editing
+        isDirty = dirty
+        isSaving = saving
+        if editing && !headless {
+            panel.makeKeyAndOrderFront(nil)
         }
-        onDidHide?()
+    }
+
+    func adjustWidthTier(by delta: Int, syncWeb: Bool = true) {
+        let nextIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex + delta)
+        widthTierIndex = nextIndex
+        let currentOrigin = panel.frame.origin
+        let targetFrame = PreviewPanelPlacement.frameForPanel(
+            near: panel.isVisible ? currentOrigin : lastAnchorPoint,
+            widthTierIndex: widthTierIndex
+        )
+        if headless {
+            panel.setFrame(targetFrame, display: false)
+        } else if panel.isVisible {
+            animatePanel(to: targetFrame, alpha: 1.0, duration: resizeAnimationDuration)
+        } else {
+            panel.setFrame(targetFrame, display: false)
+        }
+        if syncWeb {
+            seq += 1
+            bridgeRouter?.emitShellState()
+        }
+    }
+
+    func toggleBackgroundMode(syncWeb: Bool = true) {
+        backgroundMode = backgroundMode.opposite
+        if syncWeb {
+            seq += 1
+            bridgeRouter?.emitShellState()
+        }
     }
 
     func scrollPreview(byExternalDelta delta: CGFloat) {
-        if let activeVisibleChildPanel {
-            activeVisibleChildPanel.scrollPreview(byExternalDelta: delta)
-            return
-        }
-        guard panel.isVisible, !isEditing else { return }
+        guard isVisible, !isEditing else { return }
         enqueueScrollPreview(delta)
-    }
-
-    func updateEditingState(_ editing: Bool) {
-        isEditing = editing
-        onScrollInterceptionChanged?(panel.isVisible && !editing)
-        if editing { panel.makeKeyAndOrderFront(nil) }
     }
 
     func refreshAfterExternalOrBridgeSave(at url: URL) {
@@ -269,64 +294,117 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
         currentMarkdown = reloaded.markdown
         currentFingerprint = reloaded.fingerprint
         currentWireFingerprint = DocumentBridgeService.wireFingerprint(from: reloaded.fingerprint)
-        previewDocumentCache.invalidate(fileURL: url)
+        revision += 1
+        saveCopyStore.invalidateForRevisionChange(newRevision: revision)
+        Self.sharedPreviewDocumentCache.invalidate(fileURL: url)
     }
 
-    func adjustWidthTier(by delta: Int, syncWeb: Bool = true) {
-        if let activeVisibleChildPanel {
-            activeVisibleChildPanel.adjustWidthTier(by: delta, syncWeb: syncWeb)
-            return
-        }
-        let nextIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex + delta)
-        guard nextIndex != widthTierIndex else {
-            if syncWeb { bridgeRouter?.emitShellState() }
-            return
-        }
-        widthTierIndex = nextIndex
-        let targetFrame = PreviewPanelPlacement.frameForPanel(near: lastAnchorPoint, widthTierIndex: widthTierIndex)
-        if panel.isVisible {
-            animatePanel(to: targetFrame, alpha: 1.0, duration: resizeAnimationDuration)
+    func dismissAndDispose() {
+        guard lifecycle != .disposed else { return }
+        lifecycle = .hiding
+        clearDocumentState()
+        isEditing = false
+        isDirty = false
+        isSaving = false
+        saveCopyStore.invalidateAll()
+        requestCache.clear()
+        if headless || !panel.isVisible {
+            panel.orderOut(nil)
+            dispose()
         } else {
-            panel.setFrame(targetFrame, display: false)
+            dismissPanelAndDispose()
         }
-        if syncWeb { bridgeRouter?.emitShellState() }
     }
 
-    func toggleBackgroundMode(syncWeb: Bool = true) {
-        if let activeVisibleChildPanel {
-            activeVisibleChildPanel.toggleBackgroundMode(syncWeb: syncWeb)
+    func dispose() {
+        lifecycle = .disposed
+        animationGeneration += 1
+        saveCopyStore.invalidateAll()
+        requestCache.clear()
+        clearDocumentState()
+        panel.delegate = nil
+        panel.onCancelOperation = nil
+        webView.navigationDelegate = nil
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: ShellBridgeScript.channelName)
+        bridgeRouter = nil
+    }
+
+    var actualLogicalWidth: Int {
+        let frameWidth = Int(panel.frame.width.rounded())
+        return frameWidth > 0 ? frameWidth : MarkdownRenderer.widthTiers[widthTierIndex]
+    }
+
+    // MARK: - WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        shellLoadInFlight = false
+        let currentURL = webView.url
+        let isShell = currentURL?.scheme?.lowercased() == WebBundleSchemeHandler.scheme
+            || (currentURL == nil && VendorAssetLoader.locateWebBundleDirectory() == nil)
+        shellLoaded = isShell
+        if isShell, let pending = pendingOpenedSession {
+            pendingOpenedSession = nil
+            deliverOpenedSession(pending)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        shellLoadInFlight = false
+        RuntimeLogger.log("Preview web navigation failed: \(error)")
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        shellLoadInFlight = false
+        RuntimeLogger.log("Preview provisional navigation failed: \(error)")
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else {
+            decisionHandler(.cancel)
             return
         }
-        backgroundMode = backgroundMode.opposite
-        if syncWeb { bridgeRouter?.emitShellState() }
+        // Only allow initial local shell loading; all link clicks are mediated through the JS bridge
+        // and cancelled at WKNavigationDelegate so untrusted navigations/downloads/popups never run.
+        if navigationAction.navigationType == .linkActivated {
+            decisionHandler(.cancel)
+            return
+        }
+        let isShell = (scheme == WebBundleSchemeHandler.scheme && url.host?.lowercased() == WebBundleSchemeHandler.bundleHost)
+            || scheme == "about"
+        decisionHandler(isShell ? .allow : .cancel)
     }
 
-    func setPinnedManually(_ pinned: Bool) {
-        isPinnedManually = pinned
-        updatePinButtonAppearance()
+    // MARK: - NSWindowDelegate
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        registry?.windowDidBecomeKey(id: windowID)
     }
 
-    nonisolated static func topChromeDragRegion(windowSize: NSSize) -> NSRect {
-        let clampedHeight = max(0, min(topChromeDragHeight, windowSize.height))
-        return NSRect(
-            x: 0,
-            y: max(0, windowSize.height - clampedHeight),
-            width: max(0, windowSize.width),
-            height: clampedHeight
-        )
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if isEditing || isDirty || isSaving {
+            return false
+        }
+        _ = registry?.dismiss(id: windowID, reason: .escape, force: false)
+        return false
     }
 
-    nonisolated static func isPointInTopChromeDragRegion(_ point: NSPoint, windowSize: NSSize) -> Bool {
-        topChromeDragRegion(windowSize: windowSize).contains(point)
-    }
+    // MARK: - Private helpers
 
-    nonisolated static func isPointInTopChromeDragRegion(
-        _ point: NSPoint,
-        windowSize: NSSize,
-        excludedControlFrames: [NSRect]
-    ) -> Bool {
-        guard isPointInTopChromeDragRegion(point, windowSize: windowSize) else { return false }
-        return !excludedControlFrames.contains { $0.contains(point) }
+    private func configureContentContainer() {
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView = contentContainer
+        contentContainer.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+        ])
     }
 
     private func clearDocumentState() {
@@ -369,217 +447,11 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
         bridgeRouter?.deliverOpenedSession(session)
     }
 
-    private func handleActivatedLink(_ url: URL) {
-        if let localURL = localAssetSchemeHandler.resolvedFileURL(for: url) {
-            handleActivatedLink(localURL)
-            return
+    private func resolvedWidthTierIndex(for behavior: MarkdownOpenWidthTierBehavior, near point: NSPoint) -> Int {
+        switch behavior {
+        case .bestFitCurrentScreen: return PreviewPanelPlacement.bestFitWidthTierIndex(near: point)
+        case .preserveCurrent: return widthTierIndex
         }
-        guard let scheme = url.scheme?.lowercased() else { return }
-        if url.isFileURL, url.pathExtension.lowercased() == "md" || url.pathExtension.lowercased() == "markdown" {
-            openMarkdownChildPanel(for: url)
-            return
-        }
-        if scheme == "http" || scheme == "https" {
-            openExternalChildPanel(for: url)
-            return
-        }
-        if url.isFileURL,
-           (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-            NSWorkspace.shared.open(url)
-            return
-        }
-        if scheme == "mailto" {
-            NSWorkspace.shared.open(url)
-            return
-        }
-        RuntimeLogger.log("Blocked preview link scheme: \(scheme)")
-    }
-
-    private func openExternalChildPanel(for url: URL) {
-        let child = makeChildPanel()
-        child.showExternalURL(url, preferredFrame: PreviewPanelPlacement.offsetPinnedLinkFrame(from: panel.isVisible ? panel.frame : nil))
-    }
-
-    private func openMarkdownChildPanel(for url: URL) {
-        let child = makeChildPanel()
-        child.widthTierIndex = widthTierIndex
-        let preferredFrame = PreviewPanelPlacement.offsetPinnedLinkFrame(from: panel.isVisible ? panel.frame : nil)
-        let anchorPoint = panel.isVisible ? NSPoint(x: panel.frame.maxX, y: panel.frame.maxY) : NSEvent.mouseLocation
-        child.showMarkdown(
-            fileURL: url.standardizedFileURL,
-            near: anchorPoint,
-            widthTierBehavior: .preserveCurrent,
-            preferredFrame: preferredFrame
-        )
-    }
-
-    private func makeChildPanel() -> PreviewPanelController {
-        let child = PreviewPanelController()
-        let identifier = UUID()
-        retainedPinnedPanels[identifier] = child
-        activeChildPanelID = identifier
-        setPinnedForChildLayer(true)
-        child.onOutsideClick = { [weak child] in child?.hide() }
-        child.onDidHide = { [weak self] in self?.handleChildPanelDidHide(identifier: identifier) }
-        child.setPinnedManually(false)
-        child.setPinnedForChildLayer(false)
-        interactionHot = false
-        return child
-    }
-
-    private func handleChildPanelDidHide(identifier: UUID) {
-        retainedPinnedPanels.removeValue(forKey: identifier)
-        if activeChildPanelID == identifier {
-            activeChildPanelID = nil
-            setPinnedForChildLayer(false)
-            interactionHot = panel.isVisible
-        }
-    }
-
-    private func collapseActiveChildLayerIfNeeded() {
-        guard let activeChildPanelID, let child = retainedPinnedPanels[activeChildPanelID] else { return }
-        child.hide()
-    }
-
-    private func installClickMonitors() {
-        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            Task { @MainActor in self?.handlePotentialOutsideClick(event) }
-        }
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-            guard let self else { return event }
-            Task { @MainActor in self.handlePotentialOutsideClick(event) }
-            return event
-        }
-    }
-
-    private func installKeyMonitors() {
-        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
-            return self.handlePotentialHotKey(event, canConsume: true) ? nil : event
-        }
-    }
-
-    private func installScrollMonitors() {
-        localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self else { return event }
-            return self.handlePotentialScroll(event, canConsume: true) ? nil : event
-        }
-    }
-
-    private func configureContentContainer() {
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        pinButton.translatesAutoresizingMaskIntoConstraints = false
-        panel.contentView = contentContainer
-        contentContainer.addSubview(webView)
-        contentContainer.addSubview(pinButton)
-
-        pinButton.bezelStyle = .texturedRounded
-        pinButton.isBordered = false
-        pinButton.contentTintColor = .secondaryLabelColor
-        pinButton.target = self
-        pinButton.action = #selector(toggleManualPinning)
-        pinButton.setButtonType(.momentaryPushIn)
-        pinButton.focusRingType = .none
-
-        NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
-            pinButton.topAnchor.constraint(equalTo: contentContainer.topAnchor, constant: 14),
-            pinButton.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -16),
-            pinButton.widthAnchor.constraint(equalToConstant: 24),
-            pinButton.heightAnchor.constraint(equalToConstant: 24),
-        ])
-    }
-
-    @objc
-    private func toggleManualPinning() {
-        setPinnedManually(!isPinnedManually)
-        bridgeRouter?.emitShellState()
-    }
-
-    private func updatePinButtonAppearance() {
-        let symbolName = pinned ? "pin.fill" : "pin.slash"
-        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
-            image.isTemplate = true
-            pinButton.image = image
-        }
-        pinButton.contentTintColor = pinned ? .controlAccentColor : .secondaryLabelColor
-    }
-
-    private func setPinnedForChildLayer(_ pinned: Bool) {
-        isPinnedForChildLayer = pinned
-        updatePinButtonAppearance()
-    }
-
-    private func handlePotentialOutsideClick(_ event: NSEvent?) {
-        guard panel.isVisible, !isEditing, !pinned else { return }
-        if let event, isDuplicateClick(event: event) { return }
-        guard !panel.frame.contains(NSEvent.mouseLocation) else { return }
-        onOutsideClick?()
-    }
-
-    private func isDuplicateClick(event: NSEvent) -> Bool {
-        let same = lastHandledClickType == event.type && abs(lastHandledClickTimestamp - event.timestamp) < 0.0001
-        lastHandledClickTimestamp = event.timestamp
-        lastHandledClickType = event.type
-        return same
-    }
-
-    private func shouldStartTopChromeDrag(for event: NSEvent) -> Bool {
-        guard event.type == .leftMouseDown,
-              panel.isVisible,
-              !isEditing,
-              event.window === panel
-        else { return false }
-        let pinHitFrame = pinButton.frame.insetBy(dx: -6, dy: -6)
-        return Self.isPointInTopChromeDragRegion(
-            event.locationInWindow,
-            windowSize: contentContainer.bounds.size,
-            excludedControlFrames: [pinHitFrame]
-        )
-    }
-
-    private func handlePotentialHotKey(_ event: NSEvent, canConsume: Bool) -> Bool {
-        guard activeVisibleChildPanel == nil,
-              panel.isVisible,
-              !isEditing,
-              interactionHot || panel.frame.contains(NSEvent.mouseLocation)
-        else { return false }
-
-        switch Int(event.keyCode) {
-        case 123: adjustWidthTier(by: -1); return canConsume
-        case 124: adjustWidthTier(by: 1); return canConsume
-        case 125: scrollPreview(by: 84); return canConsume
-        case 126: scrollPreview(by: -84); return canConsume
-        case 48: toggleBackgroundMode(); return canConsume
-        default: return false
-        }
-    }
-
-    private func handlePotentialScroll(_ event: NSEvent, canConsume: Bool) -> Bool {
-        guard activeVisibleChildPanel == nil,
-              panel.isVisible,
-              !isEditing,
-              interactionHot || panel.frame.contains(NSEvent.mouseLocation)
-        else { return false }
-        if !canConsume && panel.frame.contains(NSEvent.mouseLocation) { return false }
-        let delta = event.hasPreciseScrollingDeltas ? -event.scrollingDeltaY : -event.scrollingDeltaY * 10
-        guard abs(delta) > 0.01 else { return false }
-        enqueueScrollPreview(delta)
-        return canConsume
-    }
-
-    private func scrollPreview(by delta: CGFloat) {
-        if let activeVisibleChildPanel {
-            activeVisibleChildPanel.scrollPreview(by: delta)
-            return
-        }
-        let script = "window.__FASTMD_MACOS_BRIDGE__ && window.__FASTMD_MACOS_BRIDGE__.scrollBy(\(delta));"
-        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     private func enqueueScrollPreview(_ delta: CGFloat) {
@@ -595,15 +467,9 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
         scrollFlushScheduled = false
         let delta = pendingScrollDelta
         pendingScrollDelta = 0
-        guard abs(delta) > 0.01 else { return }
-        scrollPreview(by: delta)
-    }
-
-    private func resolvedWidthTierIndex(for behavior: MarkdownOpenWidthTierBehavior, near point: NSPoint) -> Int {
-        switch behavior {
-        case .bestFitCurrentScreen: return PreviewPanelPlacement.bestFitWidthTierIndex(near: point)
-        case .preserveCurrent: return widthTierIndex
-        }
+        guard abs(delta) > 0.01, !isDisposed else { return }
+        let script = "window.__FASTMD_MACOS_BRIDGE__ && window.__FASTMD_MACOS_BRIDGE__.scrollBy(\(delta));"
+        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     private func presentPanel(at targetFrame: NSRect) {
@@ -624,15 +490,14 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
             panel.animator().setFrame(targetFrame, display: true)
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, generation == self.animationGeneration else { return }
+                guard let self, generation == self.animationGeneration, !self.isDisposed else { return }
                 self.panel.alphaValue = 1.0
                 self.panel.setFrame(targetFrame, display: true)
-                self.publishFrameChange()
             }
         }
     }
 
-    private func dismissPanel() {
+    private func dismissPanelAndDispose() {
         animationGeneration += 1
         let generation = animationGeneration
         let currentFrame = panel.frame
@@ -649,7 +514,7 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
                 self.panel.orderOut(nil)
                 self.panel.alphaValue = 1.0
                 self.panel.setFrame(currentFrame, display: false)
-                self.publishFrameChange()
+                self.dispose()
             }
         }
     }
@@ -664,73 +529,10 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
             panel.animator().setFrame(targetFrame, display: true)
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, generation == self.animationGeneration else { return }
+                guard let self, generation == self.animationGeneration, !self.isDisposed else { return }
                 self.panel.alphaValue = alpha
                 self.panel.setFrame(targetFrame, display: true)
-                self.publishFrameChange()
             }
         }
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        shellLoadInFlight = false
-        let currentURL = webView.url
-        let isShell = currentURL?.scheme?.lowercased() == WebBundleSchemeHandler.scheme
-            || (currentURL == nil && VendorAssetLoader.locateWebBundleDirectory() == nil)
-        shellLoaded = isShell
-        if isShell {
-            navigationMode = .markdown
-            if let pending = pendingOpenedSession {
-                pendingOpenedSession = nil
-                deliverOpenedSession(pending)
-            }
-        }
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        shellLoadInFlight = false
-        RuntimeLogger.log("Preview web navigation failed: \(error)")
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        shellLoadInFlight = false
-        RuntimeLogger.log("Preview provisional navigation failed: \(error)")
-    }
-
-    func webView(
-        _ webView: WKWebView,
-        decidePolicyFor navigationAction: WKNavigationAction,
-        decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
-    ) {
-        guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else {
-            decisionHandler(.cancel)
-            return
-        }
-        if navigationAction.navigationType == .linkActivated {
-            if scheme == "about" {
-                decisionHandler(.allow)
-                return
-            }
-            handleActivatedLink(url)
-            decisionHandler(.cancel)
-            return
-        }
-        switch navigationMode {
-        case .markdown:
-            let allowed = (scheme == WebBundleSchemeHandler.scheme && url.host?.lowercased() == WebBundleSchemeHandler.bundleHost)
-                || scheme == "about"
-            decisionHandler(allowed ? .allow : .cancel)
-        case .externalURL:
-            decisionHandler(scheme == "http" || scheme == "https" || scheme == "about" ? .allow : .cancel)
-        }
-    }
-
-    func windowDidMove(_ notification: Notification) { publishFrameChange() }
-    func windowDidResize(_ notification: Notification) { publishFrameChange() }
-    func windowDidBecomeKey(_ notification: Notification) { collapseActiveChildLayerIfNeeded() }
-
-    private func publishFrameChange() {
-        onFrameChanged?(panel.isVisible ? panel.frame : nil, panel.isVisible)
-        onScrollInterceptionChanged?(panel.isVisible && !isEditing)
     }
 }

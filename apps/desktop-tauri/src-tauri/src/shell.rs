@@ -1,13 +1,8 @@
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-
-use fastmd_contracts::wire::{DocumentOpened, Fingerprint, OpenVia, SaveResult};
+use fastmd_contracts::shell_v2::{LaunchKind, ShellCapabilitiesV2, SHELL_VERSION_V2};
+use fastmd_contracts::wire::Fingerprint;
 use fastmd_contracts::{BackgroundMode, PREVIEW_WIDTH_TIERS_PX};
-use fastmd_render::clamped_width_tier_index;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use crate::bridge::{build_document_opened_bridge_event, HostBridgeBackend};
 use crate::identity::host_platform_key;
 
 pub const SHELL_STATE_EVENT: &str = "fastmd://shell-state";
@@ -18,7 +13,14 @@ pub const BRIDGE_MESSAGE_EVENT: &str = "fastmd://bridge-message";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShellStateDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
     pub document_id: Option<String>,
+    pub writable: bool,
     pub document_title: String,
     pub markdown: String,
     pub fingerprint: Option<Fingerprint>,
@@ -45,6 +47,12 @@ pub struct HostCapabilitiesDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BootstrapPayloadDto {
+    pub shell_version: u8,
+    pub session_id: String,
+    pub revision: u64,
+    pub seq: u64,
+    pub launch_kind: LaunchKind,
+    pub capabilities: ShellCapabilitiesV2,
     pub shell_state: ShellStateDto,
     pub host_capabilities: HostCapabilitiesDto,
 }
@@ -55,23 +63,14 @@ pub struct CloseRequestDto {
     pub reason: String,
 }
 
-#[derive(Debug)]
-pub struct DesktopShellInner {
-    pub bridge: HostBridgeBackend,
-    pub shell_state: ShellStateDto,
-    pub capabilities: HostCapabilitiesDto,
-    pub last_opened_bridge_event: Option<Value>,
-    pub editing: bool,
-    pub visible: bool,
-}
-
-#[derive(Debug)]
-pub struct DesktopShellState(pub Mutex<DesktopShellInner>);
-
-impl DesktopShellState {
-    pub fn new(data_dir: &Path) -> Self {
-        let shell_state = ShellStateDto {
+impl ShellStateDto {
+    pub fn empty(session_id: String, seq: u64, revision: u64) -> Self {
+        Self {
+            session_id: Some(session_id),
+            seq: Some(seq),
+            revision: Some(revision),
             document_id: None,
+            writable: false,
             document_title: "FastMD".to_string(),
             markdown: String::new(),
             fingerprint: None,
@@ -81,136 +80,43 @@ impl DesktopShellState {
             selected_width_tier_index: 0,
             background_mode: BackgroundMode::White,
             pinned: false,
-        };
-        let capabilities = HostCapabilitiesDto {
+        }
+    }
+}
+
+impl HostCapabilitiesDto {
+    pub fn default_desktop(writable: bool) -> Self {
+        Self {
             platform_id: host_platform_key().to_string(),
             runtime_mode: "desktop".to_string(),
             preview_window_positioning: true,
             global_shortcut_registered: false,
             close_on_blur_enabled: true,
-            can_persist_preview_edits: false,
+            can_persist_preview_edits: writable,
             window_drag_supported: true,
-        };
-        Self(Mutex::new(DesktopShellInner {
-            bridge: HostBridgeBackend::new(data_dir),
-            shell_state,
+        }
+    }
+}
+
+impl BootstrapPayloadDto {
+    pub fn from_parts(
+        session_id: String,
+        revision: u64,
+        seq: u64,
+        launch_kind: LaunchKind,
+        capabilities: ShellCapabilitiesV2,
+        shell_state: ShellStateDto,
+        host_capabilities: HostCapabilitiesDto,
+    ) -> Self {
+        Self {
+            shell_version: SHELL_VERSION_V2,
+            session_id,
+            revision,
+            seq,
+            launch_kind,
             capabilities,
-            last_opened_bridge_event: None,
-            editing: false,
-            visible: false,
-        }))
-    }
-
-    pub fn open_document(&self, path: &Path, via: OpenVia) -> Result<BootstrapPayloadDto, String> {
-        let mut inner = self.0.lock().map_err(|_| "shell state poisoned".to_string())?;
-        let session = inner.bridge.open_document(path, via)?;
-        let parent_dir = session.canonical_path.parent().map(PathBuf::from);
-        let bridge_event = build_document_opened_bridge_event("evt-open", &session).ok();
-        inner.shell_state.document_id = Some(session.document_id);
-        inner.shell_state.document_title = session.display_name;
-        inner.shell_state.markdown = session.text;
-        inner.shell_state.fingerprint = Some(session.fingerprint);
-        inner.shell_state.content_base_url =
-            parent_dir.map(|p| format!("fastmd-local://{}", p.to_string_lossy()));
-        inner.shell_state.source_document_path = Some(session.redacted_path);
-        inner.capabilities.can_persist_preview_edits = true;
-        inner.last_opened_bridge_event = bridge_event;
-        inner.visible = true;
-        Ok(BootstrapPayloadDto {
-            shell_state: inner.shell_state.clone(),
-            host_capabilities: inner.capabilities.clone(),
-        })
-    }
-
-    pub fn open_recent_entry(&self, entry_id: &str) -> Result<BootstrapPayloadDto, String> {
-        let path = {
-            let inner = self.0.lock().map_err(|_| "shell state poisoned".to_string())?;
-            inner
-                .bridge
-                .recent_ledger
-                .resolve_host_path(entry_id)
-                .map(PathBuf::from)
-                .ok_or_else(|| format!("unknown recent entry: {entry_id}"))?
-        };
-        self.open_document(&path, OpenVia::ExplicitPath)
-    }
-
-    #[cfg(test)]
-    pub fn last_opened_event(&self) -> Option<DocumentOpened> {
-        let inner = self.0.lock().ok()?;
-        inner
-            .last_opened_bridge_event
-            .as_ref()
-            .and_then(|v| serde_json::from_value(v["payload"].clone()).ok())
-    }
-
-    pub fn bootstrap(&self) -> BootstrapPayloadDto {
-        let inner = self.0.lock().expect("shell state");
-        BootstrapPayloadDto {
-            shell_state: inner.shell_state.clone(),
-            host_capabilities: inner.capabilities.clone(),
+            shell_state,
+            host_capabilities,
         }
-    }
-
-    pub fn adjust_width_tier(&self, delta: i8) -> Option<ShellStateDto> {
-        let mut inner = self.0.lock().ok()?;
-        if inner.editing {
-            return None;
-        }
-        let next = clamped_width_tier_index(
-            inner.shell_state.selected_width_tier_index as isize + delta as isize,
-        );
-        inner.shell_state.selected_width_tier_index = next;
-        Some(inner.shell_state.clone())
-    }
-
-    pub fn toggle_background_mode(&self) -> Option<ShellStateDto> {
-        let mut inner = self.0.lock().ok()?;
-        if inner.editing {
-            return None;
-        }
-        inner.shell_state.background_mode = inner.shell_state.background_mode.opposite();
-        Some(inner.shell_state.clone())
-    }
-
-    pub fn set_editing(&self, editing: bool) {
-        if let Ok(mut inner) = self.0.lock() {
-            inner.editing = editing;
-        }
-    }
-
-    pub fn request_close(&self) -> bool {
-        if let Ok(mut inner) = self.0.lock() {
-            if inner.editing {
-                return false;
-            }
-            inner.visible = false;
-            return true;
-        }
-        false
-    }
-
-    pub fn apply_diagram_patch(
-        &self,
-        document_id: &str,
-        expected_fingerprint: Fingerprint,
-        patch: &Value,
-    ) -> Result<SaveResult, String> {
-        let mut inner = self.0.lock().map_err(|_| "shell state poisoned".to_string())?;
-        let res = inner
-            .bridge
-            .documents
-            .apply_diagram_patch(document_id, expected_fingerprint, patch)?;
-        if let Some(fp) = res.fingerprint {
-            if inner.shell_state.document_id.as_deref() == Some(document_id) {
-                inner.shell_state.fingerprint = Some(fp);
-                if let Ok(loaded) = inner.bridge.documents.load_document(document_id) {
-                    if let Some(text) = loaded.get("text").and_then(Value::as_str) {
-                        inner.shell_state.markdown = text.to_string();
-                    }
-                }
-            }
-        }
-        Ok(res)
     }
 }

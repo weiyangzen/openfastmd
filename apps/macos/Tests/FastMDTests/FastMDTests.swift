@@ -163,61 +163,33 @@ func previewDocumentCacheDropsSnapshotsAfterTheSourceFileChanges() throws {
 }
 
 @Test
-func previewPanelTopChromeDragRegionTracksTheToolbarBand() {
-    let windowSize = NSSize(width: 960, height: 720)
-    let region = PreviewPanelController.topChromeDragRegion(windowSize: windowSize)
+@MainActor
+func previewPanelHasNoDuplicateNativePinButtonOrPinHidingCSS() {
+    let controller = PreviewPanelController(headless: true)
+    defer { controller.dispose() }
 
-    #expect(region.origin.x == 0)
-    #expect(region.origin.y == 662)
-    #expect(region.width == 960)
-    #expect(region.height == 58)
-    #expect(
-        PreviewPanelController.isPointInTopChromeDragRegion(
-            NSPoint(x: 120, y: 710),
-            windowSize: windowSize
-        )
-    )
-    #expect(
-        !PreviewPanelController.isPointInTopChromeDragRegion(
-            NSPoint(x: 120, y: 650),
-            windowSize: windowSize
-        )
-    )
+    func containsButton(in view: NSView?) -> Bool {
+        guard let view else { return false }
+        if view is NSButton { return true }
+        return view.subviews.contains { containsButton(in: $0) }
+    }
+
+    #expect(!containsButton(in: controller.panel.contentView))
+    #expect(!ShellBridgeScript.startScriptSourceForTesting.contains(".pin-toggle"))
+    #expect(controller.panel.level == .normal)
+    #expect(!controller.pinned)
 }
 
 @Test
-func previewPanelTopChromeDragRegionClampsForShortWindows() {
-    let windowSize = NSSize(width: 320, height: 40)
-    let region = PreviewPanelController.topChromeDragRegion(windowSize: windowSize)
+func previewPanelCascadeKeepsDistinctReachableTitleStrips() {
+    let bounds = NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let parent = NSRect(x: 100, y: 200, width: 560, height: 420)
+    let child1 = PreviewPanelPlacement.cascadePeerFrame(from: parent, existingFrames: [parent], visibleBounds: bounds)
+    let child2 = PreviewPanelPlacement.cascadePeerFrame(from: child1, existingFrames: [parent, child1], visibleBounds: bounds)
 
-    #expect(region.origin.y == 0)
-    #expect(region.height == 40)
-    #expect(
-        PreviewPanelController.isPointInTopChromeDragRegion(
-            NSPoint(x: 10, y: 5),
-            windowSize: windowSize
-        )
-    )
-}
-
-@Test
-func previewPanelTopChromeDragRegionExcludesManualPinControl() {
-    let windowSize = NSSize(width: 960, height: 720)
-    let pinFrame = NSRect(x: 920, y: 682, width: 24, height: 24)
-    let expandedPinHitFrame = pinFrame.insetBy(dx: -6, dy: -6)
-
-    #expect(
-        PreviewPanelController.isPointInTopChromeDragRegion(
-            NSPoint(x: 120, y: 710),
-            windowSize: windowSize,
-            excludedControlFrames: [expandedPinHitFrame]
-        )
-    )
-    #expect(
-        !PreviewPanelController.isPointInTopChromeDragRegion(
-            NSPoint(x: 932, y: 694),
-            windowSize: windowSize,
-            excludedControlFrames: [expandedPinHitFrame]
-        )
-    )
+    #expect(child1.origin != parent.origin)
+    #expect(child2.origin != child1.origin)
+    #expect(child2.origin != parent.origin)
+    #expect(child1.minX >= bounds.minX + 12 && child1.maxX <= bounds.maxX - 12)
+    #expect(child2.minY >= bounds.minY + 12 && child2.maxY <= bounds.maxY - 12)
 }

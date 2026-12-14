@@ -33,6 +33,11 @@
 		C44F16655C72E44571BA4C3C /* DocumentBridgeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6AA878583253D13E9E959CE /* DocumentBridgeService.swift */; };
 		E394BEE8BC4C3ADBCBACF372 /* ProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9502673775723B7F2F5936A /* ProbeTests.swift */; };
 		FD33CBD7EE51B4EDFA07A79B /* WebBundleSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB4CC30B6A9BD37F1596654 /* WebBundleSchemeHandler.swift */; };
+		A10000010000000000000001 /* PreviewWindowRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* PreviewWindowRegistry.swift */; };
+		A10000020000000000000002 /* ShellV2Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* ShellV2Protocol.swift */; };
+		A10000030000000000000003 /* NestedMarkdownResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000003 /* NestedMarkdownResolver.swift */; };
+		A10000040000000000000004 /* SaveCopyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* SaveCopyService.swift */; };
+		A10000050000000000000005 /* WindowRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000005 /* WindowRegistryTests.swift */; };
 		FE3E7F2EB968595CF76B92A8 /* PreviewPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500D2EA84C47D5896CBB07C /* PreviewPanelController.swift */; };
 /* End PBXBuildFile section */
 
@@ -74,6 +79,11 @@
 		F831D280DA0F53854ACB6093 /* TriggerMutex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TriggerMutex.swift; sourceTree = "<group>"; };
 		F9502673775723B7F2F5936A /* ProbeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProbeTests.swift; sourceTree = "<group>"; };
 		FA3D0A6740943BA1BF73271E /* HostBridgeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostBridgeTests.swift; sourceTree = "<group>"; };
+		A20000010000000000000001 /* PreviewWindowRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewWindowRegistry.swift; sourceTree = "<group>"; };
+		A20000020000000000000002 /* ShellV2Protocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellV2Protocol.swift; sourceTree = "<group>"; };
+		A20000030000000000000003 /* NestedMarkdownResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NestedMarkdownResolver.swift; sourceTree = "<group>"; };
+		A20000040000000000000004 /* SaveCopyService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SaveCopyService.swift; sourceTree = "<group>"; };
+		A20000050000000000000005 /* WindowRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowRegistryTests.swift; sourceTree = "<group>"; };
 		FF82BFF18DC617DD7907C092 /* SpaceKeyMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceKeyMonitor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -130,6 +140,7 @@
 				BC0526696A7D70143B30433B /* MarkdownRenderer.swift */,
 				904B6C613D7E33A29A03D939 /* PreviewDocumentStore.swift */,
 				D500D2EA84C47D5896CBB07C /* PreviewPanelController.swift */,
+				A20000010000000000000001 /* PreviewWindowRegistry.swift */,
 				863C114F6EBB810DB5F0947A /* RuntimeLogger.swift */,
 				FF82BFF18DC617DD7907C092 /* SpaceKeyMonitor.swift */,
 				74B22BCFDA3A7E1A3ABC4DDD /* VendorAssetLoader.swift */,
@@ -143,9 +154,12 @@
 			children = (
 				E6AA878583253D13E9E959CE /* DocumentBridgeService.swift */,
 				B25DC1D34C156D2593C60E1C /* HostStorage.swift */,
+				A20000030000000000000003 /* NestedMarkdownResolver.swift */,
 				1EE31FF5668052A5B5DC7A77 /* PreviewPanelBridgeRouter.swift */,
 				1EA71D882960D08F6F581E20 /* PreviewPanelPlacement.swift */,
+				A20000040000000000000004 /* SaveCopyService.swift */,
 				D473FB1F4B144B8F80144D2D /* ShellBridgeScript.swift */,
+				A20000020000000000000002 /* ShellV2Protocol.swift */,
 				F831D280DA0F53854ACB6093 /* TriggerMutex.swift */,
 				BCB4CC30B6A9BD37F1596654 /* WebBundleSchemeHandler.swift */,
 				9777BFC9D046E6F3E760C026 /* WireFormatCodec.swift */,
@@ -204,6 +218,7 @@
 				D44907B6E663657C870655E8 /* FastMDTests.swift */,
 				FA3D0A6740943BA1BF73271E /* HostBridgeTests.swift */,
 				F9502673775723B7F2F5936A /* ProbeTests.swift */,
+				A20000050000000000000005 /* WindowRegistryTests.swift */,
 			);
 			name = FastMDTests;
 			path = FastMDTests;
@@ -334,6 +349,7 @@
 				8489B3D4E2A5B8244155B8C6 /* MarkdownRenderer.swift in Sources */,
 				2C072A1087C75B0E2326F6BB /* PreviewDocumentStore.swift in Sources */,
 				FE3E7F2EB968595CF76B92A8 /* PreviewPanelController.swift in Sources */,
+				A10000010000000000000001 /* PreviewWindowRegistry.swift in Sources */,
 				22DB5557223DBFC3C695B357 /* RuntimeLogger.swift in Sources */,
 				84ACB3AB6E1FFD94E26507D1 /* SpaceKeyMonitor.swift in Sources */,
 				A2AB5324FB15BF23E0A0691B /* VendorAssetLoader.swift in Sources */,
@@ -342,6 +358,9 @@
 				188423FB52009E8F0C54C62C /* PreviewPanelBridgeRouter.swift in Sources */,
 				3E3B8EFD9E6EB471CA236CDC /* PreviewPanelPlacement.swift in Sources */,
 				86C7968D72D5CB59A0104B84 /* ShellBridgeScript.swift in Sources */,
+				A10000020000000000000002 /* ShellV2Protocol.swift in Sources */,
+				A10000030000000000000003 /* NestedMarkdownResolver.swift in Sources */,
+				A10000040000000000000004 /* SaveCopyService.swift in Sources */,
 				148CD0695D0D8216E5FB8EC1 /* TriggerMutex.swift in Sources */,
 				FD33CBD7EE51B4EDFA07A79B /* WebBundleSchemeHandler.swift in Sources */,
 				27A28BB7472611E0579F7DF1 /* WireFormatCodec.swift in Sources */,
@@ -355,6 +374,7 @@
 				B13AA026E70D572F62BE04DC /* FastMDTests.swift in Sources */,
 				8A4EDBB1418E135607E85623 /* HostBridgeTests.swift in Sources */,
 				E394BEE8BC4C3ADBCBACF372 /* ProbeTests.swift in Sources */,
+				A10000050000000000000005 /* WindowRegistryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

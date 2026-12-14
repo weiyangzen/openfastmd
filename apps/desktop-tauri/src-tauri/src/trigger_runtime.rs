@@ -1,16 +1,18 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+use std::sync::{Arc, Mutex};
+
+use fastmd_contracts::shell_v2::LaunchKind;
 use fastmd_contracts::wire::OpenVia;
 use fastmd_platform::{is_accepted_local_markdown_path, SingleInstancePrimary, TriggerEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
-use crate::shell::{
-    CloseRequestDto, DesktopShellState, BRIDGE_MESSAGE_EVENT, CLOSE_REQUESTED_EVENT,
-    SHELL_STATE_EVENT,
-};
+use crate::registry::{TriggerToggleOutcome, WindowRegistry};
+use crate::shell::{CloseRequestDto, CLOSE_REQUESTED_EVENT};
+use crate::spawn_or_show_window;
 
 #[cfg(target_os = "windows")]
 use fastmd_platform::TriggerSource;
@@ -49,18 +51,20 @@ struct LinuxDbusHandles {
 unsafe impl Send for LinuxDbusHandles {}
 
 impl RuntimeBridgeState {
-    pub fn mark_preview_hidden(&self) {
+    pub fn mark_trigger_visible(&self, _visible: bool) {
         #[cfg(target_os = "windows")]
         if let Ok(guard) = self.win_cache.lock() {
             if let Some(cache) = guard.as_ref() {
-                cache.set_preview_visible(false);
+                cache.set_preview_visible(_visible);
             }
         }
         #[cfg(target_os = "linux")]
-        if let Ok(guard) = self.nautilus.lock() {
-            if let Some(src) = guard.as_ref() {
-                if let Ok(mut nautilus) = src.lock() {
-                    nautilus.clear_active_preview();
+        if !_visible {
+            if let Ok(guard) = self.nautilus.lock() {
+                if let Some(src) = guard.as_ref() {
+                    if let Ok(mut nautilus) = src.lock() {
+                        nautilus.clear_active_preview();
+                    }
                 }
             }
         }
@@ -76,63 +80,82 @@ impl RuntimeBridgeState {
     }
 }
 
-pub fn dispatch_open_to_window(app: &AppHandle, path: &Path, via: OpenVia) -> bool {
+pub fn sync_trigger_visibility(registry: &WindowRegistry, runtime: &RuntimeBridgeState) {
+    runtime.mark_trigger_visible(registry.has_eligible_unpinned_trigger());
+}
+
+/// Opens a file via `WindowRegistry` into a fresh or eligible window using targeted `emit_to`.
+pub fn dispatch_open_to_registry(
+    app: &AppHandle,
+    path: &Path,
+    via: OpenVia,
+    launch: LaunchKind,
+) -> bool {
     if !is_accepted_local_markdown_path(path) {
         return false;
     }
-    let state = app.state::<DesktopShellState>();
-    let Ok(payload) = state.open_document(path, via) else {
-        return false;
-    };
-    let bridge_evt = state
-        .0
-        .lock()
-        .ok()
-        .and_then(|inner| inner.last_opened_bridge_event.clone());
-    let app_main = app.clone();
-    let shell_state = payload.shell_state;
-    let should_focus = via != OpenVia::Space;
-    let _ = app.run_on_main_thread(move || {
-        if let Some(window) = app_main.get_webview_window("preview") {
-            let _ = window.emit(SHELL_STATE_EVENT, &shell_state);
-            if let Some(evt) = bridge_evt {
-                let _ = window.emit(BRIDGE_MESSAGE_EVENT, &evt);
+    let reg = app.state::<WindowRegistry>();
+    let plan = if launch == LaunchKind::Manager {
+        match reg.toggle_manager_trigger(path) {
+            Ok(TriggerToggleOutcome::Opened(plan)) => plan,
+            Ok(TriggerToggleOutcome::Closed(closed_label)) => {
+                hide_window_label(app, &closed_label, "space-toggle");
+                sync_trigger_visibility(&reg, &app.state::<RuntimeBridgeState>());
+                return false;
             }
-            let _ = window.show();
-            if should_focus {
-                let _ = window.set_focus();
-            }
-            #[cfg(target_os = "windows")]
-            if let Ok(guard) = app_main.state::<RuntimeBridgeState>().win_cache.lock() {
-                if let Some(cache) = guard.as_ref() {
-                    cache.set_preview_visible(true);
-                    cache.set_foreground_self_preview(should_focus);
-                }
-            }
+            Ok(TriggerToggleOutcome::IgnoredBusy) | Err(_) => return false,
         }
+    } else {
+        match reg.open_root(None, path, via, launch) {
+            Ok(plan) => plan,
+            Err(_) => return false,
+        }
+    };
+
+    let should_focus = via != OpenVia::Space;
+    let app_main = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = spawn_or_show_window(&app_main, &plan, None, should_focus);
+        let reg = app_main.state::<WindowRegistry>();
+        let runtime = app_main.state::<RuntimeBridgeState>();
+        sync_trigger_visibility(&reg, &runtime);
     });
     true
 }
 
-pub fn dispatch_close_to_window(app: &AppHandle, reason: &str) -> bool {
-    let state = app.state::<DesktopShellState>();
-    if !state.request_close() {
+/// Dismisses ONLY the eligible unpinned manager trigger window; never closes pinned peers.
+#[allow(dead_code)]
+pub fn dispatch_close_trigger(app: &AppHandle, reason: &str) -> bool {
+    let reg = app.state::<WindowRegistry>();
+    let Some(label) = reg.dismiss_trigger_if_eligible() else {
         return false;
-    }
+    };
+    hide_window_label(app, &label, reason);
+    sync_trigger_visibility(&reg, &app.state::<RuntimeBridgeState>());
+    true
+}
+
+fn hide_window_label(app: &AppHandle, label: &str, reason: &str) {
     let app_main = app.clone();
+    let label_owned = label.to_string();
     let reason_owned = reason.to_string();
     let _ = app.run_on_main_thread(move || {
-        if let Some(window) = app_main.get_webview_window("preview") {
-            let _ = window.hide();
-            let _ = window.emit(
-                CLOSE_REQUESTED_EVENT,
-                CloseRequestDto {
-                    reason: reason_owned,
-                },
-            );
+        let target = EventTarget::webview_window(&label_owned);
+        let _ = app_main.emit_to(
+            target,
+            CLOSE_REQUESTED_EVENT,
+            CloseRequestDto {
+                reason: reason_owned,
+            },
+        );
+        if let Some(window) = app_main.get_webview_window(&label_owned) {
+            if label_owned == "preview" {
+                let _ = window.hide();
+            } else {
+                let _ = window.close();
+            }
         }
     });
-    true
 }
 
 pub fn start_platform_runtime(
@@ -158,7 +181,12 @@ fn spawn_forwarder_pump(app: AppHandle, primary: SingleInstancePrimary) {
         .spawn(move || loop {
             for event in primary.drain_forwarded_events() {
                 if let TriggerEvent::PreviewRequest(path) = event {
-                    let _ = dispatch_open_to_window(&app, &path, OpenVia::ExplicitPath);
+                    let _ = dispatch_open_to_registry(
+                        &app,
+                        &path,
+                        OpenVia::ExplicitPath,
+                        LaunchKind::Explicit,
+                    );
                 }
             }
             thread::sleep(Duration::from_millis(50));
@@ -180,13 +208,16 @@ fn start_windows_runtime(app: &AppHandle, primary: SingleInstancePrimary) {
                     while let Ok(Some(event)) = trigger.poll_event() {
                         match event {
                             TriggerEvent::PreviewRequest(path) => {
-                                let opened =
-                                    dispatch_open_to_window(&app_handle, &path, OpenVia::Space);
+                                let opened = dispatch_open_to_registry(
+                                    &app_handle,
+                                    &path,
+                                    OpenVia::Space,
+                                    LaunchKind::Manager,
+                                );
                                 cache.set_preview_visible(opened);
-                                cache.set_foreground_self_preview(opened);
                             }
                             TriggerEvent::Close => {
-                                if dispatch_close_to_window(&app_handle, "space-toggle") {
+                                if dispatch_close_trigger(&app_handle, "space-toggle") {
                                     cache.set_preview_visible(false);
                                 }
                             }
@@ -194,12 +225,12 @@ fn start_windows_runtime(app: &AppHandle, primary: SingleInstancePrimary) {
                     }
                     for event in primary.drain_forwarded_events() {
                         if let TriggerEvent::PreviewRequest(path) = event {
-                            let opened = dispatch_open_to_window(
+                            let _ = dispatch_open_to_registry(
                                 &app_handle,
                                 &path,
                                 OpenVia::ExplicitPath,
+                                LaunchKind::Explicit,
                             );
-                            cache.set_preview_visible(opened);
                         }
                     }
                     thread::sleep(Duration::from_millis(20));
@@ -266,10 +297,10 @@ const PREVIEWER_V2_XML: &str = r#"
 fn apply_nautilus_outcome(app: &AppHandle, outcome: PreviewDispatchOutcome) {
     match outcome {
         PreviewDispatchOutcome::Preview(path) => {
-            let _ = dispatch_open_to_window(app, &path, OpenVia::Space);
+            let _ = dispatch_open_to_registry(app, &path, OpenVia::Space, LaunchKind::Manager);
         }
         PreviewDispatchOutcome::Close => {
-            let _ = dispatch_close_to_window(app, "space-toggle");
+            let _ = dispatch_close_trigger(app, "space-toggle");
         }
         PreviewDispatchOutcome::Forward { .. } => {}
     }

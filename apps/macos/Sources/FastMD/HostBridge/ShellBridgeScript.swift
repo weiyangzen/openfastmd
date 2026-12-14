@@ -4,18 +4,11 @@ import WebKit
 enum ShellBridgeScript {
     static let channelName = "fastmdBridge"
 
+    @MainActor
     static func makeStartUserScript() -> WKUserScript {
         WKUserScript(
             source: bridgeShimScriptSource,
             injectionTime: .atDocumentStart,
-            forMainFrameOnly: true
-        )
-    }
-
-    static func makeEndUserScript() -> WKUserScript {
-        WKUserScript(
-            source: endStyleScriptSource,
-            injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         )
     }
@@ -30,15 +23,9 @@ enum ShellBridgeScript {
         return raw
     }
 
-    private static let endStyleScriptSource = """
-    (() => {
-      if (document.getElementById("fastmd-macos-host-style")) return;
-      const style = document.createElement("style");
-      style.id = "fastmd-macos-host-style";
-      style.textContent = ".toolbar-actions .pin-toggle { display: none; }";
-      (document.head || document.documentElement).appendChild(style);
-    })();
-    """
+    static var startScriptSourceForTesting: String {
+        bridgeShimScriptSource
+    }
 
     private static let bridgeShimScriptSource = #"""
     (() => {

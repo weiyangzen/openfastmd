@@ -19,7 +19,7 @@
         "visible": false,
         "decorations": false,
         "resizable": true,
-        "alwaysOnTop": true,
+        "alwaysOnTop": false,
         "focus": false
       }
     ],

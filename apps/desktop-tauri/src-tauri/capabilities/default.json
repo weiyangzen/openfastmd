@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability set for the FastMD Stage 2 desktop shell.",
-  "windows": ["preview"],
+  "description": "Default capability set for FastMD desktop preview windows.",
+  "windows": ["preview", "preview-*"],
   "permissions": ["core:default"]
 }

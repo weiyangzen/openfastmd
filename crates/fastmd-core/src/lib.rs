@@ -15,6 +15,8 @@ use fastmd_render::{
 };
 
 pub mod document_policy;
+pub mod nested_link;
+pub mod save_copy;
 
 #[derive(Debug, Clone)]
 pub struct CoreEngine {

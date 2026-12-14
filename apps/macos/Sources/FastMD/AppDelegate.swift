@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
-    private let coordinator = FinderPreviewCoordinator()
+    let coordinator = FinderPreviewCoordinator()
     private var permissionWatch: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -13,6 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureStatusItem()
         coordinator.start()
         watchPermissionsIfNeeded()
+    }
+
+    func openExplicitDocument(at url: URL) {
+        _ = coordinator.registry.openRoot(
+            fileURL: url,
+            near: NSEvent.mouseLocation,
+            launchKind: .explicit,
+            via: .explicitPath
+        )
     }
 
     /// Both grants the Space trigger needs. macOS drops them whenever the app's code
@@ -36,15 +45,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard previewPermissionsGranted else { return }
         permissionWatch?.invalidate()
         permissionWatch = nil
-        RuntimeLogger.log("Preview permissions granted; restarting monitoring.")
-        coordinator.stop()
+        RuntimeLogger.log("Preview permissions granted; restarting monitoring without dismissing pinned previews.")
+        coordinator.stop(dismissEligibleTrigger: false)
         coordinator.start()
         configureStatusItem()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         RuntimeLogger.log("App terminating.")
-        coordinator.stop()
+        permissionWatch?.invalidate()
+        permissionWatch = nil
+        coordinator.terminate()
     }
 
     private func configureStatusItem() {
@@ -62,25 +73,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
 
+        // Single truthful Space trigger monitoring toggle (no redundant static checkmark).
         let monitoringItem = NSMenuItem(
-            title: "Monitoring Enabled",
+            title: "Space Preview Monitoring",
             action: #selector(toggleMonitoring),
             keyEquivalent: ""
         )
-        monitoringItem.state = coordinator.isRunning ? .on : .off
+        monitoringItem.state = (coordinator.isRunning && previewPermissionsGranted) ? .on : .off
         menu.addItem(monitoringItem)
 
+        if !previewPermissionsGranted {
+            menu.addItem(NSMenuItem(
+                title: "Repair Preview Permissions…",
+                action: #selector(requestPermission),
+                keyEquivalent: ""
+            ))
+        }
+
         menu.addItem(NSMenuItem.separator())
-
-        let spaceItem = NSMenuItem(
-            title: "Space Preview Enabled",
-            action: nil,
-            keyEquivalent: ""
-        )
-        spaceItem.state = .on
-        menu.addItem(spaceItem)
-
-        menu.addItem(NSMenuItem(title: "Request Preview Permissions", action: #selector(requestPermission), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open Runtime Log", action: #selector(openRuntimeLog), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(quitApp), keyEquivalent: "q"))
@@ -92,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func toggleMonitoring() {
         if coordinator.isRunning {
             RuntimeLogger.log("Menu action: pause monitoring.")
-            coordinator.stop()
+            coordinator.stop(dismissEligibleTrigger: true)
         } else {
             RuntimeLogger.log("Menu action: resume monitoring.")
             coordinator.start()
@@ -133,7 +143,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { _ in
             let path = NSBezierPath()
-            // Left vertical stem + M valley + right vertical stem tapering into downward Markdown arrow
             path.move(to: NSPoint(x: 2.0, y: 3.5))
             path.line(to: NSPoint(x: 2.0, y: 14.5))
             path.line(to: NSPoint(x: 4.5, y: 14.5))

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
+use fastmd_contracts::serde_json;
 use fastmd_contracts::wire::{DocumentEdit, Fingerprint, SaveStatus, SourcePatch};
 use fastmd_contracts::{DocumentKind, DocumentOrigin, DocumentPath, LoadedDocument, ResolvedDocument};
 
@@ -230,6 +231,11 @@ pub fn apply_source_patch_text(
     markdown: &str,
     patch: &SourcePatch,
 ) -> Result<String, SavePolicyError> {
+    if patch.source.is_none() && patch.mallard.is_none() {
+        return Err(SavePolicyError::Rejected(
+            "sourcePatch must include source or mallard changes".to_string(),
+        ));
+    }
     let fences = find_diagram_fences(markdown);
     let Some(fence) = fences.get(patch.fence_index as usize) else {
         return Err(SavePolicyError::Rejected(format!(
@@ -237,15 +243,100 @@ pub fn apply_source_patch_text(
             patch.fence_index
         )));
     };
-    let Some(edit) = &patch.source else {
-        return Ok(markdown.to_string());
-    };
-    if edit.start_line < fence.body_start_line || edit.end_line > fence.body_end_line {
-        return Err(SavePolicyError::Rejected(
-            "sourcePatch edit escapes diagram fence bounds".to_string(),
-        ));
+
+    let mut updated = markdown.to_string();
+    if let Some(edit) = &patch.source {
+        if edit.start_line < fence.body_start_line || edit.end_line > fence.body_end_line {
+            return Err(SavePolicyError::Rejected(
+                "sourcePatch edit escapes diagram fence bounds".to_string(),
+            ));
+        }
+        updated = apply_document_edit_text(&updated, edit)?;
     }
-    apply_document_edit_text(markdown, edit)
+
+    if let Some(mallard_map) = &patch.mallard {
+        let updated_fences = find_diagram_fences(&updated);
+        let Some(updated_fence) = updated_fences.get(patch.fence_index as usize) else {
+            return Err(SavePolicyError::Rejected(format!(
+                "fenceIndex {} vanished after source edit",
+                patch.fence_index
+            )));
+        };
+        let doc_lines: Vec<String> = updated.split('\n').map(ToOwned::to_owned).collect();
+        let body_start = (updated_fence.body_start_line - 1) as usize;
+        let body_end = (updated_fence.body_end_line - 1) as usize;
+        if body_start > body_end || body_end > doc_lines.len() {
+            return Err(SavePolicyError::Rejected(
+                "diagram fence line bounds invalid".to_string(),
+            ));
+        }
+        let body_lines = &doc_lines[body_start..body_end];
+        let merged = merge_mallard_header_lines(body_lines, mallard_map);
+        let edit = DocumentEdit {
+            start_line: updated_fence.body_start_line,
+            end_line: updated_fence.body_end_line,
+            lines: merged,
+        };
+        updated = apply_document_edit_text(&updated, &edit)?;
+    }
+
+    Ok(updated)
+}
+
+fn merge_mallard_header_lines(
+    lines: &[String],
+    patch: &serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let mut existing: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut body_start = 0usize;
+    if lines.first().is_some_and(|l| l.trim() == "---") {
+        if let Some(rel_end) = lines[1..].iter().position(|l| l.trim() == "---") {
+            let end_idx = rel_end + 1;
+            body_start = end_idx + 1;
+            for line in &lines[1..end_idx] {
+                if let Some((k, v)) = line.split_once(':') {
+                    let key = k.trim();
+                    if !key.is_empty() && key != "mallard" {
+                        existing.insert(key.to_string(), v.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    let mut header = vec!["---".to_string(), "mallard:".to_string()];
+    render_simple_yaml(patch, 2, &mut header);
+    for (k, v) in existing {
+        header.push(format!("{k}: {v}"));
+    }
+    header.push("---".to_string());
+    header.extend_from_slice(&lines[body_start..]);
+    header
+}
+
+fn render_simple_yaml(
+    map: &serde_json::Map<String, serde_json::Value>,
+    indent: usize,
+    out: &mut Vec<String>,
+) {
+    let pad = " ".repeat(indent);
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort();
+    for key in keys {
+        let Some(value) = map.get(key) else { continue };
+        match value {
+            serde_json::Value::Null => {}
+            serde_json::Value::Object(sub) => {
+                out.push(format!("{pad}{key}:"));
+                render_simple_yaml(sub, indent + 2, out);
+            }
+            serde_json::Value::Array(items) => {
+                let rendered: Vec<String> = items.iter().map(|v| v.to_string()).collect();
+                out.push(format!("{pad}{key}: [{}]", rendered.join(", ")));
+            }
+            serde_json::Value::String(s) => out.push(format!("{pad}{key}: {s}")),
+            other => out.push(format!("{pad}{key}: {other}")),
+        }
+    }
 }
 
 pub fn apply_save_with_fingerprint(
@@ -287,6 +378,32 @@ pub fn apply_save_with_fingerprint(
     }
 }
 
+pub fn save_markdown_file_atomic(
+    path: &Path,
+    expected: &Fingerprint,
+    next_markdown: &str,
+) -> Result<SaveOutcome, SavePolicyError> {
+    let canonical = canonicalize_same_dir_markdown(path)?;
+    let (loaded, actual_fp) = load_markdown_document(&canonical)?;
+    if !fingerprints_match(expected, &actual_fp) {
+        return Ok(SaveOutcome {
+            status: SaveStatus::Conflict,
+            fingerprint: Some(actual_fp),
+            text: loaded.markdown,
+            message: Some("document changed on disk".to_string()),
+        });
+    }
+    if next_markdown.len() > MAX_DOCUMENT_BYTES {
+        return Ok(SaveOutcome {
+            status: SaveStatus::Rejected,
+            fingerprint: Some(actual_fp),
+            text: loaded.markdown,
+            message: Some(format!("document exceeds {MAX_DOCUMENT_BYTES} bytes")),
+        });
+    }
+    atomic_flush_markdown(&canonical, next_markdown)
+}
+
 pub fn save_markdown_file_with_edit(
     path: &Path,
     expected: &Fingerprint,
@@ -298,7 +415,13 @@ pub fn save_markdown_file_with_edit(
     if outcome.status != SaveStatus::Saved {
         return Ok(outcome);
     }
+    atomic_flush_markdown(&canonical, &outcome.text)
+}
 
+fn atomic_flush_markdown(
+    canonical: &Path,
+    next_markdown: &str,
+) -> Result<SaveOutcome, SavePolicyError> {
     let parent = canonical
         .parent()
         .ok_or_else(|| SavePolicyError::Rejected("missing parent directory".to_string()))?;
@@ -314,23 +437,29 @@ pub fn save_markdown_file_with_edit(
         .write(true)
         .open(&tmp_path)
         .map_err(|e| SavePolicyError::Io(format!("temp file open failed: {e}")))?;
-    if let Err(err) = file.write_all(outcome.text.as_bytes()).and_then(|_| file.sync_all()) {
+    if let Err(err) = file.write_all(next_markdown.as_bytes()).and_then(|_| file.sync_all()) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(SavePolicyError::Io(format!("write failed: {e}", e = err)));
+        return Err(SavePolicyError::Io(format!("write failed: {err}")));
     }
     drop(file);
-    if let Err(err) = fs::rename(&tmp_path, &canonical) {
+    let rename_res = match fs::rename(&tmp_path, canonical) {
+        Ok(()) => Ok(()),
+        #[cfg(windows)]
+        Err(_) if canonical.exists() => fs::remove_file(canonical).and_then(|_| fs::rename(&tmp_path, canonical)),
+        Err(e) => Err(e),
+    };
+    if let Err(err) = rename_res {
         let _ = fs::remove_file(&tmp_path);
         return Err(SavePolicyError::Io(format!("atomic rename failed: {err}")));
     }
 
-    let fresh_meta = fs::metadata(&canonical)
+    let fresh_meta = fs::metadata(canonical)
         .map_err(|e| SavePolicyError::Io(format!("re-stat failed: {e}")))?;
     let fresh_fp = fingerprint_from_metadata(&fresh_meta)?;
     Ok(SaveOutcome {
         status: SaveStatus::Saved,
         fingerprint: Some(fresh_fp),
-        text: outcome.text,
+        text: next_markdown.to_string(),
         message: None,
     })
 }

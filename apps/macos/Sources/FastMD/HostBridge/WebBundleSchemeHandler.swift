@@ -5,17 +5,17 @@ import WebKit
 /// Serves the bundled `WebBundle` (`ui/dist`) strictly from the canonicalized bundle directory
 /// without touching or relaxing `LocalAssetSchemeHandler`.
 final class WebBundleSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
-    static let scheme = "fastmd-shell"
-    static let bundleHost = "bundle"
+    nonisolated static let scheme = "fastmd-shell"
+    nonisolated static let bundleHost = "bundle"
     static let entryURL = URL(string: "fastmd-shell://bundle/index.html")!
     private static let maximumBundleAssetByteCount = 64 * 1024 * 1024
-    private static let allowedExtensions: Set<String> = [
+    nonisolated private static let allowedExtensions: Set<String> = [
         "html", "htm", "js", "mjs", "css", "woff", "woff2", "ttf", "otf",
         "svg", "png", "jpg", "jpeg", "gif", "webp", "json", "wasm",
     ]
 
-    private let lock = NSLock()
-    private var bundleRoot: URL?
+    nonisolated private let lock = NSLock()
+    nonisolated(unsafe) private var bundleRoot: URL?
 
     nonisolated init(bundleRoot: URL? = VendorAssetLoader.locateWebBundleDirectory()) {
         self.bundleRoot = bundleRoot?.standardizedFileURL.resolvingSymlinksInPath()

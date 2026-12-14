@@ -6,8 +6,9 @@ use fastmd_contracts::wire::{
     SourcePatch,
 };
 use fastmd_core::document_policy::{
-    apply_source_patch_text, canonicalize_same_dir_markdown, load_markdown_document,
-    redact_path_for_wire, save_markdown_file_with_edit,
+    apply_source_patch_text, canonicalize_same_dir_markdown, fingerprints_match,
+    load_markdown_document, redact_path_for_wire, save_markdown_file_atomic,
+    save_markdown_file_with_edit,
 };
 use serde_json::{json, Value};
 
@@ -126,6 +127,9 @@ impl HostDocumentRegistry {
         Ok(res)
     }
 
+    /// Applies both `source` and `mallard` diagram patches and atomically flushes
+    /// edited Markdown bytes (temp file + sync + rename). Never claims `Saved` without
+    /// verifying fingerprint match and writing edited bytes to disk.
     pub fn apply_diagram_patch(
         &self,
         document_id: &str,
@@ -143,24 +147,27 @@ impl HostDocumentRegistry {
                 message: Some("unknown documentId".to_string()),
             });
         };
-        let (loaded, _current_fp) = load_markdown_document(path).map_err(|e| e.to_string())?;
-        if let Err(err) = apply_source_patch_text(&loaded.markdown, &patch) {
+        let (loaded, current_fp) = load_markdown_document(path).map_err(|e| e.to_string())?;
+        if !fingerprints_match(&expected_fingerprint, &current_fp) {
             return Ok(SaveResult {
                 document_id: document_id.to_string(),
-                status: SaveStatus::Rejected,
-                fingerprint: None,
-                message: Some(err.to_string()),
+                status: SaveStatus::Conflict,
+                fingerprint: Some(current_fp),
+                message: Some("document changed on disk".to_string()),
             });
         }
-        let Some(edit) = patch.source else {
-            return Ok(SaveResult {
-                document_id: document_id.to_string(),
-                status: SaveStatus::Saved,
-                fingerprint: Some(_current_fp),
-                message: None,
-            });
+        let next_markdown = match apply_source_patch_text(&loaded.markdown, &patch) {
+            Ok(updated) => updated,
+            Err(err) => {
+                return Ok(SaveResult {
+                    document_id: document_id.to_string(),
+                    status: SaveStatus::Rejected,
+                    fingerprint: None,
+                    message: Some(err.to_string()),
+                });
+            }
         };
-        let outcome = save_markdown_file_with_edit(path, &expected_fingerprint, &edit)
+        let outcome = save_markdown_file_atomic(path, &expected_fingerprint, &next_markdown)
             .map_err(|e| e.to_string())?;
         let res = SaveResult {
             document_id: document_id.to_string(),

@@ -14,7 +14,7 @@ private final class PeerTriggerNoticeWindow: NSWindow {
 @MainActor
 final class FastMDAppDelegateProxy: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var primaryDelegate: AppDelegate?
-    private var fallbackPanelController: PreviewPanelController?
+    private var fallbackRegistry: PreviewWindowRegistry?
     private var secondaryStatusItem: NSStatusItem?
     private var acquiredTriggerMutex = false
     internal private(set) var peerNoticeWindow: NSWindow?
@@ -54,6 +54,7 @@ final class FastMDAppDelegateProxy: NSObject, NSApplicationDelegate, NSWindowDel
             TriggerMutexManager.shared.release()
         } else {
             dismissPeerNotice()
+            fallbackRegistry?.dismissAllForTermination()
             RuntimeLogger.log("Secondary FastMD edition terminating.")
         }
     }
@@ -85,20 +86,21 @@ final class FastMDAppDelegateProxy: NSObject, NSApplicationDelegate, NSWindowDel
     }
 
     private func openFallbackDocument(at url: URL) {
-        let panel = ensureFallbackPanel()
-        panel.showMarkdown(fileURL: url, near: NSEvent.mouseLocation)
+        if let primaryDelegate {
+            primaryDelegate.openExplicitDocument(at: url)
+            return
+        }
+        let registry = ensureFallbackRegistry()
+        _ = registry.openRoot(fileURL: url, near: NSEvent.mouseLocation, launchKind: .explicit, via: .openWith)
     }
 
-    private func ensureFallbackPanel() -> PreviewPanelController {
-        if let existing = fallbackPanelController {
+    private func ensureFallbackRegistry() -> PreviewWindowRegistry {
+        if let existing = fallbackRegistry {
             return existing
         }
-        let panel = PreviewPanelController()
-        panel.onOutsideClick = { [weak panel] in
-            if panel?.pinned == false { panel?.hide() }
-        }
-        fallbackPanelController = panel
-        return panel
+        let registry = PreviewWindowRegistry()
+        fallbackRegistry = registry
+        return registry
     }
 
     private func configureSecondaryStatusItem(holderName: String) {

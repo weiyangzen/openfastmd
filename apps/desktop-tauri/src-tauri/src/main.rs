@@ -4,12 +4,19 @@ mod bridge;
 mod document;
 mod identity;
 mod probe;
+mod registry;
+mod registry_commands;
+mod save_dialog;
 mod shell;
 mod storage;
 mod trigger_runtime;
 
 use std::path::PathBuf;
 
+use fastmd_contracts::shell_v2::{
+    AcceptedAck, LaunchKind, LayoutAck, OpenNestedAck, PinAck, SaveCopyAck, ShellErrorCode,
+    ShellReply,
+};
 use fastmd_contracts::wire::{Fingerprint, OpenVia, SaveResult};
 use fastmd_platform::{
     acquire_single_instance_or_forward, is_accepted_local_markdown_path, parse_cli_preview_paths,
@@ -17,62 +24,208 @@ use fastmd_platform::{
 };
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 use fastmd_platform::{try_acquire_trigger_mutex, SHARED_TRIGGER_MUTEX_NAME};
+use registry::{OpenedWindowPlan, WindowRegistry};
+use save_dialog::prompt_save_copy_destination;
 use serde_json::{json, Value};
 use shell::{
-    BootstrapPayloadDto, CloseRequestDto, DesktopShellState, ShellStateDto, BRIDGE_MESSAGE_EVENT,
-    CLOSE_REQUESTED_EVENT, HOST_CAPABILITIES_EVENT, SHELL_STATE_EVENT,
+    BootstrapPayloadDto, CloseRequestDto, BRIDGE_MESSAGE_EVENT, CLOSE_REQUESTED_EVENT,
+    HOST_CAPABILITIES_EVENT, SHELL_STATE_EVENT,
 };
-use tauri::{Emitter, Manager, State, Window};
-use trigger_runtime::{start_platform_runtime, RuntimeBridgeState};
+use tauri::{
+    AppHandle, Emitter, EventTarget, LogicalSize, Manager, State, WebviewUrl,
+    WebviewWindowBuilder, Window, WindowEvent,
+};
+use trigger_runtime::{start_platform_runtime, sync_trigger_visibility, RuntimeBridgeState};
+
+pub(crate) fn spawn_or_show_window(
+    app: &AppHandle,
+    plan: &OpenedWindowPlan,
+    anchor_parent: Option<&Window>,
+    should_focus: bool,
+) -> Result<(), ShellErrorCode> {
+    let target = EventTarget::webview_window(&plan.label);
+    let win = if let Some(existing) = app.get_webview_window(&plan.label) {
+        existing
+    } else {
+        let width = plan
+            .bootstrap
+            .shell_state
+            .width_tiers
+            .get(plan.bootstrap.shell_state.selected_width_tier_index)
+            .copied()
+            .unwrap_or(560) as f64;
+        let height = (width * 3.0 / 4.0).round();
+        let mut builder =
+            WebviewWindowBuilder::new(app, &plan.label, WebviewUrl::App("index.html".into()))
+                .title(&plan.bootstrap.shell_state.document_title)
+                .inner_size(width, height)
+                .visible(false)
+                .decorations(false)
+                .resizable(true)
+                .always_on_top(false);
+
+        if let Some(parent) = anchor_parent {
+            if let Ok(pos) = parent.outer_position() {
+                let scale = parent.scale_factor().unwrap_or(1.0).max(1.0);
+                let logical_x = (pos.x as f64 / scale) + 28.0;
+                let logical_y = (pos.y as f64 / scale) + 28.0;
+                builder = builder.position(logical_x, logical_y);
+            }
+        }
+
+        builder.build().map_err(|_| ShellErrorCode::Io)?
+    };
+
+    let _ = app.emit_to(target.clone(), SHELL_STATE_EVENT, &plan.bootstrap.shell_state);
+    let _ = app.emit_to(
+        target.clone(),
+        HOST_CAPABILITIES_EVENT,
+        &plan.bootstrap.host_capabilities,
+    );
+    if let Some(ref evt) = plan.bridge_event {
+        let _ = app.emit_to(target, BRIDGE_MESSAGE_EVENT, evt);
+    }
+    let _ = win.show();
+    if should_focus {
+        let _ = win.set_focus();
+    }
+    Ok(())
+}
 
 #[tauri::command]
-fn bootstrap_shell(state: State<'_, DesktopShellState>) -> BootstrapPayloadDto {
-    state.bootstrap()
+fn bootstrap_shell(window: Window, state: State<'_, WindowRegistry>) -> BootstrapPayloadDto {
+    state.bootstrap_for(window.label())
+}
+
+#[tauri::command]
+fn reader_ready(
+    window: Window,
+    request: Value,
+    state: State<'_, WindowRegistry>,
+) -> ShellReply<AcceptedAck> {
+    state.reader_ready(window.label(), &request)
 }
 
 #[tauri::command]
 fn set_editing_state(
-    editing: bool,
-    state: State<'_, DesktopShellState>,
+    window: Window,
+    request: Value,
+    state: State<'_, WindowRegistry>,
     runtime: State<'_, RuntimeBridgeState>,
-) {
-    state.set_editing(editing);
+) -> ShellReply<AcceptedAck> {
+    let reply = state.set_editing_state(window.label(), &request);
+    let editing = request
+        .get("editing")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     runtime.mark_preview_editing(editing);
+    sync_trigger_visibility(&state, &runtime);
+    reply
 }
 
 #[tauri::command]
 fn adjust_width_tier(
-    delta: i8,
     window: Window,
-    state: State<'_, DesktopShellState>,
-) -> Option<ShellStateDto> {
-    let next = state.adjust_width_tier(delta)?;
-    let _ = window.emit(SHELL_STATE_EVENT, &next);
-    Some(next)
+    request: Value,
+    state: State<'_, WindowRegistry>,
+) -> ShellReply<LayoutAck> {
+    let reply = state.adjust_width_tier(window.label(), &request);
+    if let ShellReply::Ok { ref value, .. } = reply {
+        let width = f64::from(value.actual_width);
+        let height = (width * 3.0 / 4.0).round();
+        let _ = window.set_size(LogicalSize::new(width, height));
+    }
+    reply
 }
 
 #[tauri::command]
 fn toggle_background_mode(
     window: Window,
-    state: State<'_, DesktopShellState>,
-) -> Option<ShellStateDto> {
-    let next = state.toggle_background_mode()?;
-    let _ = window.emit(SHELL_STATE_EVENT, &next);
-    Some(next)
+    request: Value,
+    state: State<'_, WindowRegistry>,
+) -> ShellReply<LayoutAck> {
+    state.toggle_background_mode(window.label(), &request)
+}
+
+#[tauri::command]
+fn set_pinned(
+    window: Window,
+    request: Value,
+    state: State<'_, WindowRegistry>,
+    runtime: State<'_, RuntimeBridgeState>,
+) -> ShellReply<PinAck> {
+    let label = window.label().to_string();
+    let reply = state.set_pinned(&label, &request, |desired, prev| {
+        if window.set_always_on_top(desired).is_err() {
+            let _ = window.set_always_on_top(prev);
+            return Err(ShellErrorCode::Unsupported);
+        }
+        match window.is_always_on_top() {
+            Ok(actual) if actual == desired => Ok(actual),
+            _ => {
+                let _ = window.set_always_on_top(prev);
+                Err(ShellErrorCode::Unsupported)
+            }
+        }
+    });
+    sync_trigger_visibility(&state, &runtime);
+    reply
+}
+
+#[tauri::command]
+fn open_nested_markdown(
+    app: AppHandle,
+    window: Window,
+    request: Value,
+    state: State<'_, WindowRegistry>,
+) -> ShellReply<OpenNestedAck> {
+    let label = window.label().to_string();
+    state.open_nested_markdown(&label, &request, |plan| {
+        spawn_or_show_window(&app, plan, Some(&window), true)
+    })
+}
+
+#[tauri::command]
+fn save_copy(
+    window: Window,
+    request: Value,
+    state: State<'_, WindowRegistry>,
+) -> ShellReply<SaveCopyAck> {
+    let label = window.label().to_string();
+    state.save_copy(&label, &request, |suggested_name, media_type| {
+        prompt_save_copy_destination(&window, suggested_name, media_type)
+    })
 }
 
 #[tauri::command]
 fn request_preview_close(
-    reason: String,
+    app: AppHandle,
     window: Window,
-    state: State<'_, DesktopShellState>,
+    request: Value,
+    state: State<'_, WindowRegistry>,
     runtime: State<'_, RuntimeBridgeState>,
-) {
-    if state.request_close() {
-        runtime.mark_preview_hidden();
-        let _ = window.hide();
-        let _ = window.emit(CLOSE_REQUESTED_EVENT, CloseRequestDto { reason });
+) -> ShellReply<AcceptedAck> {
+    let label = window.label().to_string();
+    let (reply, should_close, reason) = state.request_preview_close(&label, &request);
+    if should_close {
+        let target = EventTarget::webview_window(&label);
+        if let Some(r) = reason {
+            let _ = app.emit_to(
+                target,
+                CLOSE_REQUESTED_EVENT,
+                CloseRequestDto {
+                    reason: r.as_str().to_string(),
+                },
+            );
+        }
+        if label == "preview" {
+            let _ = window.hide();
+        } else {
+            let _ = window.close();
+        }
+        sync_trigger_visibility(&state, &runtime);
     }
+    reply
 }
 
 #[tauri::command]
@@ -82,37 +235,34 @@ fn start_preview_window_drag(window: Window) -> Result<(), String> {
 
 #[tauri::command]
 fn fastmd_bridge_message(
+    window: Window,
     message: Value,
-    state: State<'_, DesktopShellState>,
+    state: State<'_, WindowRegistry>,
 ) -> Result<Value, String> {
-    let mut inner = state.0.lock().map_err(|_| "shell state poisoned".to_string())?;
-    inner.bridge.dispatch_message(&message)
+    state.handle_bridge_message(window.label(), &message)
 }
 
 #[tauri::command]
 fn apply_diagram_patch(
+    window: Window,
     document_id: String,
     expected_fingerprint: Fingerprint,
     patch: Value,
-    state: State<'_, DesktopShellState>,
+    state: State<'_, WindowRegistry>,
 ) -> Result<SaveResult, String> {
-    state.apply_diagram_patch(&document_id, expected_fingerprint, &patch)
+    state.apply_diagram_patch(window.label(), &document_id, expected_fingerprint, &patch)
 }
 
 #[tauri::command]
 fn open_recent_entry(
-    entry_id: String,
+    app: AppHandle,
     window: Window,
-    state: State<'_, DesktopShellState>,
+    entry_id: String,
+    state: State<'_, WindowRegistry>,
 ) -> Result<BootstrapPayloadDto, String> {
-    let payload = state.open_recent_entry(&entry_id)?;
-    let _ = window.emit(SHELL_STATE_EVENT, &payload.shell_state);
-    if let Ok(inner) = state.0.lock() {
-        if let Some(ref evt) = inner.last_opened_bridge_event {
-            let _ = window.emit(BRIDGE_MESSAGE_EVENT, evt);
-        }
-    }
-    Ok(payload)
+    let plan = state.open_recent_entry(&entry_id)?;
+    let _ = spawn_or_show_window(&app, &plan, Some(&window), true);
+    Ok(plan.bootstrap)
 }
 
 fn maybe_run_smoke_check(
@@ -134,10 +284,16 @@ fn maybe_run_smoke_check(
     ));
     let _ = std::fs::remove_dir_all(&smoke_dir);
     let _ = std::fs::create_dir_all(&smoke_dir);
-    let shell_state = DesktopShellState::new(&smoke_dir);
-    let result = shell_state.open_document(&path, OpenVia::ExplicitPath);
+    let registry = WindowRegistry::new(&smoke_dir);
+    let result = registry.open_root(
+        Some("preview"),
+        &path,
+        OpenVia::ExplicitPath,
+        LaunchKind::Explicit,
+    );
     let code = match result {
-        Ok(boot) => {
+        Ok(plan) => {
+            let boot = plan.bootstrap;
             let mut report = json!({
                 "ok": true,
                 "productName": product_name,
@@ -158,7 +314,7 @@ fn maybe_run_smoke_check(
                 ) {
                     match serde_json::from_str::<Value>(patch_json)
                         .map_err(|e| e.to_string())
-                        .and_then(|patch| shell_state.apply_diagram_patch(doc_id, fp, &patch))
+                        .and_then(|patch| registry.apply_diagram_patch(&plan.label, doc_id, fp, &patch))
                     {
                         Ok(save) => {
                             report["patchStatus"] = json!(save.status);
@@ -223,24 +379,56 @@ fn main() {
             .flatten();
 
     let data_dir = identity::default_app_data_dir(&product_name);
-    let shell_state = DesktopShellState::new(&data_dir);
+    let registry = WindowRegistry::new(&data_dir);
 
+    let mut initial_plan = None;
     for path in cli_paths {
         if is_accepted_local_markdown_path(&path) {
-            let _ = shell_state.open_document(&path, OpenVia::ExplicitPath);
-            break;
+            if let Ok(plan) = registry.open_root(
+                Some("preview"),
+                &path,
+                OpenVia::ExplicitPath,
+                LaunchKind::Explicit,
+            ) {
+                initial_plan = Some(plan);
+                break;
+            }
         }
     }
 
     let runtime_dir_for_setup = runtime_dir.clone();
     let app = tauri::Builder::default()
-        .manage(shell_state)
+        .manage(registry)
         .manage(RuntimeBridgeState::default())
+        .on_window_event(|window, event| {
+            let label = window.label();
+            let reg = window.state::<WindowRegistry>();
+            let runtime = window.state::<RuntimeBridgeState>();
+            match event {
+                WindowEvent::Focused(true) => {
+                    reg.on_window_focused(label);
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if !reg.can_close_window(label) {
+                        api.prevent_close();
+                    }
+                }
+                WindowEvent::Destroyed => {
+                    reg.on_window_destroyed(label);
+                    sync_trigger_visibility(&reg, &runtime);
+                }
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             bootstrap_shell,
+            reader_ready,
             set_editing_state,
             adjust_width_tier,
             toggle_background_mode,
+            set_pinned,
+            open_nested_markdown,
+            save_copy,
             request_preview_close,
             start_preview_window_drag,
             fastmd_bridge_message,
@@ -248,26 +436,14 @@ fn main() {
             open_recent_entry,
         ])
         .setup(move |app| {
-            let shell = app.state::<DesktopShellState>();
-            let (visible, shell_dto, caps_dto, bridge_evt) = {
-                let guard = shell.0.lock().expect("shell state");
-                (
-                    guard.visible,
-                    guard.shell_state.clone(),
-                    guard.capabilities.clone(),
-                    guard.last_opened_bridge_event.clone(),
-                )
-            };
-            if let Some(window) = app.get_webview_window("preview") {
-                let _ = window.emit(SHELL_STATE_EVENT, &shell_dto);
-                let _ = window.emit(HOST_CAPABILITIES_EVENT, &caps_dto);
-                if let Some(evt) = bridge_evt {
-                    let _ = window.emit(BRIDGE_MESSAGE_EVENT, &evt);
-                }
-                if visible {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+            if let Some(plan) = initial_plan {
+                let _ = spawn_or_show_window(app.handle(), &plan, None, true);
+            } else {
+                let reg = app.state::<WindowRegistry>();
+                let boot = reg.bootstrap_for("preview");
+                let target = EventTarget::webview_window("preview");
+                let _ = app.emit_to(target.clone(), SHELL_STATE_EVENT, &boot.shell_state);
+                let _ = app.emit_to(target, HOST_CAPABILITIES_EVENT, &boot.host_capabilities);
             }
             start_platform_runtime(app.handle(), runtime_dir_for_setup, primary_instance);
             Ok(())

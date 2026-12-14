@@ -4,6 +4,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+pub use serde_json;
+
+pub mod shell_v2;
 pub mod wire;
 
 pub const PREVIEW_WIDTH_TIERS_PX: [u32; 4] = [560, 960, 1_440, 1_920];
