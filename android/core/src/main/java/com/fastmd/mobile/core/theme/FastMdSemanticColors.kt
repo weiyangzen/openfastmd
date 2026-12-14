@@ -19,14 +19,14 @@ data class FastMdSemanticColors(
 
 val LocalFastMdSemanticColors = staticCompositionLocalOf {
     FastMdSemanticColors(
-        background = Color.White,
-        foreground = Color.Black,
-        muted = Color.DarkGray,
-        border = Color.LightGray,
-        codeBackground = Color(0xFFF1F3F0),
-        quoteBorder = Color(0xFF265C8D),
-        link = Color(0xFF265C8D),
-        danger = Color(0xFFBA1A1A),
-        success = Color(0xFF3E6B2B),
+        background = Color(0xFFFFFFFF),
+        foreground = Color(0xFF121212),
+        muted = Color(0xFF595959),
+        border = Color(0xFFC8C8C8),
+        codeBackground = Color(0xFFF2F2F2),
+        quoteBorder = Color(0xFF3A3A3A),
+        link = Color(0xFF1F1F1F),
+        danger = Color(0xFF262626),
+        success = Color(0xFF333333),
     )
 }

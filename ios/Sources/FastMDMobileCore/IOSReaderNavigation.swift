@@ -186,7 +186,7 @@ public struct IOSReaderRuntimeRestorationCoordinator: Equatable, Sendable {
 
 private extension IOSReaderScreenState {
     func withoutSearch() -> IOSReaderScreenState {
-        asReaderState(readerState == .readOnly || subtitle?.hasPrefix("Read-only") == true ? .readOnly : .ready)
+        asReaderState(access == .readOnly ? .readOnly : .ready)
     }
 
     func asRecentDocumentsState() -> IOSReaderScreenState {
@@ -194,6 +194,7 @@ private extension IOSReaderScreenState {
             readerState: .empty,
             title: "FastMD",
             subtitle: recentDocuments.isEmpty ? nil : "Recent documents",
+            access: .readOnly,
             selectedFontTier: selectedFontTier,
             themeScheme: themeScheme,
             recentDocuments: recentDocuments,
@@ -207,6 +208,7 @@ private extension IOSReaderScreenState {
             readerState: readerState,
             title: title,
             subtitle: subtitle,
+            access: access,
             selectedFontTier: selectedFontTier,
             themeScheme: themeScheme,
             recentDocuments: recentDocuments,

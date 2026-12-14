@@ -2,6 +2,8 @@ package com.fastmd.mobile.core.link
 
 import com.fastmd.mobile.core.error.FastMdErrorCategory
 import com.fastmd.mobile.core.error.FastMdErrorCode
+import com.fastmd.mobile.core.navigation.ClassifiedReaderLink
+import com.fastmd.mobile.core.navigation.RelativeLinkClassifier
 import java.util.Locale
 
 data class LinkTarget(
@@ -60,7 +62,7 @@ data class LinkPolicy(
     val allowedAnchorLinks: Boolean = true,
     val confirmExternalSchemes: Set<String> = defaultConfirmExternalSchemes,
     val blockedSchemes: Set<String> = defaultBlockedSchemes,
-    val allowRelativeDocumentLinks: Boolean = false,
+    val allowRelativeDocumentLinks: Boolean = true,
 ) {
     init {
         require(confirmExternalSchemes.none { it.isBlank() }) {
@@ -76,34 +78,58 @@ data class LinkPolicy(
             scheme in blockedSchemes -> LinkPolicyDecision.Blocked(
                 target = target,
                 code = FastMdErrorCode.LinkBlockedScheme,
-                reason = "Scheme is blocked by the Stage 1 link policy.",
+                reason = "Scheme is blocked by the link policy.",
             )
 
-            scheme in confirmExternalSchemes -> LinkPolicyDecision.Confirm(
-                target = target,
-                reason = "External links require an explicit user confirmation.",
-            )
+            scheme in confirmExternalSchemes -> if (RelativeLinkClassifier.hasCredentialsInUrl(target.rawTarget)) {
+                LinkPolicyDecision.Blocked(
+                    target = target,
+                    code = FastMdErrorCode.LinkBlockedScheme,
+                    reason = "External URLs containing embedded credentials are blocked.",
+                )
+            } else {
+                LinkPolicyDecision.Confirm(
+                    target = target,
+                    reason = "External links require an explicit user confirmation.",
+                )
+            }
 
             scheme != null -> LinkPolicyDecision.Blocked(
                 target = target,
                 code = FastMdErrorCode.LinkBlockedScheme,
-                reason = "Scheme is not in the Stage 1 allowlist.",
+                reason = "Scheme is not in the link allowlist.",
             )
 
-            target.isInternalAnchor && allowedAnchorLinks -> LinkPolicyDecision.Allowed(
-                target = target,
-                reason = "Internal document anchors are handled inside the reader.",
-            )
+            target.isInternalAnchor && allowedAnchorLinks -> when (RelativeLinkClassifier.classify(target.rawTarget)) {
+                is ClassifiedReaderLink.Anchor -> LinkPolicyDecision.Allowed(
+                    target = target,
+                    reason = "Internal document anchors are handled inside the reader.",
+                )
 
-            allowRelativeDocumentLinks -> LinkPolicyDecision.Confirm(
-                target = target,
-                reason = "Relative document links require explicit user confirmation.",
-            )
+                else -> LinkPolicyDecision.Blocked(
+                    target = target,
+                    code = FastMdErrorCode.LinkBlockedScheme,
+                    reason = "Malformed internal document anchor.",
+                )
+            }
+
+            allowRelativeDocumentLinks -> when (RelativeLinkClassifier.classify(target.rawTarget)) {
+                is ClassifiedReaderLink.NestedMarkdown -> LinkPolicyDecision.Allowed(
+                    target = target,
+                    reason = "Relative Markdown links resolve within the granted folder.",
+                )
+
+                else -> LinkPolicyDecision.Blocked(
+                    target = target,
+                    code = FastMdErrorCode.LinkBlockedScheme,
+                    reason = "Blocked unsafe or non-Markdown relative link target.",
+                )
+            }
 
             else -> LinkPolicyDecision.Blocked(
                 target = target,
                 code = FastMdErrorCode.LinkRequiresConfirmation,
-                reason = "Relative document links are disabled until local navigation is implemented.",
+                reason = "Relative document links are disabled by policy.",
             )
         }
     }

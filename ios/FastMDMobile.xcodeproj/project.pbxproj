@@ -16,6 +16,8 @@
 		AE3AA21609B631461A05922A /* MobileDocumentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6CDF5821ADBCBA86970657 /* MobileDocumentPicker.swift */; };
 		E5AFF530E6C26667911227C8 /* FastMDMobileCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5A98C121FAFB61414AD79D1 /* FastMDMobileCore */; };
 		F079FFB5A2082FF3FAAE964A /* MobileReaderHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB396F83C1EEA2EBDA751E00 /* MobileReaderHostView.swift */; };
+		F1A2B3C4D5E60718293A4B5C /* MobileReaderAuxiliaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D1C2B3A495867768594A3B /* MobileReaderAuxiliaryViews.swift */; };
+		F2B3C4D5E6F708192A3B4C5D /* MobileReaderStoreNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D2C3B4A5968778695A4B3C /* MobileReaderStoreNavigation.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +30,8 @@
 		71511496AB2AE9672E594740 /* Sample.md */ = {isa = PBXFileReference; includeInIndex = 1; path = Sample.md; sourceTree = "<group>"; };
 		8339E495149F73F634287769 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB396F83C1EEA2EBDA751E00 /* MobileReaderHostView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileReaderHostView.swift; sourceTree = "<group>"; };
+		E0D1C2B3A495867768594A3B /* MobileReaderAuxiliaryViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileReaderAuxiliaryViews.swift; sourceTree = "<group>"; };
+		E1D2C3B4A5968778695A4B3C /* MobileReaderStoreNavigation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileReaderStoreNavigation.swift; sourceTree = "<group>"; };
 		B50E2065A9A943594300A880 /* FastMDMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FastMDMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -94,8 +98,10 @@
 				5E351A986D6A78604D496DF2 /* FastMDMobileApp.swift */,
 				6977AF4BD928C47691F8C430 /* MobileDiagramWebView.swift */,
 				0D6CDF5821ADBCBA86970657 /* MobileDocumentPicker.swift */,
+				E0D1C2B3A495867768594A3B /* MobileReaderAuxiliaryViews.swift */,
 				AB396F83C1EEA2EBDA751E00 /* MobileReaderHostView.swift */,
 				24B90D7B33CD8DA9AD257B1A /* MobileReaderStore.swift */,
+				E1D2C3B4A5968778695A4B3C /* MobileReaderStoreNavigation.swift */,
 				2C2158980E221670423D1A8D /* Assets.xcassets */,
 			);
 			name = FastMDMobile;
@@ -201,7 +207,9 @@
 				AE19AA4808C6FE0EDDA2F91C /* MobileDiagramWebView.swift in Sources */,
 				AE3AA21609B631461A05922A /* MobileDocumentPicker.swift in Sources */,
 				F079FFB5A2082FF3FAAE964A /* MobileReaderHostView.swift in Sources */,
+				F1A2B3C4D5E60718293A4B5C /* MobileReaderAuxiliaryViews.swift in Sources */,
 				30941ED4E0129CD4819879B3 /* MobileReaderStore.swift in Sources */,
+				F2B3C4D5E6F708192A3B4C5D /* MobileReaderStoreNavigation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

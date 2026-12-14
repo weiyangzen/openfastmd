@@ -6,7 +6,9 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContract
 import com.fastmd.mobile.core.document.DocumentHandleId
 import com.fastmd.mobile.core.document.DocumentOrigin
 import com.fastmd.mobile.core.document.DocumentPermissionGrant
@@ -136,13 +138,36 @@ class AndroidMarkdownDocumentLoader(
             )
         }
 
-    suspend fun loadSafSelection(uri: Uri): MarkdownLoadResult =
+    suspend fun loadSafSelection(
+        uri: Uri,
+        returnedFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION,
+    ): MarkdownLoadResult =
         loadUri(
             uri = uri,
             mimeType = context.contentResolver.getType(uri),
-            grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            grantFlags = returnedFlags,
             origin = DocumentOrigin.StorageAccessFramework,
             persistIfAllowed = true,
+        )
+
+    suspend fun loadResolvedTreeChild(
+        node: SafTreeNode,
+    ): MarkdownLoadResult =
+        loadUri(
+            uri = Uri.parse(node.uri),
+            mimeType = context.contentResolver.getType(Uri.parse(node.uri)),
+            grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            origin = DocumentOrigin.StorageAccessFramework,
+            persistIfAllowed = false,
+        )
+
+    suspend fun loadLocalFile(file: File): MarkdownLoadResult =
+        loadUri(
+            uri = Uri.fromFile(file),
+            mimeType = "text/markdown",
+            grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            origin = DocumentOrigin.FileUriFallback,
+            persistIfAllowed = false,
         )
 
     suspend fun loadRecentDocument(recent: RecentDocumentMetadata): MarkdownLoadResult {
@@ -313,14 +338,17 @@ class AndroidMarkdownDocumentLoader(
             DocumentReferenceKind.AndroidContentUri -> {
                 val uri = Uri.parse(handle.reference.rawReference)
                 val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    input.readBytes()
-                } ?: throw IOException("The document provider returned no readable stream.")
+                    readStreamBounded(input, SafSiblingResolver.MAX_DOCUMENT_BYTES)
+                } ?: throw IOException("The document provider returned no readable stream or exceeded 8 MiB.")
                 MarkdownSourceCodec.decodeUtf8(bytes).source
             }
 
             DocumentReferenceKind.AndroidFileUri -> {
                 val file = Uri.parse(handle.reference.rawReference).path?.let(::File)
                     ?: throw IOException("The file URI did not contain a readable path.")
+                if (file.length() > SafSiblingResolver.MAX_DOCUMENT_BYTES) {
+                    throw IOException("Document exceeds 8 MiB limit.")
+                }
                 file.readBytes().let(MarkdownSourceCodec::decodeUtf8).source
             }
 
@@ -385,10 +413,10 @@ class AndroidMarkdownDocumentLoader(
                 )
                 val metadata = queryMetadata(uri, mimeType)
                 val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    input.readBytes()
+                    readStreamBounded(input, SafSiblingResolver.MAX_DOCUMENT_BYTES)
                 } ?: return@withContext MarkdownLoadResult.Failed(
-                    code = FastMdErrorCode.ReadIoFailure,
-                    message = "The document provider returned no readable stream.",
+                    code = FastMdErrorCode.ReadTooLarge,
+                    message = "The document could not be read or exceeds the 8 MiB limit.",
                     recoverable = true,
                 )
                 val decoded = MarkdownSourceCodec.decodeUtf8(bytes)
@@ -475,12 +503,12 @@ class AndroidMarkdownDocumentLoader(
             )
         }
 
-        val storedPersistedRead = storedPermissionGrant == DocumentPermissionGrant.PersistedRead ||
-            storedPermissionGrant == DocumentPermissionGrant.PersistedReadWrite
-        val storedPersistedWrite = storedPermissionGrant == DocumentPermissionGrant.PersistedReadWrite
-        val readGranted = grantFlags.hasFlag(Intent.FLAG_GRANT_READ_URI_PERMISSION) || storedPersistedRead
-        val writeGranted = grantFlags.hasFlag(Intent.FLAG_GRANT_WRITE_URI_PERMISSION) || storedPersistedWrite
-        val persisted = storedPersistedRead || (
+        val livePersisted = context.contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri }
+        val persistedRead = livePersisted?.isReadPermission == true
+        val persistedWrite = livePersisted?.isWritePermission == true
+        val readGranted = grantFlags.hasFlag(Intent.FLAG_GRANT_READ_URI_PERMISSION) || persistedRead
+        val writeGranted = grantFlags.hasFlag(Intent.FLAG_GRANT_WRITE_URI_PERMISSION) || persistedWrite
+        val persisted = persistedRead || (
             persistIfAllowed &&
                 grantFlags.hasFlag(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) &&
                 tryPersistableUriPermission(uri, readGranted, writeGranted)
@@ -557,6 +585,47 @@ class AndroidMarkdownDocumentLoader(
 
     private companion object {
         val METADATA_COLUMNS = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+    }
+}
+
+data class SafPickedUriResult(
+    val uri: Uri,
+    val flags: Int,
+)
+
+class OpenDocumentWithFlagsContract : ActivityResultContract<Array<String>, SafPickedUriResult?>() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, input)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): SafPickedUriResult? {
+        if (resultCode != android.app.Activity.RESULT_OK || intent == null) {
+            return null
+        }
+        val uri = intent.data ?: return null
+        return SafPickedUriResult(uri = uri, flags = intent.flags)
+    }
+}
+
+class OpenDocumentTreeWithFlagsContract : ActivityResultContract<Uri?, SafPickedUriResult?>() {
+    override fun createIntent(context: Context, input: Uri?): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            if (input != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                putExtra(DocumentsContract.EXTRA_INITIAL_URI, input)
+            }
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): SafPickedUriResult? {
+        if (resultCode != android.app.Activity.RESULT_OK || intent == null) {
+            return null
+        }
+        val uri = intent.data ?: return null
+        return SafPickedUriResult(uri = uri, flags = intent.flags)
     }
 }
 

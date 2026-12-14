@@ -199,6 +199,7 @@ public struct IOSReaderScreenState: Equatable, Sendable {
     public let readerState: ReaderState
     public let title: String
     public let subtitle: String?
+    public let access: MobileDocumentAccess
     public let selectedFontTier: MobileFontTier
     public let themeScheme: IOSReaderThemeScheme
     public let recentDocuments: [IOSRecentDocumentSummary]
@@ -214,6 +215,7 @@ public struct IOSReaderScreenState: Equatable, Sendable {
         readerState: ReaderState,
         title: String,
         subtitle: String? = nil,
+        access: MobileDocumentAccess? = nil,
         selectedFontTier: MobileFontTier = .default,
         themeScheme: IOSReaderThemeScheme = .light,
         recentDocuments: [IOSRecentDocumentSummary] = [],
@@ -228,6 +230,7 @@ public struct IOSReaderScreenState: Equatable, Sendable {
         self.readerState = readerState
         self.title = IOSDisplayNamePolicy().displayName(for: title)
         self.subtitle = subtitle
+        self.access = access ?? (readerState == .readOnly ? .readOnly : .readWrite)
         self.selectedFontTier = selectedFontTier
         self.themeScheme = themeScheme
         self.recentDocuments = recentDocuments
@@ -314,9 +317,19 @@ public struct IOSReaderScreenEngine: Equatable, Sendable {
     }
 
     public func readyState(loadResult: MarkdownLoadResult, renderedBlocks: [NativeMarkdownBlockPresentation], selectedFontTier: MobileFontTier = .default, themeScheme: IOSReaderThemeScheme = .light) -> IOSReaderScreenState {
-        let state: ReaderState = loadResult.handle.canWrite ? .ready : .readOnly
-        let access = loadResult.handle.canWrite ? "Writable" : "Read-only"
-        return IOSReaderScreenState(readerState: state, title: loadResult.metadata.displayName, subtitle: "\(access) · \(loadResult.metadata.byteCount) bytes", selectedFontTier: selectedFontTier, themeScheme: themeScheme, renderedBlocks: renderedBlocks, isOpenActionAvailable: true, isSearchAvailable: !renderedBlocks.isEmpty)
+        let access = loadResult.handle.access
+        let state: ReaderState = access == .readWrite ? .ready : .readOnly
+        return IOSReaderScreenState(
+            readerState: state,
+            title: loadResult.metadata.displayName,
+            subtitle: nil,
+            access: access,
+            selectedFontTier: selectedFontTier,
+            themeScheme: themeScheme,
+            renderedBlocks: renderedBlocks,
+            isOpenActionAvailable: true,
+            isSearchAvailable: !renderedBlocks.isEmpty
+        )
     }
 
     public func errorState(displayName: String = "FastMD", errorCode: FastMDErrorCode, selectedFontTier: MobileFontTier = .default, themeScheme: IOSReaderThemeScheme = .light) -> IOSReaderScreenState {
@@ -339,8 +352,19 @@ public struct IOSReaderScreenEngine: Equatable, Sendable {
     }
 
     public func clearSearch(from state: IOSReaderScreenState) -> IOSReaderScreenState {
-        let readerState: ReaderState = (state.readerState == .readOnly || state.subtitle?.hasPrefix("Read-only") == true) ? .readOnly : .ready
-        return IOSReaderScreenState(readerState: readerState, title: state.title, subtitle: state.subtitle, selectedFontTier: state.selectedFontTier, themeScheme: state.themeScheme, recentDocuments: state.recentDocuments, renderedBlocks: state.renderedBlocks, isOpenActionAvailable: state.isOpenActionAvailable, isSearchAvailable: state.isSearchAvailable)
+        let readerState: ReaderState = state.access == .readOnly ? .readOnly : .ready
+        return IOSReaderScreenState(
+            readerState: readerState,
+            title: state.title,
+            subtitle: state.subtitle,
+            access: state.access,
+            selectedFontTier: state.selectedFontTier,
+            themeScheme: state.themeScheme,
+            recentDocuments: state.recentDocuments,
+            renderedBlocks: state.renderedBlocks,
+            isOpenActionAvailable: state.isOpenActionAvailable,
+            isSearchAvailable: state.isSearchAvailable
+        )
     }
 
     public func renderLoadedDocumentStates(_ loadResult: MarkdownLoadResult, selectedFontTier: MobileFontTier = .default, themeScheme: IOSReaderThemeScheme = .light) async -> [IOSReaderScreenState] {
@@ -370,6 +394,6 @@ public struct IOSReaderScreenEngine: Equatable, Sendable {
 
 private extension IOSReaderScreenState {
     func replacingSearchState(_ searchState: IOSReaderSearchState) -> IOSReaderScreenState {
-        IOSReaderScreenState(readerState: .searching, title: title, subtitle: subtitle, selectedFontTier: selectedFontTier, themeScheme: themeScheme, recentDocuments: recentDocuments, renderedBlocks: renderedBlocks, progress: progress, errorCode: errorCode, searchState: searchState, isOpenActionAvailable: isOpenActionAvailable, isSearchAvailable: isSearchAvailable)
+        IOSReaderScreenState(readerState: .searching, title: title, subtitle: subtitle, access: access, selectedFontTier: selectedFontTier, themeScheme: themeScheme, recentDocuments: recentDocuments, renderedBlocks: renderedBlocks, progress: progress, errorCode: errorCode, searchState: searchState, isOpenActionAvailable: isOpenActionAvailable, isSearchAvailable: isSearchAvailable)
     }
 }

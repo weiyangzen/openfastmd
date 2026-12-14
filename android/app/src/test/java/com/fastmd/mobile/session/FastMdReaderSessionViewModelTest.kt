@@ -73,9 +73,9 @@ class FastMdReaderSessionViewModelTest {
     }
 
     @Test
-    fun backFromReadOnlyReturnsToReadyReader() {
+    fun backFromReadOnlyNeverConvertsToWritableReadyAndClosesToLibraryAtRoot() {
         val session = FastMdReaderSessionViewModel()
-        val ready = readyState(fontTier = FontTier.Compact)
+        val ready = readyState(fontTier = FontTier.Compact, isWritable = false)
         session.readerState.value = ReaderUiState.ReadOnly(
             ready = ready,
             reason = "Opened read-only",
@@ -83,10 +83,26 @@ class FastMdReaderSessionViewModelTest {
 
         assertTrue(session.handleBackNavigation())
 
-        val restored = session.readerState.value as ReaderUiState.Ready
-        assertSame(ready.document, restored.document)
-        assertEquals(FontTier.Compact, restored.fontTier)
+        assertEquals(ReaderUiState.Empty, session.readerState.value)
         assertFalse(session.showDiscardEditDialogState.value)
+    }
+
+    @Test
+    fun backFromSearchOnReadOnlyDocumentPreservesReadOnlyState() {
+        val session = FastMdReaderSessionViewModel()
+        val ready = readyState(fontTier = FontTier.Compact, isWritable = false)
+        session.readerState.value = ReaderUiState.Searching(
+            ready = ready,
+            query = "Body",
+            resultCount = 1,
+            activeResultIndex = 0,
+        )
+
+        assertTrue(session.handleBackNavigation())
+
+        val restored = session.readerState.value as ReaderUiState.ReadOnly
+        assertSame(ready.document, restored.ready.document)
+        assertEquals(FontTier.Compact, restored.ready.fontTier)
     }
 
     @Test
@@ -271,23 +287,27 @@ class FastMdReaderSessionViewModelTest {
     }
 
     @Test
-    fun backFromTransientReaderStatesReturnsToRecentDocumentsSurface() {
+    fun backFromTransientReaderStatesReturnsToLibraryWhileSavingStaysInPlace() {
         val session = FastMdReaderSessionViewModel()
         val document = markdownDocument()
-        val states = listOf(
+        val exitableStates = listOf(
             ReaderUiState.Loading("note.md"),
             ReaderUiState.Rendering(document, FontTier.Default),
-            ReaderUiState.Saving(document, "# Title\n\nEdited body"),
             ReaderUiState.Error(FastMdErrorCode.ReadIoFailure, "Read failed.", recoverable = true),
             ReaderUiState.PermissionLost("note.md"),
         )
 
-        states.forEach { state ->
+        exitableStates.forEach { state ->
             session.readerState.value = state
 
             assertTrue(session.handleBackNavigation())
             assertEquals(ReaderUiState.Empty, session.readerState.value)
         }
+
+        val saving = ReaderUiState.Saving(document, "# Title\n\nEdited body")
+        session.readerState.value = saving
+        assertTrue(session.handleBackNavigation())
+        assertEquals(saving, session.readerState.value)
     }
 
     @Test
@@ -311,20 +331,21 @@ class FastMdReaderSessionViewModelTest {
     private fun readyState(
         fontTier: FontTier = FontTier.Default,
         scrollBlockId: MarkdownBlockId? = null,
+        isWritable: Boolean = true,
     ): ReaderUiState.Ready =
         ReaderUiState.Ready(
-            document = markdownDocument(),
+            document = markdownDocument(isWritable = isWritable),
             renderModel = renderModel(),
             fontTier = fontTier,
             scrollBlockId = scrollBlockId,
         )
 
-    private fun markdownDocument(): MarkdownDocument =
+    private fun markdownDocument(isWritable: Boolean = true): MarkdownDocument =
         MarkdownDocument(
             title = "note.md",
             source = "# Title\n\nBody",
             origin = DocumentOrigin.SharedText,
-            isWritable = true,
+            isWritable = isWritable,
         )
 
     private fun renderModel(): MarkdownRenderModel =

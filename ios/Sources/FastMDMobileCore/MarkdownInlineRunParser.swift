@@ -53,7 +53,7 @@ struct MarkdownInlineRunParser {
     }
 
     private func parseLinkedText(_ text: String, destination: String, inheritedStyles: NativeMarkdownInlineStyle, into runs: inout [NativeMarkdownInlineRun]) {
-        let decision = linkPolicy.decision(for: destination)
+        let decision = classifyInlineLinkDestination(destination)
         let nested = MarkdownInlineRunParser(linkPolicy: linkPolicy).parse(text)
         if nested.isEmpty {
             runs.append(NativeMarkdownInlineRun(text: text, styles: inheritedStyles, linkDecision: decision))
@@ -62,6 +62,20 @@ struct MarkdownInlineRunParser {
         runs.append(contentsOf: nested.map {
             NativeMarkdownInlineRun(text: $0.text, styles: inheritedStyles.union($0.styles), linkDecision: decision)
         })
+    }
+
+    private func classifyInlineLinkDestination(_ destination: String) -> MobileLinkPolicyDecision {
+        switch IOSReaderLinkClassifier.classify(destination) {
+        case .anchor, .nestedMarkdown:
+            return MobileLinkPolicyDecision(kind: .allowed, normalizedURLString: destination)
+        case .external(let href):
+            return MobileLinkPolicyDecision(kind: .confirm, normalizedURLString: href)
+        case .blocked:
+            if IOSReaderLinkClassifier.hasCredentialsInURL(destination) {
+                return MobileLinkPolicyDecision(kind: .blocked, normalizedURLString: destination, reason: .dangerousScheme)
+            }
+            return linkPolicy.decision(for: destination)
+        }
     }
 
     private func matchedToken(in text: String, at index: String.Index) -> InlineToken? {

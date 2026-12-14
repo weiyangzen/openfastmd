@@ -2,6 +2,7 @@ package com.fastmd.mobile.core.reader
 
 import com.fastmd.mobile.core.document.MarkdownDocument
 import com.fastmd.mobile.core.error.FastMdErrorCode
+import com.fastmd.mobile.core.navigation.ScrollAnchor
 import com.fastmd.mobile.core.render.MarkdownBlockId
 import com.fastmd.mobile.core.render.MarkdownRenderModel
 import com.fastmd.mobile.core.render.SourceRange
@@ -24,6 +25,8 @@ sealed interface ReaderUiState {
         val fontTier: FontTier,
         val scrollBlockId: MarkdownBlockId? = null,
         val isDirty: Boolean = false,
+        val scrollAnchor: ScrollAnchor = ScrollAnchor.Origin,
+        val visitId: String? = null,
     ) : ReaderUiState
 
     data class Searching(
