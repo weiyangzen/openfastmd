@@ -13,3 +13,5 @@ export type {
 export { prepareUpstreamMermaid, renderMermaid } from './upstream_adapter.ts';
 export type { CliEnv } from './cli.ts';
 export { runCli } from './cli.ts';
+export { renderDiagramToSvg, renderMathToSvg, renderSceneToSvg } from './svg_topologies.ts'
+export { bwRegistry, BW_REGISTRY, type BWContext } from './bw_registry.ts'

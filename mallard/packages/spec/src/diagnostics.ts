@@ -39,8 +39,17 @@ export const SPEC_DIAGNOSTIC_CODES = Object.freeze({
   W_UNSUPPORTED_CLAUSE: 'W_UNSUPPORTED_CLAUSE',
 } as const);
 
+export const MATH_DIAGNOSTIC_CODES = Object.freeze([
+  'E_MATH_SYNTAX', 'E_MATH_LIMIT', 'E_MATH_REF', 'E_MATH_DUPLICATE', 'E_MATH_CANCELLED',
+  'E_COMM_CELL', 'E_COMM_ARROW', 'E_COMM_CORNER', 'E_COMM_LAYOUT', 'E_HASSE_TRANSITIVE_EDGE',
+  'I_HASSE_REDUCED', 'E_ORDER_BOUND', 'E_MATH_DOMAIN', 'W_CURVE_GAP', 'W_CRITICAL_LIMIT',
+  'E_PLOT_EMPTY', 'E_SET_RELATION', 'E_SET_EMPTY', 'E_PROOF_MARK', 'E_PROOF_LAYOUT',
+  'E_ROW_STOCHASTIC', 'E_MARKOV_PROB', 'E_MARKOV_LAYOUT',
+] as const);
+
 export const DIAGNOSTIC_CODES: Readonly<Record<string, string>> = Object.freeze({
   ...SPEC_DIAGNOSTIC_CODES,
+  ...Object.fromEntries(MATH_DIAGNOSTIC_CODES.map(k => [k,k])),
   ...Object.fromEntries(Object.keys(TOPOLOGY_ERROR_CODES).map((k) => [k, k])),
 });
 

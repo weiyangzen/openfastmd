@@ -1,0 +1,6 @@
+proofTree
+assume a [1]: "A"
+assume b: "B"
+infer c rule "∧I" over (a,b) -> "A ∧ B"
+infer d rule "→I" [1] over (c) -> "A → (A ∧ B)"
+root d

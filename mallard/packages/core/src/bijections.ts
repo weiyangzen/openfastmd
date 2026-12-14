@@ -1,3 +1,5 @@
+import { isMathKind, isMathIR } from './math/validate.ts';
+import { toTransitionMatrix } from './math/relations.ts';
 import type {
   BehaviorNode,
   EdgeSpec,
@@ -105,6 +107,10 @@ export function toAdjacencyMatrix(
   ir: MallardDocumentIR,
   opts: AdjacencyMatrixOptions = {},
 ): MatrixIR {
+  if (isMathKind(ir.type)) {
+    if (isMathIR(ir) && ir.type === 'markovChain') return toTransitionMatrix(ir);
+    throw new TypeError('Unsupported math adjacency projection');
+  }
   const aggregate: MatrixAggregate = opts.aggregate ?? 'sum';
 
   if (ir.type === 'matrix') {

@@ -13,7 +13,7 @@
     "@mallard/spec": "*"
   },
   "scripts": {
-    "test": "node --test src/*.test.ts"
+    "test": "node --test src/*.test.ts src/math/*.test.ts"
   },
   "repository": {
     "type": "git",

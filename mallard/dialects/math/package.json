@@ -1,0 +1,23 @@
+{
+  "name": "@mallard/dialect-math",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Bounded mathematical diagram codecs.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@mallard/spec": "*",
+    "@mallard/core": "*"
+  },
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weiyangzen/mallard.git"
+  }
+}

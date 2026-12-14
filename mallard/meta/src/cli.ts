@@ -36,5 +36,5 @@ function isMainModule(): boolean {
 
 if (isMainModule()) {
   const code = await runMallardCli(process.argv.slice(2));
-  process.exit(code);
+  process.exitCode = code;
 }

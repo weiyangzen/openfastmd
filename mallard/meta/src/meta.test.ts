@@ -16,10 +16,10 @@ import {
 import { runMallardCli } from './cli.ts';
 
 describe('@mallard/meta unified codec and CLI', () => {
-  it('exposes all 30 upstream Mermaid ids plus all 8 topology ids', () => {
+  it('exposes all 30 upstream Mermaid ids plus all 8 topology and 7 math ids', () => {
     assert.equal(mermaidIds.length, 30);
     assert.equal(topologyIds.length, 8);
-    assert.equal(diagramIds.length, 38);
+    assert.equal(diagramIds.length, 45);
     for (const id of ['flowchart', 'sequence', 'classDiagram', 'tree', 'behaviorTree', 'searchTree', 'matrix', 'dag', 'hypergraph', 'petriNet', 'wiringDiagram']) {
       assert.ok(diagramIds.includes(id), `missing ${id}`);
     }
@@ -54,7 +54,7 @@ describe('@mallard/meta unified codec and CLI', () => {
   it('provides dialect codec and table helpers', () => {
     const codec = createMallardCodec();
     const table = createMallardDialectTable();
-    assert.equal(codec.diagramIds.length, 38);
+    assert.equal(codec.diagramIds.length, 45);
     assert.ok(table.mermaid && table.mallard);
   });
 

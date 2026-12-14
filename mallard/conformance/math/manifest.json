@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "type": "commutativeDiagram",
+      "file": "commutativeDiagram.mmd",
+      "sha256": "3b62c976567ec87895c6d4e1f13636d5a31579eff3508460bdb6cf974d0e7575",
+      "sceneSha256": "f60a46ebf66a7882b8e46d8cd3caf3d2f3aa63468af6e1bfa5f4067848a7b6c0",
+      "svgSha256": "a167a7854e8aacdfb5ee590499b01bb1ac2b61102a360dc32e88157f222e0a50"
+    },
+    {
+      "type": "hasseDiagram",
+      "file": "hasseDiagram.mmd",
+      "sha256": "b39e2036ab22242dc3e85016717fa1f53cc0b25d728c51c27e37e51baa5378ae",
+      "sceneSha256": "a86c3af11cd25dd867e0f8586fbb1a6c82248a629ccbc36e6264277bdc352a78",
+      "svgSha256": "368b302d94a2c9c1f13572d8aa2c6cc851654ffdaf848bf53860a2bcdbfada5b"
+    },
+    {
+      "type": "mathPlot",
+      "file": "mathPlot.mmd",
+      "sha256": "590f63ad6e64e78bb3ddcf3ce1185b20a8e6708a6f3654ebc3e3729fa5ea92bd",
+      "sceneSha256": "3eb31fe8e8aae7d7525973571c3a5ad7a6e5109e9be7f1ee6b72b392ce7e89b7",
+      "svgSha256": "ba9721a204de82349050522da04b4fef70687ab7c763629e4924d98adbb70e80"
+    },
+    {
+      "type": "vennDiagram",
+      "file": "vennDiagram.mmd",
+      "sha256": "03b9501a321b3523754353c393c304827d855f49aac95d4ec996573f7f3a9b31",
+      "sceneSha256": "f8d57f0ada987b3ed97efb932d12c0ee367e7727d957dd89b9fa63fefd1702be",
+      "svgSha256": "6f7bd0c3acfa452523b60fc12c8df10399d2f9b7dd10a092efed225ed4653d6b"
+    },
+    {
+      "type": "proofTree",
+      "file": "proofTree.mmd",
+      "sha256": "884ba67e0360a305c2a37e665deba2797451f87c39cdb771a6d05e8519beea0f",
+      "sceneSha256": "5956ffeff5f72a4f7675688190499b6c0f6ad887ef93598c85a8a530a881c640",
+      "svgSha256": "1613cf74d552b8d7f93a476094153488a95786a4917089ac86fc928c3eef725e"
+    },
+    {
+      "type": "phasePortrait",
+      "file": "phasePortrait.mmd",
+      "sha256": "c809b918861f7d6d3f09a3cd79737797590effa46bfef303f09ab8154bf7a9db",
+      "sceneSha256": "f0292b264da1cc34d0ac1821d14461ab54ae4c662e93d997d545267c20a4cdda",
+      "svgSha256": "b27e0917dc208c49e54b2a0b5d76a45f0aa8f7ed79ebf110cc515360879a13e2"
+    },
+    {
+      "type": "markovChain",
+      "file": "markovChain.mmd",
+      "sha256": "8bd1246d635d5c7fe011ab3887fed5c5f875e209abbe7e2046325b92c4faa209",
+      "sceneSha256": "e86361bba1f216dc9b7618efde6e1370b3d002a5246065226b104b899ecdf762",
+      "svgSha256": "503c17411403a5ed5e66564d822c8aff777e4abbc7469fc1efff453b3771a382"
+    }
+  ],
+  "reject": [
+    {
+      "file": "reject/commutativeDiagram.mmd",
+      "sha256": "ad3d4dbc8307a9d855f16b0e66a245cfe6fc2b623c9dbd67a9945e977b6944f8",
+      "code": "E_COMM_CELL",
+      "line": 3,
+      "column": 1
+    },
+    {
+      "file": "reject/hasseDiagram.mmd",
+      "sha256": "6fe1f6927ceeeca5ff3a6b6eedf8b9fc22def34474dbf2521475b327f8008d5b",
+      "code": "E_HASSE_TRANSITIVE_EDGE",
+      "line": 4,
+      "column": 1
+    },
+    {
+      "file": "reject/mathPlot.mmd",
+      "sha256": "10ee2bb32ffea6ffa596ca8cb5b7a411cb6ed6d01646e93a36fecb77b2114c85",
+      "code": "E_PLOT_EMPTY",
+      "line": 2,
+      "column": 1
+    },
+    {
+      "file": "reject/vennDiagram.mmd",
+      "sha256": "f4aaf3f315fd4a1863573ad8fbe44f40765c0e92130c60d0ec16355a3d808a87",
+      "code": "E_SET_EMPTY",
+      "line": 5,
+      "column": 1
+    },
+    {
+      "file": "reject/proofTree.mmd",
+      "sha256": "52c984833e111aab64a8b4003f89efa040216df7466a5243f0e8cd47df443bb0",
+      "code": "E_PROOF_MARK",
+      "line": 3,
+      "column": 1
+    },
+    {
+      "file": "reject/phasePortrait.mmd",
+      "sha256": "aa7f6c43cb74f82cbf94c1a750729cd539d29946854ceea5c26365fc8c80692d",
+      "code": "E_MATH_LIMIT",
+      "line": 4,
+      "column": 1
+    },
+    {
+      "file": "reject/markovChain.mmd",
+      "sha256": "e6f075c468a9f4d87c75064ec91d639c75aba9228dc9cdc5fb72984465e32d9f",
+      "code": "E_MARKOV_PROB",
+      "line": 3,
+      "column": 18
+    }
+  ]
+}

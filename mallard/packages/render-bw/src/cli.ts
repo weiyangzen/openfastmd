@@ -8,7 +8,7 @@ import {
   UPSTREAM_DIAGRAM_IDS,
 } from '@mallard/spec';
 import type { Diagnostic, DialectCodec } from '@mallard/spec';
-import { reorder, toAdjacencyMatrix, toIncidenceMatrix } from '@mallard/core';
+import { isMathKind, isMathIR, toTransitionMatrix, reorder, toAdjacencyMatrix, toIncidenceMatrix } from '@mallard/core';
 import type { MallardDocumentIR, MatrixIR, ReorderKind } from '@mallard/core';
 import { decodeFence, stripMallardFrontmatter } from '@mallard/envelope';
 import { renderMatrixHtml } from './matrix_html.ts';
@@ -117,6 +117,7 @@ function usageText(): string {
     '  validate <file>      Validate diagram source and report diagnostics',
     '  format <file>        Parse and re-serialize diagram source canonically',
     '  matrix <file>        Project diagram to matrix (HTML table, --json, or --svg)',
+    '  render <file>        Render mathematical or topology diagrams as offline SVG',
     '  svg <file>           Render topology/matrix IR to deterministic monochrome SVG',
     '  check-compat <file>  Check upstream Mermaid / Mallard compatibility and envelope metadata',
   ].join('\n') + '\n';
@@ -144,6 +145,10 @@ function toCliMatrix(ir: MallardDocumentIR, useAdjacency: boolean): MatrixIR | n
   if (!ir || typeof ir !== 'object') return null;
   if (ir.type === 'matrix') return ir as MatrixIR;
   if (ir.type === 'opaque') return null;
+  if (isMathKind(ir.type)) {
+    if (isMathIR(ir) && ir.type === 'markovChain') return toTransitionMatrix(ir);
+    return null;
+  }
   if ((ir.type === 'hypergraph' || ir.type === 'petriNet') && !useAdjacency) {
     return toIncidenceMatrix(ir as Parameters<typeof toIncidenceMatrix>[0]);
   }
@@ -249,6 +254,7 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
       return 0;
     }
 
+    case 'render':
     case 'svg': {
       const res = env.dialects.parse(source);
       const errors = res.diagnostics.filter((d) => d.severity === 'error');
@@ -265,14 +271,21 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
               'error',
               0,
               0,
-              `Headless svg supports the 7 Mallard topologies and matrix; "${String(ir?.type ?? 'unknown')}" requires a browser Mermaid environment.`,
+              `Headless SVG supports math, topology and matrix; "${String(ir?.type ?? 'unknown')}" requires a browser Mermaid environment.`,
             ),
           ],
           env,
         );
         return 1;
       }
-      const svgOut = renderSvg(ir, { polarity: parsed.polarity });
+      let svgOut: string;
+      try {
+        svgOut = renderSvg(ir, { polarity: parsed.polarity });
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? error.code : 'E_SVG_UNSUPPORTED';
+        env.stderr(String(code) + ' ' + String(error) + '\n');
+        return 1;
+      }
       env.stdout(svgOut.endsWith('\n') ? svgOut : `${svgOut}\n`);
       return 0;
     }
@@ -289,7 +302,7 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
       emitDiagnostics(allDiags, env);
 
       const kw = decoded.keyword ?? '';
-      const category = TOPOLOGY_SET.has(kw)
+      const category = isMathKind(kw) ? 'math' : TOPOLOGY_SET.has(kw)
         ? 'topology'
         : Object.hasOwn(FORWARD_ALIASES, kw)
           ? 'alias'

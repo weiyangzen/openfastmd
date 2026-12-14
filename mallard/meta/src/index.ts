@@ -1,3 +1,13 @@
+import {
+  diagramIds as mathIds,
+  parse as parseMath,
+  serialize as serializeMath,
+  type InvalidMath,
+} from '@mallard/dialect-math';
+import { isMathKind, isMathIR, type MathIR } from '@mallard/core';
+export { mathIds, parseMath, serializeMath };
+export type { MathIR };
+export { renderDiagramToSvg, renderMathToSvg, renderSceneToSvg } from '@mallard/render-bw';
 import { decodeFence } from '@mallard/envelope';
 import {
   diagramIds as mermaidDiagramIds,
@@ -14,12 +24,7 @@ import {
   runCli,
 } from '@mallard/render-bw';
 import type { CliEnv, Polarity, RenderMatrixHtmlOptions, RenderSvgOptions } from '@mallard/render-bw';
-import {
-  findKeywordLocation,
-  FORWARD_ALIASES,
-  hasErrors,
-  parseOpaque,
-} from '@mallard/spec';
+import { findKeywordLocation, FORWARD_ALIASES, hasErrors, parseOpaque } from '@mallard/spec';
 import type { DialectCodec, DialectTable, OpaqueDiagramIR, ParseResult } from '@mallard/spec';
 import {
   diagramIds as topologyDiagramIds,
@@ -29,12 +34,13 @@ import {
 } from '@mallard/topology';
 import type { TopologyDiagramId, TopologyIR } from '@mallard/topology';
 
-export type MallardIR = MermaidCompatIR | TopologyIR | OpaqueDiagramIR;
+export type MallardIR = MermaidCompatIR | TopologyIR | OpaqueDiagramIR | MathIR | InvalidMath;
 
-/** All 38 diagram identifiers: 30 upstream Mermaid@11.14.0 ids + 8 Mallard topology ids. */
+/** 45 identifiers across Mermaid, topology and math. */
 export const diagramIds: readonly string[] = Object.freeze([
   ...mermaidDiagramIds,
   ...topologyDiagramIds,
+  ...mathIds,
 ]);
 
 export const mermaidIds: readonly string[] = mermaidDiagramIds;
@@ -54,14 +60,29 @@ export function detectDiagramKeyword(source: string): string {
 
 /** Return true if `source` begins with a Mallard Agent/HAI mathematical topology keyword. */
 export function isTopologySource(source: string): boolean {
-  return TOPOLOGY_KEYWORD_SET.has(detectDiagramKeyword(source));
+  return !isMathSource(source) && TOPOLOGY_KEYWORD_SET.has(detectDiagramKeyword(source));
 }
 
 /**
  * Parse any Mermaid 11.14.0 diagram, forward alias, unknown diagram (lossless opaque passthrough),
  * or Mallard Agent/HAI mathematical topology dialect into unified IR with 1-based diagnostics.
  */
+export function isMathSource(source: string): boolean {
+  const loc = findKeywordLocation(source);
+  if (!loc || !isMathKind(loc.keyword)) return false;
+  // A direction on the same line is part of the legacy search-tree header.
+  return (
+    loc.keyword !== 'proofTree' ||
+    !/^[ \t]+(?:TD|TB|LR|RL|BT)[ \t]*(?:%%[^\r\n]*)?(?:\r?\n|$)/.test(source.slice(loc.endOffset))
+  );
+}
+
 export function parse(source: string): ParseResult<MallardIR> {
+  if (isMathSource(source)) return parseMath(source);
+  return parseLegacy(source);
+}
+
+function parseLegacy(source: string): ParseResult<MallardIR> {
   const kw = detectDiagramKeyword(source);
   if (TOPOLOGY_KEYWORD_SET.has(kw)) {
     return parseTopology(source) as ParseResult<MallardIR>;
@@ -86,6 +107,11 @@ export function parse(source: string): ParseResult<MallardIR> {
 
 /** Serialize any unified `MallardIR` back to lossless, byte-idempotent diagram text. */
 export function serialize(ir: MallardIR): string {
+  if (ir.type === 'invalidMath' && 'source' in ir) return ir.source;
+  if (isMathKind(ir.type)) {
+    if (!isMathIR(ir)) throw new TypeError('Invalid math IR');
+    return serializeMath(ir);
+  }
   if (ir && typeof ir === 'object' && TOPOLOGY_IR_TYPES.has(ir.type)) {
     return serializeTopology(ir as TopologyIR);
   }
@@ -93,7 +119,7 @@ export function serialize(ir: MallardIR): string {
 }
 
 /** Create a unified `DialectCodec` covering both Mermaid compatibility and Mallard topologies. */
-export function createMallardCodec(): DialectCodec {
+export function createMallardCodec(): DialectCodec<MallardIR> & { diagramIds: readonly string[] } {
   return {
     diagramIds,
     parse,
@@ -105,7 +131,7 @@ export function createMallardCodec(): DialectCodec {
 export function createMallardDialectTable(): DialectTable {
   const codec = createMallardCodec();
   return {
-    mermaid: codec,
+    mermaid: { parse: parseLegacy, serialize },
     mallard: codec,
   };
 }
@@ -120,3 +146,4 @@ export {
   TOPOLOGY_KEYWORDS,
 };
 export type { CliEnv, Polarity, RenderMatrixHtmlOptions, RenderSvgOptions, TopologyDiagramId, TopologyIR };
+export { markovLinkage, stageMarkovPatch, type MarkovCellEdit, type MarkovSnapshot } from './markov.ts';

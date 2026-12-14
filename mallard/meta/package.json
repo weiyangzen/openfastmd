@@ -20,7 +20,9 @@
     "@mallard/mermaid-compat": "*",
     "@mallard/render-bw": "*",
     "@mallard/spec": "*",
-    "@mallard/topology": "*"
+    "@mallard/topology": "*",
+    "@mallard/dialect-math": "*",
+    "@mallard/scene": "*"
   },
   "scripts": {
     "test": "node --test src/*.test.ts"

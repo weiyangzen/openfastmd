@@ -1,3 +1,4 @@
+import { mathBuilder } from './math/validate.ts';
 import type {
   BehaviorNode,
   BehaviorTreeIR,
@@ -345,3 +346,11 @@ export function wiringDiagram(input: WiringDiagramInput): WiringDiagramIR {
     ...(input.span !== undefined ? { span: input.span } : {}),
   };
 }
+
+export const commutativeDiagram = mathBuilder('commutativeDiagram');
+export const hasseDiagram = mathBuilder('hasseDiagram');
+export const mathPlot = mathBuilder('mathPlot');
+export const vennDiagram = mathBuilder('vennDiagram');
+export const proofTree = mathBuilder('proofTree');
+export const phasePortrait = mathBuilder('phasePortrait');
+export const markovChain = mathBuilder('markovChain');

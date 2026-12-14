@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from './sha256.ts';
+import { isMathKind, validateMath } from './math/validate.ts';
 import { createDiagnostic } from '@mallard/spec';
 import type {
   BehaviorNode,
@@ -83,7 +84,7 @@ function validateTree(ir: TreeIR, out: Diagnostic[]): void {
           ),
         );
       } else {
-        const expected = createHash('sha256').update(childHexes.join('')).digest('hex');
+        const expected = sha256Hex(childHexes.join(''));
         if (nodeHex !== expected) {
           out.push(
             diag(
@@ -626,6 +627,7 @@ export function validate(ir: MallardDocumentIR): Diagnostic[] {
   if (!ir || typeof ir !== 'object') return [];
   const out: Diagnostic[] = [];
 
+  if (isMathKind(ir.type)) return validateMath(ir);
   switch (ir.type) {
     case 'tree':
       validateTree(ir as TreeIR, out);

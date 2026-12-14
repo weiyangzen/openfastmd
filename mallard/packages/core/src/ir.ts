@@ -2,22 +2,8 @@ import type { Diagnostic, OpaqueDiagramIR, SourcePos, SourceSpan } from '@mallar
 
 export type { Diagnostic, OpaqueDiagramIR, SourcePos, SourceSpan };
 
-export interface NodeSpec {
-  id: string;
-  label?: string;
-  attrs?: Record<string, unknown>;
-  span?: SourceSpan;
-}
-
-export interface EdgeSpec {
-  id?: string;
-  from: string;
-  to: string;
-  weight?: number;
-  label?: string;
-  attrs?: Record<string, unknown>;
-  span?: SourceSpan;
-}
+import type { NodeSpec, EdgeSpec } from '@mallard/spec';
+export type { NodeSpec, EdgeSpec };
 
 export interface GraphIR {
   type: 'graph';
@@ -91,12 +77,7 @@ export type BehaviorNodeKind =
   | 'act'
   | 'cond';
 
-export type BehaviorStatus =
-  | 'idle'
-  | 'running'
-  | 'success'
-  | 'failure'
-  | 'blocked_human';
+export type BehaviorStatus = 'idle' | 'running' | 'success' | 'failure' | 'blocked_human';
 
 export interface BehaviorNode {
   id: string;
@@ -119,13 +100,7 @@ export interface BehaviorTreeIR {
 
 export type SearchTreeMode = 'mcts' | 'tot' | 'beam' | 'proof';
 
-export type SearchNodeStatus =
-  | 'active'
-  | 'expanded'
-  | 'pruned'
-  | 'terminal'
-  | 'verified'
-  | 'refuted';
+export type SearchNodeStatus = 'active' | 'expanded' | 'pruned' | 'terminal' | 'verified' | 'refuted';
 
 export interface SearchNode {
   id: string;
@@ -153,13 +128,7 @@ export interface SearchTreeIR {
 }
 
 export type MatrixKind =
-  | 'adjacency'
-  | 'dsm'
-  | 'transition'
-  | 'incidence'
-  | 'attention'
-  | 'alignment'
-  | 'confusion';
+  'adjacency' | 'dsm' | 'transition' | 'incidence' | 'attention' | 'alignment' | 'confusion';
 
 export interface MatrixSparseEntry {
   row: string;
@@ -267,6 +236,89 @@ export interface WiringDiagramIR {
   span?: SourceSpan;
 }
 
+type Pt = readonly [number, number];
+export type Pos = { offset: number; line: number; column: number };
+export type Span = { start: Pos; end: Pos };
+export type At<T> = T & { span: Span };
+export type Named = At<{ id: string; label: string }>;
+export type Pair = At<{ id: string; from: string; to: string }>;
+export type Range2 = { x: Pt; y: Pt };
+export type Fn =
+  'sin' | 'cos' | 'tan' | 'asin' | 'acos' | 'atan' | 'exp' | 'ln' | 'log' | 'sqrt' | 'abs' | 'floor' | 'ceil';
+export type Expr = At<
+  | { op: 'num'; value: number }
+  | { op: 'var'; name: 'x' | 'y' }
+  | { op: 'const'; name: 'pi' | 'e' }
+  | { op: Fn | 'neg' | 'pos'; arg: Expr }
+  | { op: '+' | '-' | '*' | '/' | '^'; left: Expr; right: Expr }
+>;
+export type ArrowKind = '->' | '-->' | 'hook->' | '->>' | '~>' | '=>';
+export type Comm = {
+  type: 'commutativeDiagram';
+  objects: (Named & { row: number; col: number })[];
+  arrows: (Pair & { arrow: ArrowKind; label?: string; bend?: number })[];
+  corners: At<{ vertex: string; kind: 'pullback' | 'pushout' }>[];
+};
+export type OrderIR = {
+  type: 'hasseDiagram';
+  reduce: boolean;
+  elements: Named[];
+  relations: Pair[];
+  covers: string[];
+  bottom?: string;
+  top?: string;
+  emphasis: At<{ kind: 'join' | 'meet'; a: string; b: string; result: string }>[];
+};
+export type PlotOp = At<
+  { curve: string } & (
+    { kind: 'integral'; a: number; b: number } | { kind: 'tangent'; x0: number } | { kind: 'critical' }
+  )
+>;
+export type PlotIR = Range2 & {
+  type: 'mathPlot';
+  samples: number;
+  curves: At<{ id: string; expr: Expr }>[];
+  overlays: PlotOp[];
+};
+export type SetExpr = { set: string } | { op: '∩' | '∪' | '\\'; left: SetExpr; right: SetExpr };
+export type VennIR = {
+  type: 'vennDiagram';
+  universe: string;
+  sets: Named[];
+  relations: (Pair & { relation: 'subset' | 'disjoint' | 'overlap' })[];
+  regions: At<{ expr: SetExpr; mask: number; label?: string; shade: boolean }>[];
+};
+export type Judgement = Named &
+  (
+    | { kind: 'assume'; mark?: number }
+    | { kind: 'infer'; rule: string; discharges: number[]; premises: string[] }
+  );
+export type ProofIR = { type: 'proofTree'; nodes: Judgement[]; root: string };
+export type PhaseIR = Range2 & {
+  type: 'phasePortrait';
+  dx: Expr;
+  dy: Expr;
+  grid: number;
+  mode: 'normalized' | 'scaled';
+  dt: number;
+  steps: number;
+  seeds: At<{ point: Pt }>[];
+  equilibria: At<{ point: Pt; kind: 'sink' | 'source' | 'saddle' | 'center' }>[];
+};
+export type MarkovIR = {
+  type: 'markovChain';
+  states: (Named & { initial: boolean; absorbing: boolean; accepting: boolean })[];
+  edges: (Pair & { p: number; lexeme: string; pSpan: Span; label?: string })[];
+};
+export type MathIR = At<Comm | OrderIR | PlotIR | VennIR | ProofIR | PhaseIR | MarkovIR>;
+export type CommutativeDiagramIR = At<Comm>;
+export type HasseDiagramIR = At<OrderIR>;
+export type MathPlotIR = At<PlotIR>;
+export type VennDiagramIR = At<VennIR>;
+export type ProofTreeIR = At<ProofIR>;
+export type PhasePortraitIR = At<PhaseIR>;
+export type MarkovChainIR = At<MarkovIR>;
+
 export interface GenericNodeLinkIR {
   type: string;
   keyword?: string;
@@ -287,6 +339,7 @@ export type MallardDocumentIR =
   | HypergraphIR
   | PetriNetIR
   | WiringDiagramIR
+  | MathIR
   | GenericNodeLinkIR;
 
 export type MatrixAggregate = 'sum' | 'count' | 'max' | 'last' | 'multiset';

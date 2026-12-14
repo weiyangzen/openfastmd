@@ -291,8 +291,7 @@ export function parseSearchTree(
         );
       }
     } else {
-      stack[stack.length - 1].node.children ??= [];
-      stack[stack.length - 1].node.children.push(parsed.node);
+      (stack[stack.length - 1].node.children ??= []).push(parsed.node);
     }
     stack.push({ indent: line.indent, node: parsed.node });
   }

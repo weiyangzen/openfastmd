@@ -341,8 +341,7 @@ export function parseTree(source: string, pre?: PreprocessedTreeSource): TreePar
     if (stack.length === 0) {
       roots.push(parsedNode.node);
     } else {
-      stack[stack.length - 1].node.children ??= [];
-      stack[stack.length - 1].node.children.push(parsedNode.node);
+      (stack[stack.length - 1].node.children ??= []).push(parsedNode.node);
     }
     stack.push({ indent: line.indent, node: parsedNode.node });
   }

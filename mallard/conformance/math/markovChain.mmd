@@ -1,0 +1,6 @@
+markovChain
+state A "Waiting" initial
+state B "Done" absorbing accepting
+edge stay: A -> A p=0.3
+edge finish: A -> B p=0.7
+edge done: B -> B p=1

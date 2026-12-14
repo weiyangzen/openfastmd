@@ -12,7 +12,8 @@
   "dependencies": {
     "@mallard/spec": "*",
     "@mallard/core": "*",
-    "@mallard/envelope": "*"
+    "@mallard/envelope": "*",
+    "@mallard/scene": "*"
   },
   "peerDependencies": {
     "mermaid": "11.14.0"

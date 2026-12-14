@@ -89,3 +89,20 @@ export interface DialectRegistry {
   serialize(ir: any): string;
   keywords(): string[];
 }
+
+export interface NodeSpec {
+  id: string;
+  label?: string;
+  attrs?: Record<string, unknown>;
+  span?: SourceSpan;
+}
+
+export interface EdgeSpec {
+  id?: string;
+  from: string;
+  to: string;
+  weight?: number;
+  label?: string;
+  attrs?: Record<string, unknown>;
+  span?: SourceSpan;
+}
