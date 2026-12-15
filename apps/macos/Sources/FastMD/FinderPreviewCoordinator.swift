@@ -27,11 +27,20 @@ final class FinderPreviewCoordinator {
         spaceKeyMonitor.onSpacePressed = { [weak self] snapshot in
             self?.togglePreview(for: snapshot)
         }
+        spaceKeyMonitor.onSpaceNeedsLiveVerification = { [weak self] in
+            self?.verifyAndHandleSpacePress()
+        }
         spaceKeyMonitor.onEscapePressed = { [weak self] in
             self?.registry.handleManagerEscape()
         }
         spaceKeyMonitor.onFinderSelectionInput = { [weak self] in
             self?.selectionResolver.refreshAfterFinderInput()
+        }
+        spaceKeyMonitor.onFinderMouseUp = { [weak self] in
+            guard let self, self.isRunning else { return }
+            if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" {
+                self.selectionResolver.refreshAfterFinderMouseUp()
+            }
         }
 
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -89,21 +98,22 @@ final class FinderPreviewCoordinator {
     }
 
     /// The snapshot is the exact immutable value read by the event-tap callback
-    /// that swallowed this Space press. Re-checking its generation prevents a
-    /// queued callback from opening a file after a newer AX invalidation lands.
+    /// that swallowed this Space press. If a newer selection snapshot landed before
+    /// the main actor ran, re-verify live instead of dropping the swallowed Space.
     private func togglePreview(for eventSnapshot: FinderSelectionSnapshot) {
         guard isRunning else { return }
 
         let latestSnapshot = selectionResolver.snapshotHolder.current
         guard latestSnapshot.generation == eventSnapshot.generation else {
             RuntimeLogger.log(
-                "Space toggle discarded stale selection generation event=\(eventSnapshot.generation) latest=\(latestSnapshot.generation)"
+                "Space toggle generation changed (\(eventSnapshot.generation) -> \(latestSnapshot.generation)); re-verifying live"
             )
+            verifyAndHandleSpacePress()
             return
         }
 
         guard case .markdown(let url) = eventSnapshot.state else {
-            RuntimeLogger.log("Space toggle discarded non-Markdown snapshot.")
+            verifyAndHandleSpacePress()
             return
         }
 
@@ -113,6 +123,27 @@ final class FinderPreviewCoordinator {
             RuntimeLogger.log("Space toggle: opened preview for \(url.path)")
         } else {
             RuntimeLogger.log("Space toggle: closed trigger preview")
+        }
+    }
+
+    private func verifyAndHandleSpacePress() {
+        guard isRunning else { return }
+        selectionResolver.resolveImmediatelyForSpacePress { [weak self] liveSnapshot in
+            guard let self, self.isRunning else { return }
+            if !liveSnapshot.blocksPreviewTriggers, case .markdown(let url) = liveSnapshot.state {
+                let opened = self.registry.toggleManagerTrigger(fileURL: url, near: NSEvent.mouseLocation)
+                self.spaceKeyMonitor.setPreviewVisible(self.registry.hasEligibleUnpinnedTrigger)
+                if opened != nil {
+                    RuntimeLogger.log("Space live-verify: opened preview for \(url.path)")
+                } else {
+                    RuntimeLogger.log("Space live-verify: closed trigger preview")
+                }
+                return
+            }
+            RuntimeLogger.log(
+                "Space live-verify: reposting Space to Finder (state=\(liveSnapshot.state) editingText=\(liveSnapshot.isFinderEditingText))"
+            )
+            SpaceKeyMonitor.repostPassThroughSpace(toFinderPid: liveSnapshot.finderPid)
         }
     }
 }

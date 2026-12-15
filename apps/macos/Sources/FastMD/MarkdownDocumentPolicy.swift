@@ -58,6 +58,11 @@ enum MarkdownDocumentPolicyError: LocalizedError, Equatable {
 
 enum MarkdownDocumentPolicy {
     static let maximumByteCount = 8 * 1024 * 1024
+    static let supportedExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
+
+    static func isSupportedMarkdownExtension(_ pathExtension: String) -> Bool {
+        supportedExtensions.contains(pathExtension.lowercased())
+    }
 
     static func load(fileURL: URL) throws -> LoadedMarkdownDocument {
         let normalizedURL = try validatedURL(fileURL)
@@ -123,7 +128,7 @@ enum MarkdownDocumentPolicy {
             throw MarkdownDocumentPolicyError.notFileURL
         }
         let normalizedURL = fileURL.standardizedFileURL.resolvingSymlinksInPath()
-        guard normalizedURL.pathExtension.lowercased() == "md" else {
+        guard isSupportedMarkdownExtension(normalizedURL.pathExtension) else {
             throw MarkdownDocumentPolicyError.unsupportedExtension
         }
         _ = try validatedFingerprint(for: normalizedURL)

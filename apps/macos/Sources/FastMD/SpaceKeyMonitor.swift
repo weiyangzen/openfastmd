@@ -120,10 +120,14 @@ final class CFMachPortBox: @unchecked Sendable {
 ///   text. Never swallow Esc in a rename field, search field, or path bar.
 @MainActor
 final class SpaceKeyMonitor {
+    nonisolated static let syntheticSpacePassThroughTag: Int64 = 0x464D_4453_5350_4143
+
     var onSpacePressed: (@MainActor (FinderSelectionSnapshot) -> Void)?
+    var onSpaceNeedsLiveVerification: (@MainActor () -> Void)?
     var onEscapePressed: (@MainActor () -> Void)?
     var onPreviewScrollRequested: (@MainActor (CGFloat) -> Void)?
     var onFinderSelectionInput: (@MainActor () -> Void)?
+    var onFinderMouseUp: (@MainActor () -> Void)?
     private let snapshotHolder: SelectionSnapshotHolder
     private let previewVisible = AtomicBool(false)
     private let previewScrollEnabled = AtomicBool(false)
@@ -165,11 +169,13 @@ final class SpaceKeyMonitor {
 
     func start() {
         guard !isRunningFlag else { return }
-        guard CGPreflightListenEventAccess() || CGRequestListenEventAccess() else {
-            RuntimeLogger.log(
-                "SpaceKeyMonitor: Input Monitoring permission missing. Tap not started."
-            )
-            return
+        if !CGPreflightListenEventAccess() && !AccessibilityPermissionManager.isTrusted() {
+            guard CGRequestListenEventAccess() else {
+                RuntimeLogger.log(
+                    "SpaceKeyMonitor: Input Monitoring and Accessibility permissions missing. Tap not started."
+                )
+                return
+            }
         }
 
         frontmostPid.store(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
@@ -183,6 +189,10 @@ final class SpaceKeyMonitor {
                 guard let self else { return }
                 self.onSpacePressed?(snapshot)
             },
+            onSpaceNeedsLiveVerification: { [weak self] in
+                guard let self else { return }
+                self.onSpaceNeedsLiveVerification?()
+            },
             onEscapePressed: { [weak self] in
                 guard let self else { return }
                 self.onEscapePressed?()
@@ -194,6 +204,10 @@ final class SpaceKeyMonitor {
             onFinderSelectionInput: { [weak self] in
                 guard let self else { return }
                 self.onFinderSelectionInput?()
+            },
+            onFinderMouseUp: { [weak self] in
+                guard let self else { return }
+                self.onFinderMouseUp?()
             }
         )
 
@@ -236,8 +250,11 @@ final class SpaceKeyMonitor {
         let eventsOfInterest = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.scrollWheel.rawValue)
             | (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.leftMouseUp.rawValue)
             | (1 << CGEventType.rightMouseDown.rawValue)
+            | (1 << CGEventType.rightMouseUp.rawValue)
             | (1 << CGEventType.otherMouseDown.rawValue)
+            | (1 << CGEventType.otherMouseUp.rawValue)
             | (1 << CGEventType.tapDisabledByTimeout.rawValue)
             | (1 << CGEventType.tapDisabledByUserInput.rawValue)
 
@@ -278,6 +295,25 @@ final class SpaceKeyMonitor {
         context.tapPortBox.store(nil)
         Unmanaged<SpaceKeyTapContext>.fromOpaque(refcon).release()
     }
+
+    /// Re-posts a plain Space press to Finder after live verification confirms the
+    /// selection is not a Markdown file (or Finder is editing text). Tagged with
+    /// `syntheticSpacePassThroughTag` so our tap passes it straight through.
+    static func repostPassThroughSpace(toFinderPid finderPid: pid_t) {
+        guard finderPid != 0,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == finderPid
+        else { return }
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(spaceKeyCode), keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(spaceKeyCode), keyDown: false)
+        else { return }
+        down.flags = []
+        up.flags = []
+        down.setIntegerValueField(.eventSourceUserData, value: syntheticSpacePassThroughTag)
+        up.setIntegerValueField(.eventSourceUserData, value: syntheticSpacePassThroughTag)
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
+    }
 }
 
 // MARK: - Tap context and C callback
@@ -292,9 +328,11 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
     let frontmostPid: AtomicPid
     let tapPortBox = CFMachPortBox()
     let onSpacePressed: @MainActor (FinderSelectionSnapshot) -> Void
+    let onSpaceNeedsLiveVerification: @MainActor () -> Void
     let onEscapePressed: @MainActor () -> Void
     let onPreviewScrollRequested: @MainActor (CGFloat) -> Void
     let onFinderSelectionInput: @MainActor () -> Void
+    let onFinderMouseUp: @MainActor () -> Void
 
     init(
         snapshotHolder: SelectionSnapshotHolder,
@@ -302,18 +340,22 @@ private final class SpaceKeyTapContext: @unchecked Sendable {
         previewScrollEnabled: AtomicBool,
         frontmostPid: AtomicPid,
         onSpacePressed: @escaping @MainActor (FinderSelectionSnapshot) -> Void,
+        onSpaceNeedsLiveVerification: @escaping @MainActor () -> Void,
         onEscapePressed: @escaping @MainActor () -> Void,
         onPreviewScrollRequested: @escaping @MainActor (CGFloat) -> Void,
-        onFinderSelectionInput: @escaping @MainActor () -> Void
+        onFinderSelectionInput: @escaping @MainActor () -> Void,
+        onFinderMouseUp: @escaping @MainActor () -> Void
     ) {
         self.snapshotHolder = snapshotHolder
         self.previewVisible = previewVisible
         self.previewScrollEnabled = previewScrollEnabled
         self.frontmostPid = frontmostPid
         self.onSpacePressed = onSpacePressed
+        self.onSpaceNeedsLiveVerification = onSpaceNeedsLiveVerification
         self.onEscapePressed = onEscapePressed
         self.onPreviewScrollRequested = onPreviewScrollRequested
         self.onFinderSelectionInput = onFinderSelectionInput
+        self.onFinderMouseUp = onFinderMouseUp
     }
 }
 
@@ -382,6 +424,18 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
         return Unmanaged.passUnretained(event)
     }
 
+    if type == .leftMouseUp || type == .rightMouseUp || type == .otherMouseUp {
+        let snapshot = ctx.snapshotHolder.current
+        if snapshot.finderPid != 0 {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    ctx.onFinderMouseUp()
+                }
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
     if type == .scrollWheel {
         let snapshot = ctx.snapshotHolder.current
         guard ctx.previewScrollEnabled.current,
@@ -416,6 +470,10 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
     }
 
     if type != .keyDown {
+        return Unmanaged.passUnretained(event)
+    }
+
+    if event.getIntegerValueField(.eventSourceUserData) == SpaceKeyMonitor.syntheticSpacePassThroughTag {
         return Unmanaged.passUnretained(event)
     }
 
@@ -466,18 +524,20 @@ private let spaceKeyTapCallback: CGEventTapCallBack = {
     }
 
     if keyCode == spaceKeyCode {
-        // Fail-open: pass through unless the selection is a markdown file.
-        guard case .markdown = snapshot.state else {
-            let stateDesc = String(describing: snapshot.state)
-            let gen = snapshot.generation
+        if case .markdown = snapshot.state {
             DispatchQueue.main.async {
-                RuntimeLogger.log("SpaceKeyMonitor: pass-through Space (gen=\(gen) state=\(stateDesc))")
+                MainActor.assumeIsolated {
+                    ctx.onSpacePressed(snapshot)
+                }
             }
-            return Unmanaged.passUnretained(event)
+            return nil
         }
+        // Swallow Space immediately so Finder Quick Look never beats FastMD on a
+        // fresh click or app switch; live verification will open FastMD for Markdown
+        // or re-post tagged Space directly to Finder for non-Markdown items.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                ctx.onSpacePressed(snapshot)
+                ctx.onSpaceNeedsLiveVerification()
             }
         }
         return nil

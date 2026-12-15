@@ -51,6 +51,12 @@ func finderSelectionRequiresExactlyOneItem() throws {
         FinderSelectionResolver.classify(rawResult: markdownURL.path)
             == .markdown(url: markdownURL.standardizedFileURL)
     )
+
+    let longExtURL = try makeTempMarkdownURL(fileName: "notes.markdown", contents: "# Long Ext")
+    #expect(
+        FinderSelectionResolver.classify(rawResult: longExtURL.path)
+            == .markdown(url: longExtURL.standardizedFileURL)
+    )
 }
 
 @Test

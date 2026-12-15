@@ -60,7 +60,7 @@ final class FastMDAppDelegateProxy: NSObject, NSApplicationDelegate, NSWindowDel
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.isFileURL && url.pathExtension.lowercased() == "md" {
+        for url in urls where url.isFileURL && MarkdownDocumentPolicy.isSupportedMarkdownExtension(url.pathExtension) {
             openFallbackDocument(at: url)
             break
         }
@@ -77,7 +77,7 @@ final class FastMDAppDelegateProxy: NSObject, NSApplicationDelegate, NSWindowDel
         for arg in CommandLine.arguments.dropFirst() {
             guard !arg.hasPrefix("-") else { continue }
             let url = URL(fileURLWithPath: arg)
-            if url.pathExtension.lowercased() == "md",
+            if MarkdownDocumentPolicy.isSupportedMarkdownExtension(url.pathExtension),
                FileManager.default.isReadableFile(atPath: url.path) {
                 openFallbackDocument(at: url)
                 break

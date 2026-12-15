@@ -273,6 +273,9 @@ final class PreviewWindowRegistry {
             _ = dismiss(id: triggerID, reason: .focusLost, force: false)
             return
         }
+        if case .unknown = snapshot.state {
+            return
+        }
         guard case .markdown(let selectedURL) = snapshot.state,
               selectedURL.standardizedFileURL.resolvingSymlinksInPath() == trigger.currentURL?.standardizedFileURL.resolvingSymlinksInPath()
         else {

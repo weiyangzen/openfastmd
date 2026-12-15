@@ -142,6 +142,7 @@ final class FinderSelectionResolver {
     private var axObserver: AXObserver?
     private var axFinderElement: AXUIElement?
     private var latestIsEditingText: Bool = false
+    private var lastLoggedSignature: String = ""
 
     /// Notifications that we register on the Finder application element.
     /// Selection changes in the file list typically surface as either a
@@ -229,7 +230,75 @@ final class FinderSelectionResolver {
     }
 
     func refreshAfterFinderInput() {
-        scheduleRefresh(reason: "Finder input may have changed selection")
+        scheduleRefresh(reason: "Finder input may have changed selection", debounce: refreshDebounce, invalidate: true)
+    }
+
+    func refreshAfterFinderMouseUp() {
+        scheduleRefresh(reason: "Finder mouseUp", debounce: 0.015, invalidate: false)
+    }
+
+    /// Runs an un-debounced, high-priority Finder selection & text-editing check
+    /// directly when Space is pressed in Finder, eliminating any race with Finder
+    /// click commit or Quick Look.
+    func resolveImmediatelyForSpacePress(
+        completion: @escaping @MainActor (FinderSelectionSnapshot) -> Void
+    ) {
+        pendingRefreshWorkItem?.cancel()
+        pendingRefreshWorkItem = nil
+
+        if finderPid == 0 {
+            refreshFinderPid()
+        }
+        if isActivated && finderPid != 0 && axObserver == nil {
+            attachAXObserver(to: finderPid)
+        }
+
+        let editingText = probeEditingText()
+        latestIsEditingText = editingText
+        guard finderPid != 0 else {
+            let snap = storeSnapshot(state: .unknown, isEditingText: editingText, reason: "Space live-verify (Finder not running)", forceLog: true)
+            completion(snap)
+            return
+        }
+        if editingText {
+            let currentState = snapshotHolder.current.state
+            let snap = storeSnapshot(state: currentState, isEditingText: true, reason: "Space live-verify (editing text)", forceLog: true)
+            completion(snap)
+            return
+        }
+
+        let refreshID = nextRefreshRequestID()
+        let currentFinderPID = finderPid
+        let scriptSource = selectionScriptSource
+
+        selectionQueryQueue.async { [weak self] in
+            let rawResult = Self.queryFinderSelectionPath(scriptSource: scriptSource)
+            let state = Self.classify(rawResult: rawResult)
+            let detail = Self.redactedDetail(for: state, rawResult: rawResult)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let finalEditing = self.probeEditingText()
+                self.latestIsEditingText = finalEditing
+                if refreshID == self.latestRefreshRequestID && currentFinderPID == self.finderPid {
+                    let snap = self.storeSnapshot(
+                        state: state,
+                        isEditingText: finalEditing,
+                        reason: "Space live-verify",
+                        stateDetail: detail,
+                        forceLog: true
+                    )
+                    completion(snap)
+                } else {
+                    let snap = FinderSelectionSnapshot(
+                        state: state,
+                        finderPid: currentFinderPID,
+                        isFinderEditingText: finalEditing,
+                        generation: self.snapshotHolder.current.generation
+                    )
+                    completion(snap)
+                }
+            }
+        }
     }
 
     // MARK: - Workspace observers
@@ -293,15 +362,22 @@ final class FinderSelectionResolver {
 
     // MARK: - Refresh pipeline
 
-    private func scheduleRefresh(reason: String) {
+    private func scheduleRefresh(
+        reason: String,
+        debounce: TimeInterval? = nil,
+        invalidate: Bool = false
+    ) {
         pendingRefreshWorkItem?.cancel()
-        invalidateSelection(reason: "\(reason) pending")
+        if invalidate {
+            invalidateSelection(reason: "\(reason) pending")
+        }
+        let delay = debounce ?? refreshDebounce
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.performRefresh(reason: reason)
         }
         pendingRefreshWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + refreshDebounce, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func performRefresh(reason: String) {
@@ -320,7 +396,7 @@ final class FinderSelectionResolver {
         }
 
         guard finderPid != 0 else {
-            storeSnapshot(state: .unknown, isEditingText: false, reason: "\(reason) (Finder not running)")
+            _ = storeSnapshot(state: .unknown, isEditingText: false, reason: "\(reason) (Finder not running)")
             return
         }
 
@@ -333,11 +409,17 @@ final class FinderSelectionResolver {
         selectionQueryQueue.async { [weak self] in
             let rawResult = Self.queryFinderSelectionPath(scriptSource: scriptSource)
             let state = Self.classify(rawResult: rawResult)
+            let detail = Self.redactedDetail(for: state, rawResult: rawResult)
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard refreshID == self.latestRefreshRequestID else { return }
                 guard currentFinderPID == self.finderPid else { return }
-                self.storeSnapshot(state: state, isEditingText: editingText, reason: reason)
+                _ = self.storeSnapshot(
+                    state: state,
+                    isEditingText: editingText,
+                    reason: reason,
+                    stateDetail: detail
+                )
             }
         }
     }
@@ -363,7 +445,7 @@ final class FinderSelectionResolver {
             return .ambiguousSelection
         }
         let url = URL(fileURLWithPath: rawResult).standardizedFileURL
-        guard url.pathExtension.lowercased() == "md" else {
+        guard MarkdownDocumentPolicy.isSupportedMarkdownExtension(url.pathExtension) else {
             return .nonMarkdown
         }
         var isDirectory: ObjCBool = false
@@ -375,12 +457,17 @@ final class FinderSelectionResolver {
         return .markdown(url: url)
     }
 
+    private nonisolated static func redactedDetail(for state: FinderSelectionState, rawResult: String?) -> String? {
+        guard case .nonMarkdown = state, let rawResult, !rawResult.isEmpty else { return nil }
+        return URL(fileURLWithPath: rawResult).lastPathComponent
+    }
+
     private func invalidateSelection(reason: String) {
         // Supersede any AppleScript request already in flight before exposing
-        // `.unknown`. A Space event during the debounce/query window therefore
-        // falls through to Finder instead of opening a previously selected file.
+        // `.unknown`. Space will run live verification rather than opening a
+        // previously selected file.
         _ = nextRefreshRequestID()
-        storeSnapshot(
+        _ = storeSnapshot(
             state: .unknown,
             isEditingText: latestIsEditingText,
             reason: reason
@@ -392,7 +479,14 @@ final class FinderSelectionResolver {
         return latestRefreshRequestID
     }
 
-    private func storeSnapshot(state: FinderSelectionState, isEditingText: Bool, reason: String) {
+    @discardableResult
+    private func storeSnapshot(
+        state: FinderSelectionState,
+        isEditingText: Bool,
+        reason: String,
+        stateDetail: String? = nil,
+        forceLog: Bool = false
+    ) -> FinderSelectionSnapshot {
         let snapshot = snapshotHolder.store(
             state: state,
             finderPid: finderPid,
@@ -403,13 +497,23 @@ final class FinderSelectionResolver {
         let stateText: String
         switch state {
         case .unknown: stateText = "unknown"
-        case .nonMarkdown: stateText = "nonMarkdown"
+        case .nonMarkdown:
+            if let stateDetail, !stateDetail.isEmpty {
+                stateText = "nonMarkdown(\(stateDetail))"
+            } else {
+                stateText = "nonMarkdown"
+            }
         case .ambiguousSelection: stateText = "ambiguousSelection"
         case .markdown(let url): stateText = "markdown(\(url.lastPathComponent))"
         }
-        RuntimeLogger.log(
-            "FinderSelectionResolver: gen=\(snapshot.generation) state=\(stateText) editingText=\(isEditingText) pid=\(finderPid) reason=\"\(reason)\""
-        )
+        let signature = "\(stateText)|\(isEditingText)|\(finderPid)"
+        if forceLog || signature != lastLoggedSignature || !reason.hasPrefix("AX ") {
+            lastLoggedSignature = signature
+            RuntimeLogger.log(
+                "FinderSelectionResolver: gen=\(snapshot.generation) state=\(stateText) editingText=\(isEditingText) pid=\(finderPid) reason=\"\(reason)\""
+            )
+        }
+        return snapshot
     }
 
     // MARK: - AX observer

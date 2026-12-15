@@ -24,11 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Both grants the Space trigger needs. macOS drops them whenever the app's code
-    /// signature changes, so the app must recover by itself once the user re-grants.
+    /// Accessibility trust updates live when the user toggles the switch in
+    /// System Settings, whereas `CGPreflightListenEventAccess` can stay cached
+    /// false until relaunch even though `.defaultTap` succeeds once trusted.
     private var previewPermissionsGranted: Bool {
         AccessibilityPermissionManager.isTrusted()
-            && AccessibilityPermissionManager.ensureInputMonitoring(prompt: false)
     }
 
     /// Polls (every 2 s, only while a grant is missing) and restarts monitoring the
