@@ -748,6 +748,7 @@ private val ALLOWED_PACKAGED_RENDERER_ASSET_EXTENSIONS = setOf(
     "jpg",
     "jpeg",
     "webp",
+    "fm2",
 )
 
 private fun ByteArray.sha256Hex(): String =

@@ -110,7 +110,7 @@ public struct LocalRichRendererAssetPolicy: Equatable, Sendable {
 public struct LocalRichRendererRuntimeAudit: Equatable, Sendable {
     public let policy: LocalRichRendererAssetPolicy
     public let declaredAssetNames: [String]
-    public static let allowedDeclaredAssetExtensions: Set<String> = ["js", "mjs", "css", "woff", "woff2", "ttf", "otf", "html", "htm"]
+    public static let allowedDeclaredAssetExtensions: Set<String> = ["js", "mjs", "css", "woff", "woff2", "ttf", "otf", "html", "htm", "fm2"]
 
     public init(policy: LocalRichRendererAssetPolicy = .nativeFallbackOnly, declaredAssetNames: [String] = []) {
         self.policy = policy

@@ -130,7 +130,7 @@ import WebKit
 
 public final class DiagramLocalSchemeHandler: NSObject, WKURLSchemeHandler {
     public let bundledRoot: URL
-    private static let allowedExtensions: Set<String> = ["html", "htm", "js", "mjs", "css", "woff", "woff2", "ttf", "otf", "svg", "png"]
+    private static let allowedExtensions: Set<String> = ["html", "htm", "js", "mjs", "css", "woff", "woff2", "ttf", "otf", "svg", "png", "fm2"]
 
     public init(bundledRoot: URL) {
         self.bundledRoot = bundledRoot.standardizedFileURL

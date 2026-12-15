@@ -29,6 +29,8 @@ struct HostBridgeTests {
 
         let entryURL = try #require(URL(string: "fastmd-shell://bundle/index.html"))
         let assetURL = try #require(URL(string: "fastmd-shell://bundle/assets/bundle.js"))
+        let binaryAssetURL = try #require(URL(string: "fastmd-shell://bundle/assets/data.fm2"))
+        let deniedExtURL = try #require(URL(string: "fastmd-shell://bundle/assets/script.sh"))
         let escapeURL = try #require(URL(string: "fastmd-shell://bundle/%2e%2e/secret.js"))
         let rawEscapeURL = try #require(URL(string: "fastmd-shell://bundle/../secret.js"))
         let badHostURL = try #require(URL(string: "fastmd-shell://other/index.html"))
@@ -40,6 +42,14 @@ struct HostBridgeTests {
         )
         try "console.log(1);".write(
             to: assetsDir.appendingPathComponent(assetURL.lastPathComponent),
+            atomically: true,
+            encoding: .utf8
+        )
+        try Data([0x46, 0x4D, 0x32, 0x00]).write(
+            to: assetsDir.appendingPathComponent(binaryAssetURL.lastPathComponent)
+        )
+        try "echo hi".write(
+            to: assetsDir.appendingPathComponent(deniedExtURL.lastPathComponent),
             atomically: true,
             encoding: .utf8
         )
@@ -55,6 +65,8 @@ struct HostBridgeTests {
         let handler = WebBundleSchemeHandler(bundleRoot: located)
         #expect(handler.resolvedFileURL(for: entryURL)?.lastPathComponent == entryURL.lastPathComponent)
         #expect(handler.resolvedFileURL(for: assetURL)?.lastPathComponent == assetURL.lastPathComponent)
+        #expect(handler.resolvedFileURL(for: binaryAssetURL)?.lastPathComponent == binaryAssetURL.lastPathComponent)
+        #expect(handler.resolvedFileURL(for: deniedExtURL) == nil)
         #expect(handler.resolvedFileURL(for: escapeURL) == nil)
         #expect(handler.resolvedFileURL(for: rawEscapeURL) == nil)
         #expect(handler.resolvedFileURL(for: badHostURL) == nil)

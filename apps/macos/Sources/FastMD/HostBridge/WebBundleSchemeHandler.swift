@@ -11,7 +11,7 @@ final class WebBundleSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sen
     private static let maximumBundleAssetByteCount = 64 * 1024 * 1024
     nonisolated private static let allowedExtensions: Set<String> = [
         "html", "htm", "js", "mjs", "css", "woff", "woff2", "ttf", "otf",
-        "svg", "png", "jpg", "jpeg", "gif", "webp", "json", "wasm",
+        "svg", "png", "jpg", "jpeg", "gif", "webp", "json", "wasm", "fm2",
     ]
 
     nonisolated private let lock = NSLock()
