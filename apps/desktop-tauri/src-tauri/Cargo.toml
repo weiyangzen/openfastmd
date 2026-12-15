@@ -1,6 +1,6 @@
 [package]
 name = "fastmd-desktop-tauri"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "FastMD Tauri desktop shell"
 build = "build.rs"

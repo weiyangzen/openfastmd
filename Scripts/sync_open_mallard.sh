@@ -62,14 +62,50 @@ PY
   log "clean offline install and full workspace test inside exported mallard"
   (
     cd "$exp"
-    npm install --offline --no-audit --no-fund --ignore-scripts --omit=peer >/dev/null
-    for ws in packages/spec packages/core packages/canvas-contract packages/envelope packages/render-bw dialects/mermaid-compat dialects/topology meta; do
+    export PATH="$HOME/.nvm/versions/node/v24.14.0/bin:$PATH"
+    if [[ -d "$ROOT/node_modules" ]]; then
+      python3 - "$ROOT/node_modules" "$exp" <<'PY_LINK'
+import glob, json, os, sys
+src_nm, exp = sys.argv[1], sys.argv[2]
+dst_nm = os.path.join(exp, "node_modules")
+os.makedirs(dst_nm, exist_ok=True)
+for name in os.listdir(src_nm):
+    if name.startswith(".") or name in ("@fastmd", "@mallard"):
+        continue
+    s = os.path.join(src_nm, name)
+    d = os.path.join(dst_nm, name)
+    if not os.path.exists(d):
+        os.symlink(s, d)
+root_pkg = json.load(open(os.path.join(exp, "package.json"), encoding="utf-8"))
+for pattern in root_pkg.get("workspaces", []):
+    for ws_dir in sorted(glob.glob(os.path.join(exp, pattern))):
+        pjson = os.path.join(ws_dir, "package.json")
+        if not os.path.isfile(pjson):
+            continue
+        meta = json.load(open(pjson, encoding="utf-8"))
+        pkg_name = meta["name"]
+        target = os.path.join(dst_nm, *pkg_name.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.lexists(target):
+            os.unlink(target)
+        os.symlink(ws_dir, target)
+PY_LINK
+    else
+      npm install --offline --no-audit --no-fund --ignore-scripts --omit=peer >/dev/null
+    fi
+    for ws in packages/spec packages/core packages/scene packages/canvas-contract packages/envelope packages/render-bw dialects/mermaid-compat dialects/topology dialects/math meta; do
       npm test --workspace "$ws" >/dev/null
     done
     sample=$(python3 -c 'import json; m=json.load(open("conformance/manifest.json")); print("conformance/" + m["topology"]["dag"]["valid"][0])')
-    npx --no-install mallard svg "$sample" >"$svg_dir/dag.svg"
+    node --experimental-strip-types meta/src/cli.ts svg "$sample" >"$svg_dir/dag.svg"
     grep -q "<svg" "$svg_dir/dag.svg" || die "CLI svg produced no <svg>"
     ! grep -qi "<script" "$svg_dir/dag.svg" || die "CLI svg contains <script>"
+    for math_sample in conformance/math/*.mmd; do
+      base=$(basename "$math_sample" .mmd)
+      node --experimental-strip-types meta/src/cli.ts svg "$math_sample" >"$svg_dir/math-${base}.svg"
+      grep -q "<svg" "$svg_dir/math-${base}.svg" || die "CLI svg produced no <svg> for $math_sample"
+      ! grep -qi "<script" "$svg_dir/math-${base}.svg" || die "CLI svg contains <script> for $math_sample"
+    done
   )
   "$ROOT/tools/fm_gates/guards/artifact_chroma" "$svg_dir"
   log "export-check PASS"

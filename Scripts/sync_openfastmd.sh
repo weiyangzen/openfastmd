@@ -132,7 +132,8 @@ PY_LINK
     else
       npm install --offline --no-audit --no-fund --ignore-scripts >/dev/null
     fi
-    for ws in packages/platform/fastmd-diagram-port packages/surfaces/open-bw packages/edition-wiring packages/endpoints/desktop/ui-host packages/endpoints/desktop/history packages/endpoints/desktop/web mallard/meta; do
+    export PATH="$HOME/.nvm/versions/node/v24.14.0/bin:$PATH"
+    for ws in mallard/packages/scene mallard/dialects/math packages/platform/fastmd-diagram-port packages/surfaces/open-bw packages/edition-wiring packages/endpoints/desktop/ui-host packages/endpoints/desktop/history packages/endpoints/desktop/web mallard/meta; do
       npm test --workspace "$ws" >/dev/null
     done
   )
