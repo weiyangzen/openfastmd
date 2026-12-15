@@ -22,6 +22,20 @@ test('renderSvg covers all 7 topology families, MatrixIR, GraphIR, and OpaqueIR 
   const rootH = sha(h1 + h2);
 
   const cases: Record<string, any> = {
+    treeBack: c.tree({
+      root: { id: 'root', children: [{ id: 'leaf' }] },
+      extraEdges: [{ kind: 'back', from: 'leaf', to: 'root', label: 'retry' }],
+    }),
+    sequence: { type: 'sequence', nodes: ['A', 'B'], edges: [{ from: 'A', to: 'B', label: 'Request' }] },
+    flowchart: { type: 'flowchart', nodes: ['A', 'B'], edges: [{ from: 'A', to: 'B', label: 'continue' }] },
+    stateDiagram: {
+      type: 'stateDiagram',
+      nodes: ['A', 'B'],
+      edges: [
+        { from: 'A', to: 'B' },
+        { from: 'B', to: 'A' },
+      ],
+    },
     treeOrdered: c.tree({
       mode: 'spanning',
       root: {
@@ -160,11 +174,17 @@ test('renderSvg covers all 7 topology families, MatrixIR, GraphIR, and OpaqueIR 
         {
           id: 'planner',
           inputs: [{ name: 'prompt', type: 'Text' }],
-          outputs: [{ name: 'plan', type: 'Plan' }, { name: 'mem', type: 'State' }],
+          outputs: [
+            { name: 'plan', type: 'Plan' },
+            { name: 'mem', type: 'State' },
+          ],
         },
         {
           id: 'exec',
-          inputs: [{ name: 'plan', type: 'Plan' }, { name: 'mem', type: 'State' }],
+          inputs: [
+            { name: 'plan', type: 'Plan' },
+            { name: 'mem', type: 'State' },
+          ],
           outputs: [{ name: 'res', type: 'Report' }],
         },
       ],
@@ -186,18 +206,31 @@ test('renderSvg covers all 7 topology families, MatrixIR, GraphIR, and OpaqueIR 
     const dark = renderSvg(ir, { polarity: 'dark' });
     assertOfflineSvg(light1, `${name}:light`);
     assertOfflineSvg(dark, `${name}:dark`);
+    for (const svg of [light1, dark]) {
+      assert.doesNotMatch(
+        svg,
+        /mallard-inhibitor|\[HUMAN\]|\[PV\]|\[PRUNED|\[\+\]|\[TRACE\]|\[latent\]|\[back\]| · do\(|>[←→] /,
+      );
+      for (const [, r, g, b] of svg.matchAll(/(?:stroke|fill)="#(..)(..)(..)"/g))
+        assert.ok(r === g && g === b, name + ' must use only neutral paint');
+    }
     assert.equal(sha(light1), sha(light2), `${name}: deterministic SHA-256`);
     assert.notEqual(light1, dark, `${name}: polarity differs`);
   }
 
-  // Verify semantic monochrome markers appear in SVG output.
-  assert.ok(renderSvg(cases.behaviorTree).includes('[HUMAN]'));
-  assert.ok(renderSvg(cases.searchTree).includes('[PV]'));
-  assert.ok(renderSvg(cases.searchTree).includes('[PRUNED +1]'));
+  // Each chip and heading has its own measured text run.
+  assert.match(renderSvg(cases.behaviorTree), />Human approval<\/text>/);
+  assert.match(renderSvg(cases.searchTree), />PV<\/text>/);
+  assert.match(renderSvg(cases.searchTree), />pruned<\/text>/);
+  assert.match(renderSvg(cases.searchTree), />1 hidden<\/text>/);
   assert.ok(renderSvg(cases.matrixDsm).includes('[CYCLE]'));
-  assert.ok(renderSvg(cases.petriNet).includes('mallard-inhibitor'));
-  assert.ok(renderSvg(cases.petriNet).includes('[HUMAN]'));
-  assert.ok(renderSvg(cases.wiringDiagram).includes('[TRACE]'));
+  assert.match(renderSvg(cases.petriNet), /<ellipse [^>]*rx="6" ry="6" stroke="#[^"]+"/);
+  assert.match(renderSvg(cases.petriNet), />Human<\/text>/);
+  assert.match(renderSvg(cases.wiringDiagram), />trace<\/text>/);
+  assert.match(renderSvg(cases.wiringDiagram), />feedback<\/text>/);
+  assert.match(renderSvg(cases.dagCausal), /<ellipse [^>]*stroke-dasharray=/);
+  assert.match(renderSvg(cases.dagCausal), />do\(X=1\)<\/text>/);
+  assert.match(renderSvg(cases.treeBack), />retry<\/text>/);
 });
 
 test('renderSvg escapes XML special characters safely', () => {

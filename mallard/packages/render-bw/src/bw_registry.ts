@@ -87,7 +87,8 @@ export const bwRegistry = createComponentRegistry<BWContext>({
         stroke: p.border,
         fill: i || role === 'muted' ? 'none' : p.background,
         width: i ? 1 : 1.75,
-        dash: role === 'warning' ? 'short' : undefined,
+        dash:
+          role === 'warning' || (role === 'secondary' && data.outline === 'ellipse') ? 'short' : undefined,
       };
       switch (data.outline) {
         case 'rect':
@@ -151,18 +152,47 @@ export const bwRegistry = createComponentRegistry<BWContext>({
     }
   },
   valueMeter({ writer: w, palette: p }, { bounds, data }) {
-    const [x, y, a, b] = bounds,
+    const [left, top, width, height] = bounds;
+    const inset = data.label && data.axis === 'x' ? data.label.width + 24 : 0;
+    const track: Box = inset && width > inset ? [left + inset, top + 5, width - inset, height - 10] : bounds;
+    const [x, y, a, b] = track,
       f = (data.value - data.min) / (data.max - data.min),
       h = data.axis === 'x';
     const filled: Box = h ? [x, y, a * f, b] : [x, y + b * (1 - f), a, b * f];
-    w.rect(bounds, { stroke: p.edge, fill: p.background });
-    w.rect(filled, { fill: w.hatch(p.edge, p.surfaceAlt), stroke: p.border });
+    w.rect(track, { stroke: p.edge, fill: p.background });
+    if (f > 0) w.rect(filled, { fill: w.hatch(p.edge, p.surfaceAlt), stroke: p.border });
     if (data.label) w.text(data.label, p.text);
   },
-  statusBadge({ writer: w, palette: p }, { bounds, data }) {
-    w.rect(padBox(bounds, -1), { fill: p.badgeBg }, 4);
-    const mark = { dot: '●', check: '✓', cross: '×', bang: '!', none: '' }[data.mark];
-    w.text({ ...data.label, text: mark ? mark + ' ' + data.label.text : data.label.text }, p.badgeText);
+  statusBadge({ writer: w, palette: p }, { bounds, data, role }) {
+    const quiet = role === 'muted';
+    const ink = quiet ? p.mutedText : p.badgeText;
+    w.rect(padBox(bounds, -1), { fill: quiet ? p.surfaceAlt : p.badgeBg }, 4);
+    const x = bounds[0] + 15,
+      y = bounds[1] + bounds[3] / 2;
+    const pen = { stroke: ink, width: 2 };
+    switch (data.mark) {
+      case 'dot':
+        w.ellipse([x - 3, y - 3, 6, 6], { fill: ink });
+        break;
+      case 'check':
+        w.path(
+          poly([
+            [x - 5, y],
+            [x - 1, y + 4],
+            [x + 5, y - 4],
+          ]),
+          pen,
+        );
+        break;
+      case 'cross':
+        w.line([x - 4, y - 4], [x + 4, y + 4], pen);
+        w.line([x - 4, y + 4], [x + 4, y - 4], pen);
+        break;
+      case 'bang':
+        w.line([x, y - 6], [x, y + 1], pen);
+        w.ellipse([x - 1.25, y + 3, 2.5, 2.5], { fill: ink });
+    }
+    w.text(data.label, ink);
   },
   connector({ writer: w, palette: p }, { data, role }) {
     const { path, line } = data;
@@ -185,14 +215,17 @@ export const bwRegistry = createComponentRegistry<BWContext>({
       terminal(w, end, prev, data.end, ink);
     }
   },
-  contourHull({ writer: w, palette: p }, { data, role }) {
+  contourHull({ writer: w, palette: p }, { data, role, hit }) {
     const fill =
       data.fill === 'none'
         ? 'none'
         : data.fill === 'hatch'
           ? w.hatch(p.mutedText, p.surface, role === 'return')
           : p.surfaceAlt;
-    w.path(data.path, { fill, stroke: p.subtleBorder, width: 0.5 });
+    if (hit?.edgeId) {
+      w.path(data.path, { fill, opacity: 0.55 });
+      w.path(data.path, { stroke: p.edge, width: 1.5, dash: role === 'secondary' ? 'long' : undefined });
+    } else w.path(data.path, { fill, stroke: p.subtleBorder, width: 0.5 });
     if (data.caption) w.text(data.caption, p.text);
   },
   matrixGrid({ writer: w, palette: p }, { data }) {
