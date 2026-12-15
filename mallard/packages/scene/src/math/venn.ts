@@ -46,6 +46,15 @@ export function compileVennScene(ir: At<VennIR>) {
   const h = oy + Math.max(...circles.map((c) => c.y + c.r)) + 64;
   const universe = box(24, 24, w, h),
     plan = new Plan();
+  const [ux, uy, uw, uh] = universe;
+  const uPath: Seg[] = [
+    ['M', ux, uy],
+    ['L', ux + uw, uy],
+    ['L', ux + uw, uy + uh],
+    ['L', ux, uy + uh],
+    ['Z'],
+  ];
+  plan.add('contourHull', 'regions', universe, { path: uPath, fill: 'none' }, 'muted');
   const boundaries = new Map<number, Seg[][]>();
   for (const { circle, start, end, inside, outside } of arcs) {
     const c = cs[circles.indexOf(circle)];
@@ -65,7 +74,6 @@ export function compileVennScene(ir: At<VennIR>) {
       m % 2 ? 'accent' : 'return',
     );
   }
-  plan.add('nodeFrame', 'surfaces', universe, { outline: 'rect', rings: 1 }, 'muted');
   plan.glyph(run(ir.universe, 40, 58, 'title', 'start'));
   const reserved: Box[] = [];
   let next = 60,
