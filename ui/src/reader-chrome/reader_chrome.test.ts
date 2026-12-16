@@ -1,16 +1,38 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DiagramSurfacePort, Polarity, ReaderHost } from "@fastmd/diagram-port";
 import { PreviewShellApp } from "../app";
+import { ChromeStore } from "../reader_chrome";
 import { demoBootstrapPayload } from "../fixtures";
 import {
   applySearchHighlights,
   clearSearchHighlights,
   formatSearchCount,
   renderQuietReaderState,
+  renderReaderToolbarMarkup,
   tokenizeDocumentText,
 } from "./index";
 
 let app: PreviewShellApp | null = null;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function bindChrome(sync?: (polarity: Polarity) => void) {
+  document.body.innerHTML = '<div class="shell">' + renderReaderToolbarMarkup("desktop") + "</div>";
+  const shell = document.querySelector<HTMLElement>(".shell")!;
+  const store = new ChromeStore(shell.querySelector(".toolbar")!, "desktop");
+  let host!: ReaderHost;
+  store.bind(
+    {} as DiagramSurfacePort,
+    (_, reader) => {
+      host = reader;
+      return () => {};
+    },
+    vi.fn(),
+    vi.fn(),
+    vi.fn(),
+    sync,
+  );
+  return { shell, store, host };
+}
 
 describe("ZenLayout Phase 2 reader chrome", () => {
   afterEach(() => {
@@ -18,6 +40,70 @@ describe("ZenLayout Phase 2 reader chrome", () => {
     app = null;
     document.body.innerHTML = "";
     delete document.body.dataset.backgroundMode;
+  });
+
+  it("forwards only light and dark while the reader is bound", () => {
+    const sync = vi.fn();
+    const { store, host } = bindChrome(sync);
+    host.syncPolarity!("dark");
+    host.syncPolarity!("auto" as Polarity);
+    host.syncPolarity!("light");
+    store.dispose();
+    host.syncPolarity!("dark");
+    expect(sync.mock.calls).toEqual([["dark"], ["light"]]);
+  });
+
+  it("maps a paper palette to the shell, subtle workspace rules and dialogs, then restores defaults", () => {
+    const { store, host, shell } = bindChrome();
+    host.applyTokens({
+      "--fm-doc-paper-pattern": "grid",
+      "--fm-doc-page-bg": "#fff9ed",
+      "--fm-doc-code-surface": "#f9f5e9",
+      "--fm-doc-table-header": "#e9dfce",
+      "--fm-doc-ink": "#211910",
+      "--fm-doc-link-ink": "#794616",
+      "--fm-doc-muted": "#635845",
+      "--fm-doc-quote-border": "#bb8844",
+    });
+    expect(shell.dataset.paper).toBe("grid");
+    const sheet = shell.querySelector("style")!.sheet!;
+    const rules = Array.from(sheet.cssRules) as CSSStyleRule[];
+    const palette = rules.find((rule) => rule.selectorText?.startsWith(".shell[data-paper]"))!.style;
+    const expected = {
+      "--page-bg": "var(--fm-doc-page-bg)",
+      "--surface": "color-mix(in srgb, var(--fm-doc-page-bg) 90%, var(--fm-doc-code-surface) 10%)",
+      "--surface-strong": "color-mix(in srgb, var(--fm-doc-page-bg) 92%, var(--fm-doc-table-header) 8%)",
+      "--text": "var(--fm-doc-ink)",
+      "--muted": "var(--fm-doc-muted)",
+      "--border": "color-mix(in srgb, var(--fm-doc-ink) 15%, transparent)",
+      "--accent": "var(--fm-doc-link-ink)",
+      "--accent-soft": "color-mix(in srgb, var(--fm-doc-table-header) 58%, transparent)",
+      "--quote": "var(--fm-doc-quote-border)",
+      "--code-bg": "var(--fm-doc-code-surface)",
+      "--editor-bg": "color-mix(in srgb, var(--fm-doc-code-surface) 88%, var(--fm-doc-page-bg) 12%)",
+      "--editor-border": "color-mix(in srgb, var(--fm-doc-ink) 26%, transparent)",
+    };
+    const normalize = (css: string) => css.replace(/,\s*/g, ", ");
+    for (const [key, value] of Object.entries(expected)) expect(normalize(palette.getPropertyValue(key))).toBe(value);
+    const css = normalize(rules.map((rule) => rule.cssText).join("\n"));
+    expect(css).toContain("color-mix(in srgb, var(--fm-doc-muted) 24%, transparent)");
+    expect(css).toContain("radial-gradient(var(--paper-ink)");
+    expect(css).toContain("linear-gradient(var(--paper-ink)");
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    expect(getComputedStyle(dialog).getPropertyValue("--fm-doc-page-bg")).toBe("#fff9ed");
+    expect(() => host.applyTokens({ "--fm-doc-paper-pattern": "dots", "--fm-doc-ink": "red" })).toThrow();
+    expect(shell.dataset.paper).toBe("grid");
+    host.applyTokens({ "--fm-doc-paper-pattern": "dots", "--fm-doc-page-bg": "#141312" });
+    expect(shell.dataset.paper).toBe("dots");
+    expect(shell.querySelectorAll("style")).toHaveLength(1);
+    expect(getComputedStyle(dialog).getPropertyValue("--fm-doc-page-bg")).toBe("#141312");
+    expect(shell.style.getPropertyValue("--fm-doc-quote-border")).toBe("");
+    host.applyTokens({});
+    expect(shell.hasAttribute("data-paper")).toBe(false);
+    expect(shell.style.getPropertyValue("--fm-doc-page-bg")).toBe("");
+    expect(getComputedStyle(dialog).getPropertyValue("--fm-doc-page-bg")).toBe("");
+    store.dispose();
+    expect(shell.querySelector("style")).toBeNull();
   });
 
   it("formats 1 of N counts, highlights matches in DOM, and clears highlights cleanly", () => {

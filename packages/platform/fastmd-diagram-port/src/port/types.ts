@@ -41,9 +41,16 @@ export interface DiagramSourcePatch {
   source?: DiagramSourceRange;
 }
 
+export type DiagramCellChrome = Readonly<{
+  badge?: string;
+  polarity?: Polarity;
+  tokens?: Readonly<Record<string, string>>;
+}>;
+
 export interface DiagramFenceInput {
   fence: DiagramFenceSpec;
   chromeOwner?: 'host';
+  onCellChrome?: (chrome: DiagramCellChrome) => void;
   signal?: AbortSignal;
   scene?: unknown;
   view?: DualViewMode;
@@ -113,6 +120,7 @@ export interface ReaderHost {
     signal: AbortSignal,
   ): Promise<ActionResult<string>>;
   applyTokens(values: Readonly<Record<string, string>>): void;
+  syncPolarity?: (polarity: Polarity) => void;
   saveCopy(file: OutputFile, revision: number, signal: AbortSignal): Promise<ActionResult<void>>;
 }
 

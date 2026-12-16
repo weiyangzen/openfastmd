@@ -1,4 +1,4 @@
-import type { DiagramSurfacePort, ReaderHost, ReadSnapshot } from "@fastmd/diagram-port";
+import type { DiagramSurfacePort, Polarity, ReaderHost, ReadSnapshot } from "@fastmd/diagram-port";
 import type { ShellMountOptions } from "./types";
 import type { HostSurface } from "./reader-chrome/toolbar";
 
@@ -103,6 +103,7 @@ export class ChromeStore {
     snapshot: () => ReadSnapshot,
     save: ReaderHost["saveCopy"],
     notice: (message: string) => void,
+    onSyncPolarity?: (polarity: Polarity) => void,
   ) {
     this.cleanup?.();
     this.cleanup = undefined;
@@ -112,13 +113,21 @@ export class ChromeStore {
     const disposals = new Set<() => void>();
     const shell = this.toolbar.parentElement!;
     let stylesheet: HTMLStyleElement | undefined;
+    let dialogTokens: CSSStyleDeclaration | undefined;
     const removeTokens = () => {
-      for (const key of this.applied) shell.style.removeProperty(key);
+      for (const key of this.applied) {
+        shell.style.removeProperty(key);
+        dialogTokens?.removeProperty(key);
+      }
       this.applied = [];
       delete shell.dataset.paper;
     };
+    const syncPolarity = (polarity: Polarity) => {
+      if (!controller.signal.aborted && (polarity === "light" || polarity === "dark")) onSyncPolarity?.(polarity);
+    };
     const unbind = binder(surface, {
       snapshot,
+      syncPolarity,
       register: (action) => {
         if (controller.signal.aborted || !action.id || !action.label || ids.has(action.id))
           throw Error("Invalid action");
@@ -201,10 +210,26 @@ export class ChromeStore {
         if (!stylesheet) {
           stylesheet = document.createElement("style");
           stylesheet.textContent = `
-            .shell[data-paper] .shell-workspace {background-color:var(--fm-doc-page-bg)}
+            .shell[data-paper], body:has(.shell[data-paper]) > dialog {
+              --page-bg: var(--fm-doc-page-bg);
+              --surface: color-mix(in srgb, var(--fm-doc-page-bg) 90%, var(--fm-doc-code-surface) 10%);
+              --surface-strong: color-mix(in srgb, var(--fm-doc-page-bg) 92%, var(--fm-doc-table-header) 8%);
+              --text: var(--fm-doc-ink);
+              --muted: var(--fm-doc-muted);
+              --border: color-mix(in srgb, var(--fm-doc-ink) 15%, transparent);
+              --accent: var(--fm-doc-link-ink);
+              --accent-soft: color-mix(in srgb, var(--fm-doc-table-header) 58%, transparent);
+              --quote: var(--fm-doc-quote-border);
+              --code-bg: var(--fm-doc-code-surface);
+              --editor-bg: color-mix(in srgb, var(--fm-doc-code-surface) 88%, var(--fm-doc-page-bg) 12%);
+              --editor-border: color-mix(in srgb, var(--fm-doc-ink) 26%, transparent);
+              background-color: var(--page-bg);
+              color: var(--text);
+            }
+            .shell[data-paper] .shell-workspace {background-color:var(--page-bg)}
             .shell[data-paper] .render-root {
-              color:var(--fm-doc-ink);background:var(--fm-doc-page-bg);font-family:var(--fm-doc-prose-font);
-              --font-code:var(--fm-doc-mono-font);--muted:var(--fm-doc-muted);--code-bg:var(--fm-doc-code-surface);
+              color:var(--text);background:var(--page-bg);font-family:var(--fm-doc-prose-font);
+              --font-code:var(--fm-doc-mono-font);
             }
             .shell[data-paper] .render-root :is(h1,h2,h3,h4,h5,h6) {
               font-family:var(--fm-doc-heading-font);color:var(--fm-doc-heading-ink)
@@ -216,17 +241,31 @@ export class ChromeStore {
             .shell[data-paper] .render-root ::selection {background:var(--fm-doc-selection);color:var(--fm-doc-ink)}
             .shell[data-paper] .render-root :focus-visible {outline:2px solid var(--fm-doc-focus)}
             @media screen and (forced-colors:none){
+              .shell[data-paper] .shell-workspace {
+                --paper-ink: color-mix(in srgb, var(--fm-doc-muted) 24%, transparent);
+              }
               .shell:is([data-paper=dots],[data-paper=grain]) .shell-workspace {
-                background-image:radial-gradient(currentColor .4px,transparent .6px);background-size:12px 12px
+                background-image:radial-gradient(var(--paper-ink) .4px,transparent .8px);background-size:12px 12px
               }
               .shell:is([data-paper=lines],[data-paper=grid]) .shell-workspace {
-                background-image:linear-gradient(var(--fm-doc-muted) .4px,transparent .6px);background-size:20px 20px
+                --rule:linear-gradient(var(--paper-ink) .4px,transparent .8px);
+                background-image:var(--rule);background-size:20px 20px
+              }
+              .shell[data-paper=grid] .shell-workspace {
+                background-image:var(--rule),linear-gradient(90deg,var(--paper-ink) .4px,transparent .8px)
               }
             }`;
           shell.append(stylesheet);
+          // Modal contributions may append to body, outside the shell's inheritance tree.
+          const sheet = stylesheet.sheet;
+          if (sheet) {
+            const index = sheet.insertRule("body > dialog {}");
+            dialogTokens = (sheet.cssRules[index] as CSSStyleRule).style;
+          }
         }
         for (const [k, v] of pairs) {
           shell.style.setProperty(k, v);
+          dialogTokens?.setProperty(k, v);
           this.applied.push(k);
         }
         shell.dataset.paper = values["--fm-doc-paper-pattern"] ?? "none";
@@ -238,8 +277,11 @@ export class ChromeStore {
         return save(file, revision, signal);
       },
     });
+    // A reader binding may publish only the skin's tokens. Polarity changes are idempotent in the app.
+    const unsubscribe = surface.documentSkin?.subscribe(({ polarity }) => syncPolarity(polarity));
     this.cleanup = () => {
       controller.abort();
+      unsubscribe?.();
       unbind();
       stylesheet?.remove();
       for (const off of disposals) off();

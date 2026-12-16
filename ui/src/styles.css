@@ -72,6 +72,30 @@ body[data-background-mode="black"] .hljs {
   flex-direction: column;
 }
 
+body[data-background-mode="white"] { color-scheme: light; }
+body[data-background-mode="black"] { color-scheme: dark; }
+
+.shell[data-paper],
+.shell[data-paper] :is(.shell-workspace, .hint-chip, .chrome-action-btn, .reader-actions, dialog, table, thead, th, td, blockquote, pre, code),
+body:has(.shell[data-paper]) > dialog {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.shell[data-paper] .hljs,
+.shell[data-paper] .hljs [class*="hljs-"] {
+  color: var(--text);
+  background: transparent;
+}
+
+.shell[data-paper] .hljs :is(.hljs-comment, .hljs-quote, .hljs-meta) { color: var(--muted); }
+.shell[data-paper] .hljs :is(.hljs-keyword, .hljs-title, .hljs-string) { color: var(--accent); }
+
+:is(.shell[data-paper] dialog, body:has(.shell[data-paper]) > dialog) :is(input, select, button) {
+  color: var(--text);
+  background-color: var(--surface);
+  border-color: var(--border);
+}
+
 .shell.is-width-transition .render-root {
   transform: scale(0.988);
   opacity: 0.975;
@@ -450,6 +474,8 @@ video {
 }
 
 .diagram-card {
+  container-type: inline-size;
+  contain: layout paint;
   margin: 1rem 0;
   border-radius: 14px;
   border: 1px solid var(--border);
@@ -458,6 +484,8 @@ video {
 }
 
 .diagram-card-bar {
+  height: 44px;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -469,6 +497,11 @@ video {
 }
 
 .diagram-lang-badge {
+  min-width: 0;
+  max-width: 42%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -484,15 +517,87 @@ video {
   flex-wrap: wrap;
 }
 
-.diagram-mount-target {
-  padding: 12px;
+.diagram-card-actions {
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
   overflow-x: auto;
 }
 
+.diagram-card-actions > span {
+  display: inline-flex;
+  flex: 1 0 auto;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.diagram-card-actions button { flex-shrink: 0; }
+
+@container (max-width: 620px) {
+  .diagram-card-actions button { padding-inline: 5px; font-size: 11px; }
+}
+
+@container (max-width: 460px) {
+  .diagram-card-bar { height: 66px; flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 8px; }
+  .diagram-lang-badge { max-width: 100%; }
+  .diagram-card-actions > span { justify-content: flex-start; }
+}
+
+@container (max-width: 290px) {
+  .diagram-card-actions { gap: 3px; }
+  .diagram-card-actions button { padding-inline: 3px; }
+}
+
+.diagram-mount-target {
+  width: 100%;
+  contain: layout paint;
+  overflow: auto;
+}
+
+.diagram-mount-target:not([data-surface-status="mounted"]) {
+  block-size: var(--fm-cell-parked-h, clamp(180px, 42cqw, 340px));
+  display: grid;
+  place-items: center;
+}
+
+.diagram-mount-target[data-surface-status="mounted"] {
+  aspect-ratio: auto;
+  block-size: auto;
+  min-block-size: 160px;
+  max-block-size: min(76vh, 720px);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diagram-vector {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.diagram-vector > * { width: 100%; min-width: 0; }
+.diagram-vector svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(min(76vh, 720px) - 28px);
+  object-fit: contain;
+}
+
+/* The monochrome frame adds its own 8px padding and 1px border on each edge. */
+.diagram-vector > .fastmd-open-bw-surface svg {
+  max-height: calc(min(76vh, 720px) - 46px);
+}
+
 .diagram-expanded-overlay {
-  position: sticky;
-  bottom: 0;
-  inset: 0;
+  position: fixed;
+  inset: var(--header-height, 64px) 0 0;
+  overflow: auto;
   z-index: 20;
   padding: 16px;
   background: var(--page-bg);
@@ -512,6 +617,7 @@ video {
 
 .diagram-expanded-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -521,6 +627,85 @@ video {
 .diagram-expanded-mount {
   min-height: 240px;
   overflow: auto;
+}
+
+.diagram-expanded-mount svg { max-width: none; }
+
+:is(.diagram-card, .diagram-expanded-panel)[data-cell-styled="true"] {
+  /* Partial palettes inherit the reading page for any omitted colors. */
+  --fm-cell-bg: var(--surface);
+  --fm-cell-border: var(--border);
+  --fm-cell-bar-bg: var(--surface-strong);
+  --fm-cell-bar-border: var(--fm-cell-border);
+  --fm-cell-bar-ink: var(--text);
+  --fm-cell-bar-muted: var(--muted);
+  --fm-cell-pill-bg: var(--fm-cell-bg);
+  --fm-cell-pill-border: var(--fm-cell-border);
+  --fm-cell-accent: var(--accent);
+  --fm-cell-stage-a: var(--fm-cell-bg);
+  --fm-cell-stage-b: var(--fm-cell-bg);
+  --fm-cell-stage-halo: transparent;
+  --pattern-ink: color-mix(in srgb, var(--fm-cell-bar-muted) 16%, transparent);
+  background: var(--fm-cell-bg);
+  border-color: var(--fm-cell-border);
+  border-radius: var(--fm-cell-radius, 14px);
+  box-shadow: 0 14px 34px -18px var(--fm-cell-shadow, transparent);
+}
+
+[data-cell-polarity="dark"] { color-scheme: dark; }
+[data-cell-polarity="light"] { color-scheme: light; }
+.diagram-expanded-panel[data-cell-styled="true"] { gap: 0; padding: 0; overflow: hidden; }
+.diagram-expanded-panel[data-cell-styled="true"] .diagram-expanded-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--fm-cell-bar-border);
+}
+.diagram-expanded-panel[data-cell-styled="true"] .diagram-expanded-mount { padding: 14px 18px; }
+
+[data-cell-styled="true"] :is(.diagram-card-bar, .diagram-expanded-header) {
+  background: var(--fm-cell-bar-bg);
+  border-bottom-color: var(--fm-cell-bar-border);
+  color: var(--fm-cell-bar-ink);
+}
+
+[data-cell-styled="true"] .diagram-lang-badge { color: var(--fm-cell-bar-muted); }
+[data-cell-styled="true"] .diagram-action-btn {
+  background: var(--fm-cell-pill-bg);
+  border-color: var(--fm-cell-pill-border);
+  color: var(--fm-cell-bar-ink);
+}
+
+[data-cell-styled="true"] .diagram-action-btn[aria-pressed="true"] {
+  background: var(--fm-cell-accent);
+  color: var(--fm-cell-bar-bg);
+  border-color: var(--fm-cell-accent);
+}
+
+[data-cell-styled="true"] :is(.diagram-mount-target, .diagram-expanded-mount) {
+  background:
+    var(--stage-pattern, none),
+    radial-gradient(120% 95% at 50% 0%, color-mix(in srgb, var(--fm-cell-stage-halo) 22%, transparent), transparent 72%),
+    linear-gradient(165deg, var(--fm-cell-stage-a), var(--fm-cell-stage-b));
+  box-shadow: inset 0 0 0 1px var(--fm-cell-inner-border, transparent);
+}
+
+@media screen and (forced-colors: none) {
+  [data-cell-pattern="dots"] {
+    --stage-pattern: radial-gradient(var(--pattern-ink) .6px, transparent 1px) 0 0 / 12px 12px;
+  }
+  [data-cell-pattern="grain"] {
+    --stage-pattern: radial-gradient(var(--pattern-ink) .35px, transparent .7px) 0 0 / 5px 7px;
+  }
+  [data-cell-pattern="lines"] {
+    --stage-pattern: linear-gradient(var(--pattern-ink) 1px, transparent 1px) 0 0 / 100% 18px;
+  }
+  [data-cell-pattern="grid"] {
+    --stage-pattern:
+      linear-gradient(90deg, var(--pattern-ink) 1px, transparent 1px) 0 0 / 18px 18px,
+      linear-gradient(var(--pattern-ink) 1px, transparent 1px) 0 0 / 18px 18px;
+  }
+  [data-cell-pattern="bevel"] {
+    --stage-pattern: linear-gradient(135deg, var(--pattern-ink), transparent 12% 88%, var(--pattern-ink));
+  }
 }
 
 .footnotes {
@@ -635,27 +820,7 @@ video {
 .render-root a[data-link-id]{cursor:pointer;text-decoration:underline}
 .render-root [id]{scroll-margin-top:calc(var(--header-height,64px) + 12px)}
 .render-root {font-size:var(--reading-size,14px)}
-.diagram-card {container-type:inline-size;contain:layout paint;overflow:hidden}
-.diagram-card-bar {height:44px;white-space:nowrap;overflow-x:auto}
-.diagram-card-actions {flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto}
-.diagram-card-actions>span {flex:1;justify-content:flex-end}
-.diagram-card-actions button {flex-shrink:0}
-@container (max-width:460px) {
-  .diagram-card-actions button {padding-inline:5px;font-size:11px}
-  .diagram-card-actions>span {min-width:0;overflow-x:auto;justify-content:flex-start}
-  .diagram-lang-badge {display:none}
-}
-.diagram-card-actions>span {display:inline-flex;gap:4px}
-.diagram-mount-target {
-  width:100%;aspect-ratio:16/9;block-size:clamp(160px,56.25cqw,420px);
-  contain:layout paint;contain-intrinsic-block-size:clamp(160px,56.25cqw,420px);
-  display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);padding:4px;overflow:auto
-}
-.diagram-vector,.diagram-vector>.fastmd-open-bw-surface {height:100%;min-width:0;min-height:0}
-.diagram-vector svg {display:block;width:100%;height:100%;max-height:100%;object-fit:contain}
-.diagram-expanded-overlay {position:fixed;top:var(--header-height,64px);overflow:auto}
-.diagram-expanded-mount svg {max-width:none}
 @media(prefers-reduced-motion:reduce){
-  .shell *{transition:none!important;scroll-behavior:auto!important}
+  .shell, .shell *, body > dialog {transition:none!important;scroll-behavior:auto!important}
   .shell.is-width-transition .render-root{transform:none;opacity:1}
 }

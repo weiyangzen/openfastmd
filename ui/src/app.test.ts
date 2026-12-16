@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  Appearance,
   DiagramFenceInput,
   DiagramSourcePatch,
   DiagramSurfaceElement,
   DiagramSurfacePort,
   DualViewMode,
   Polarity,
+  ReaderHost,
 } from "@fastmd/diagram-port";
 import { createMemoryHost } from "@fastmd/diagram-port/bridge";
 import { checkCsp, checkShellHtmlCsp, OFFLINE_CSP, renderCspMetaTag } from "@fastmd/diagram-port/shell";
@@ -589,8 +591,123 @@ describe("FastMD single preview shell", () => {
     }
   });
 
+  it("synchronizes skin and toolbar changes without echoing them to the surface or saving twice", async () => {
+    const { surface, polarities } = createStubSurface();
+    const onTheme = vi.fn();
+    let host!: ReaderHost;
+    const setPolarity = surface.setPolarity;
+    surface.setPolarity = (polarity) => {
+      setPolarity(polarity);
+      host.syncPolarity!(polarity);
+    };
+    const instance = createApp(demoBootstrapPayload, {
+      surface,
+      onTheme,
+      bindReader: (_, reader) => {
+        host = reader;
+        return () => {};
+      },
+    });
+    await flush();
+    expect(polarities).toEqual(["light"]);
+    const toggle = document.querySelector<HTMLButtonElement>("[data-action=theme-toggle]")!;
+    const check = (mode: "black" | "white") => {
+      expect(instance.state.backgroundMode).toBe(mode);
+      expect(document.body.dataset.backgroundMode).toBe(mode);
+      expect(host.snapshot().polarity).toBe(mode === "black" ? "dark" : "light");
+      expect(onTheme).toHaveBeenLastCalledWith(mode);
+    };
+    host.syncPolarity!("dark");
+    host.syncPolarity!("dark");
+    check("black");
+    expect(polarities).toEqual(["light"]);
+    toggle.click();
+    await flush();
+    check("white");
+    toggle.click();
+    await flush();
+    check("black");
+    host.syncPolarity!("light");
+    check("white");
+    expect(polarities).toEqual(["light", "light", "dark"]);
+    expect(onTheme.mock.calls.flat()).toEqual(["white", "black", "white", "black", "white"]);
+    instance.setSurfacePort(null);
+    host.syncPolarity!("dark");
+    check("white");
+  });
+
+  it("tracks skin selections when a reader binding contributes only document tokens", () => {
+    const { surface: stub, polarities } = createStubSurface();
+    const listeners = new Set<(appearance: Appearance) => void>();
+    let current: Appearance = { id: "editorial-warm", polarity: "light", tokens: {} };
+    const documentSkin: DiagramSurfacePort["documentSkin"] = {
+      current: () => current,
+      search: () => [],
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      select(id, polarity) {
+        current = { id, polarity, tokens: { "--fm-doc-ink": polarity === "light" ? "#121212" : "#ededed" } };
+        for (const listener of listeners) listener(current);
+        return { ok: true, value: current };
+      },
+    };
+    const instance = createApp(demoBootstrapPayload, {
+      surface: { ...stub, documentSkin },
+      bindReader: (port, host) => port.documentSkin!.subscribe(({ tokens }) => host.applyTokens(tokens)),
+    });
+    documentSkin.select("console-dark", "dark");
+    expect(document.body.dataset.backgroundMode).toBe("black");
+    expect(instance.state.backgroundMode).toBe("black");
+    expect(document.querySelector<HTMLElement>(".shell")!.style.getPropertyValue("--fm-doc-ink")).toBe("#ededed");
+    expect(polarities).toEqual(["light"]);
+    instance.setSurfacePort(null);
+    expect(listeners.size).toBe(0);
+  });
+
+  it("keeps the native background in step for the next toolbar toggle after a skin selection", async () => {
+    const { surface, polarities } = createStubSurface();
+    let host!: ReaderHost;
+    const instance = createApp(
+      {
+        ...demoBootstrapPayload,
+        shellVersion: 2,
+        sessionId: crypto.randomUUID(),
+        seq: 0,
+        revision: 1,
+        launchKind: "picker",
+        capabilities: { canOpenNested: true, canPin: true, canResize: true },
+      },
+      {
+        surface,
+        bindReader: (_, reader) => {
+          host = reader;
+          return () => {};
+        },
+      },
+    );
+    let nativeMode = "white";
+    const toggle = vi.spyOn(instance.getBridge(), "toggleBackgroundMode").mockImplementation(async () => {
+      const backgroundMode = nativeMode === "white" ? "black" : "white";
+      nativeMode = backgroundMode;
+      return { backgroundMode };
+    });
+    host.syncPolarity!("dark");
+    host.syncPolarity!("dark");
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(nativeMode).toBe("black");
+    expect(polarities).toEqual(["light"]);
+    document.querySelector<HTMLButtonElement>("[data-action=theme-toggle]")!.click();
+    await flush();
+    expect(toggle).toHaveBeenCalledTimes(2);
+    expect(nativeMode).toBe("white");
+    expect(instance.state.backgroundMode).toBe("white");
+    expect(polarities).toEqual(["light", "light"]);
+  });
+
   it("mounts injected actions only for the bound reader and drops stale tokens and registrations", async () => {
-    let host!: import("@fastmd/diagram-port").ReaderHost;
+    let host!: ReaderHost;
     const { surface } = createStubSurface();
     const instance = createApp(
       { ...demoBootstrapPayload, shellState: { ...demoBootstrapPayload.shellState, markdown: "# Document" } },

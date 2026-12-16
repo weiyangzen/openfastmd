@@ -22,6 +22,7 @@ export interface DiagramSlotManagerOptions {
 }
 type Card = Priority & {
   el: HTMLElement;
+  label: HTMLElement;
   slot: DiagramSlot;
   body: HTMLElement;
   controls: HTMLElement;
@@ -35,8 +36,94 @@ type Card = Priority & {
   scene?: unknown;
   bytes: number;
 };
-type Completion = { card: Card; generation: number; handle: Handle; target: HTMLElement };
+type Completion = { card: Card; generation: number; handle: Handle; target: HTMLElement; attachChrome: () => void };
 type Stage = { card: Card; generation: number; run: () => void };
+type DiagramCellChrome = Parameters<NonNullable<DiagramFenceInput["onCellChrome"]>>[0];
+const cellColors = new Set([
+  "--fm-cell-bg",
+  "--fm-cell-stage-a",
+  "--fm-cell-stage-b",
+  "--fm-cell-stage-halo",
+  "--fm-cell-border",
+  "--fm-cell-inner-border",
+  "--fm-cell-bar-bg",
+  "--fm-cell-bar-border",
+  "--fm-cell-bar-ink",
+  "--fm-cell-bar-muted",
+  "--fm-cell-pill-bg",
+  "--fm-cell-pill-border",
+  "--fm-cell-accent",
+  "--fm-cell-shadow",
+]);
+function validCellToken(key: string, value: string) {
+  if (typeof value !== "string") return false;
+  if (key === "--fm-cell-pattern") return /^(none|dots|grid|grain|lines|bevel)$/.test(value);
+  if (key === "--fm-cell-radius") return /^(?:[0-9]|[12][0-9])px$/.test(value);
+  return cellColors.has(key) && /^[#][a-f0-9]{6}$/i.test(value);
+}
+
+// Snapshot the whole contribution before touching the DOM or queuing a detached mount.
+function readCellChrome(chrome: DiagramCellChrome): DiagramCellChrome | undefined {
+  try {
+    if (!chrome || typeof chrome !== "object" || Array.isArray(chrome)) return;
+    const { badge, tokens = {}, polarity } = chrome;
+    if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) return;
+    const entries = Object.entries(tokens);
+    if (entries.some(([key, value]) => !validCellToken(key, value))) return;
+    return {
+      badge: typeof badge === "string" && badge.length <= 80 ? badge.trim() : undefined,
+      polarity: polarity === "dark" || polarity === "light" ? polarity : undefined,
+      tokens: Object.fromEntries(entries),
+    };
+  } catch {
+    return;
+  }
+}
+
+// Each mount generation has its own signal and one pending update, even when the element is reused.
+function bindCellChrome(el: HTMLElement, label: HTMLElement, lang: string, signal: AbortSignal) {
+  let attached = false;
+  let pending: DiagramCellChrome | undefined;
+  let applied: string[] = [];
+  const apply = ({ badge, tokens = {}, polarity }: DiagramCellChrome) => {
+    label.textContent = badge ? lang + " · " + badge : lang;
+    for (const key of applied) el.style.removeProperty(key);
+    applied = Object.keys(tokens);
+    for (const key of applied) el.style.setProperty(key, tokens[key]);
+    if (applied.length) {
+      el.dataset.cellStyled = "true";
+      el.dataset.cellPattern = tokens["--fm-cell-pattern"] ?? "none";
+    } else {
+      delete el.dataset.cellStyled;
+      delete el.dataset.cellPattern;
+    }
+    if (polarity) el.dataset.cellPolarity = polarity;
+    else delete el.dataset.cellPolarity;
+  };
+  signal.addEventListener(
+    "abort",
+    () => {
+      pending = undefined;
+      if (attached) apply({});
+    },
+    { once: true },
+  );
+  return {
+    onCellChrome(chrome: DiagramCellChrome) {
+      if (signal.aborted) return;
+      const next = readCellChrome(chrome);
+      if (!next || signal.aborted) return;
+      if (attached) apply(next);
+      else pending = next;
+    },
+    attachChrome() {
+      attached = true;
+      if (pending) apply(pending);
+      pending = undefined;
+    },
+  };
+}
+
 function button(label: string, name: string, click: () => void) {
   const b = document.createElement("button");
   b.type = "button";
@@ -205,6 +292,7 @@ export class DiagramSlotManager {
     body.dataset.surfaceStatus = this.surface ? "reserved" : "unattached";
     const card: Card = {
       el,
+      label,
       body,
       slot,
       controls,
@@ -283,6 +371,8 @@ export class DiagramSlotManager {
     }
   }
   private park(c: Card) {
+    const height = c.body.offsetHeight;
+    if (height >= 120) c.body.style.setProperty("--fm-cell-parked-h", height + "px");
     this.live.delete(c);
     c.abort?.abort();
     c.generation++;
@@ -292,7 +382,7 @@ export class DiagramSlotManager {
     c.controls.replaceChildren();
     c.body.dataset.surfaceStatus = "parked";
   }
-  private attach({ card: c, generation, handle, target }: Completion) {
+  private attach({ card: c, generation, handle, target, attachChrome }: Completion) {
     this.inFlight--;
     c.running = false;
     if (generation !== c.generation || !c.near) {
@@ -304,6 +394,7 @@ export class DiagramSlotManager {
     target.querySelector("svg")?.setAttribute("preserveAspectRatio", "xMidYMid meet");
     c.body.replaceChildren(target);
     c.body.dataset.surfaceStatus = "mounted";
+    attachChrome();
     this.live.add(c);
     viewControls(handle, c.controls, c);
     if (!c.scene && handle.scene) {
@@ -339,9 +430,9 @@ export class DiagramSlotManager {
       stage.run();
     }
     while (this.done.length && fits(this.done[0].card)) {
-      const { card: c, generation, handle, target } = this.done.shift()!;
-      admitted.add(c);
-      this.attach({ card: c, generation, handle, target });
+      const completion = this.done.shift()!;
+      admitted.add(completion.card);
+      this.attach(completion);
     }
     while (this.pending.size && this.inFlight < 2 && fits(this.pending.first)) {
       const c = this.pending.first;
@@ -396,12 +487,17 @@ export class DiagramSlotManager {
     )
       this.schedule();
   };
-  private input(slot: DiagramSlot, signal: AbortSignal): DiagramFenceInput {
+  private input(
+    slot: DiagramSlot,
+    signal: AbortSignal,
+    onCellChrome: DiagramFenceInput["onCellChrome"],
+  ): DiagramFenceInput {
     return {
       fence: slot,
       polarity: this.options.getPolarity(),
       signal,
       chromeOwner: "host",
+      onCellChrome,
       ...(!this.readOnly
         ? {
             onPatch: (patch: DiagramSourcePatch) => {
@@ -422,7 +518,8 @@ export class DiagramSlotManager {
     card.running = true;
     this.inFlight++;
     card.body.dataset.surfaceStatus = "mounting";
-    const input = this.input(card.slot, signal);
+    const { onCellChrome, attachChrome } = bindCellChrome(card.el, card.label, card.slot.lang, signal);
+    const input = this.input(card.slot, signal, onCellChrome);
     const scene = this.options.cache?.get(card.ordinal) ?? card.scene;
     if (scene) input.scene = scene;
     if (card.view) input.view = card.view;
@@ -463,6 +560,7 @@ export class DiagramSlotManager {
         card.running = false;
         this.inFlight--;
         if (!signal.aborted) {
+          card.abort?.abort();
           card.body.dataset.surfaceStatus = "error";
           card.body.replaceChildren(
             button("Retry", "diagram-retry", () => {
@@ -472,7 +570,7 @@ export class DiagramSlotManager {
           );
         }
       } else {
-        const completion = { card, generation, handle, target };
+        const completion = { card, generation, handle, target, attachChrome };
         if (!this.ledger?.run(card, () => this.attach(completion))) this.done.push(completion);
       }
       this.schedule();
@@ -494,7 +592,8 @@ export class DiagramSlotManager {
     const header = document.createElement("div");
     header.className = "diagram-expanded-header";
     const title = document.createElement("strong");
-    title.textContent = slot.lang + " " + (slot.index + 1);
+    title.className = "diagram-lang-badge";
+    title.textContent = slot.lang;
     const controls = document.createElement("div");
     controls.className = "diagram-expanded-controls";
     const close = button("Done", "diagram-collapse", () => this.collapseExpandedCanvas());
@@ -505,7 +604,8 @@ export class DiagramSlotManager {
     panel.append(header, body);
     overlay.replaceChildren(panel);
     overlay.hidden = false;
-    const input = this.input(slot, abort.signal);
+    const { onCellChrome, attachChrome } = bindCellChrome(panel, title, slot.lang, abort.signal);
+    const input = this.input(slot, abort.signal, onCellChrome);
     const view = this.cards[slot.index]?.view;
     if (view) input.view = view;
     try {
@@ -517,9 +617,13 @@ export class DiagramSlotManager {
         return;
       }
       this.inspector.handle = handle;
+      attachChrome();
       viewControls(handle, controls, { view });
     } catch {
-      if (!abort.signal.aborted) body.textContent = "Diagram unavailable.";
+      if (!abort.signal.aborted) {
+        abort.abort();
+        body.textContent = "Diagram unavailable.";
+      }
     }
   }
   collapseExpandedCanvas() {

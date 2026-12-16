@@ -328,6 +328,17 @@ export class PreviewShellApp {
       },
       this.options.saveCopy ?? this.bridge.saveCopy,
       (m) => this.notice(m),
+      (polarity) => {
+        // The surface already changed. Echoes from applyBackgroundMode stop at the appearance store.
+        this.appearance.update(polarity, (next) => {
+          const changed = this.currentPolarity() !== next;
+          this.shellState = { ...this.shellState, backgroundMode: next === "dark" ? "black" : "white" };
+          // Native toolbar and resize replies carry the host's own background mode.
+          if (changed && (this.bridge.session || isTauriRuntime()) && !this.editing && !this.saving)
+            void this.bridge.toggleBackgroundMode();
+          this.options.onTheme?.(this.shellState.backgroundMode);
+        });
+      },
     );
   }
   async setPinned(pinned: boolean) {
