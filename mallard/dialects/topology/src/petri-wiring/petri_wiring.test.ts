@@ -278,9 +278,10 @@ test('@mallard/topology unified entry: all 8 types, re-exports, unknown keyword 
   }
 
   const petriSvg = renderSvg(topology.parse(samples.petriNet).ir as core.MallardDocumentIR);
-  assert.ok(petriSvg.includes('[HUMAN]') && petriSvg.includes('mallard-inhibitor'));
+  assert.match(petriSvg, />Human<\/text>/);
+  assert.match(petriSvg, /<ellipse [^>]*rx="6" ry="6" stroke="#[^"]+"/);
   const wiringSvg = renderSvg(topology.parse(samples.wiringDiagram).ir as core.MallardDocumentIR);
-  assert.ok(wiringSvg.includes('[TRACE]'));
+  assert.match(wiringSvg, />trace<\/text>/);
 
   const unknown = topology.parse('unknownChart\n  a --> b');
   assert.ok(errs(unknown).some((d) => d.code === 'E_SYNTAX' && d.line === 1 && d.column === 1));
