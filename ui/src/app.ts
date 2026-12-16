@@ -76,6 +76,8 @@ export class PreviewShellApp {
   private docs!: DocumentStore;
   private viewport!: ViewportStore;
   private appearance = new AppearanceStore();
+  private nativeMode: ShellState["backgroundMode"];
+  private syncingMode = false;
   private readonly surfaceKind: "desktop" | "mobile" | "web";
   private destroyed = false;
   private openGeneration = 0;
@@ -113,9 +115,9 @@ export class PreviewShellApp {
     if (action === "back" || action === "forward") void this.docs.move(action);
     if (action === "width-prev" || action === "width-next")
       void this.handleWidthDelta(action === "width-prev" ? -1 : 1);
-    if (action === "theme-toggle") void this.handleBackgroundToggle();
+    if (action === "theme-toggle") this.handleBackgroundToggle();
     if (action === "search-toggle") this.searchBar.toggle();
-    if (action === "history-toggle") this.historyPanel.toggle();
+    if (action === "history-toggle") this.toggleHistory();
     if (action === "pin-toggle") void this.setPinned(!this.pinned);
   };
 
@@ -123,7 +125,7 @@ export class PreviewShellApp {
     if (event.button !== 0 || !this.hostCapabilities.windowDragSupported) {
       return;
     }
-    if (event.target instanceof Element && event.target.closest("[data-no-window-drag], [data-pin-control], button")) {
+    if (event.target instanceof Element && event.target.closest("[data-no-window-drag], [data-pin-control], button, summary")) {
       return;
     }
     event.preventDefault();
@@ -144,6 +146,7 @@ export class PreviewShellApp {
           ? bootstrapPayload.shellState.widthTiers
           : WIDTH_TIERS,
     };
+    this.nativeMode = this.shellState.backgroundMode;
     this.hostCapabilities = { ...bootstrapPayload.hostCapabilities };
     this.shellState.revision ??= bootstrapPayload.revision;
     const platform = this.hostCapabilities.platformId;
@@ -174,7 +177,9 @@ export class PreviewShellApp {
       onEditSource: (slot) => void this.editor.editDiagramSlot(slot),
       onPatch: (patch) => this.editor.handleDiagramPatch(patch),
       onExpandedChange: (expanded) => {
+        if (expanded) this.historyPanel.setOpen(false);
         this.shellNode?.classList.toggle("has-expanded-diagram", expanded);
+        this.renderRoot.inert = expanded;
       },
     });
 
@@ -199,11 +204,13 @@ export class PreviewShellApp {
       notice: (text) => {
         this.transientStatus = text;
         this.syncStatus();
+        void this.syncNativeMode();
       },
       render: async (state) => {
         if (this.destroyed) return;
         if (state.markdown !== this.shellState.markdown) this.docs.invalidateActive();
         this.shellState = state;
+        void this.syncNativeMode();
         await this.render();
       },
       focus: () => this.maintainHotInteractionSurface(),
@@ -256,11 +263,9 @@ export class PreviewShellApp {
   }
 
   toggleHistory(open?: boolean): void {
-    if (typeof open === "boolean") {
-      this.historyPanel.setOpen(open);
-    } else {
-      this.historyPanel.toggle();
-    }
+    const show = open ?? !this.historyPanel.isOpen();
+    if (show) this.diagramManager.collapseExpandedCanvas();
+    this.historyPanel.setOpen(show);
   }
 
   openSearch(query?: string): void {
@@ -328,17 +333,7 @@ export class PreviewShellApp {
       },
       this.options.saveCopy ?? this.bridge.saveCopy,
       (m) => this.notice(m),
-      (polarity) => {
-        // The surface already changed. Echoes from applyBackgroundMode stop at the appearance store.
-        this.appearance.update(polarity, (next) => {
-          const changed = this.currentPolarity() !== next;
-          this.shellState = { ...this.shellState, backgroundMode: next === "dark" ? "black" : "white" };
-          // Native toolbar and resize replies carry the host's own background mode.
-          if (changed && (this.bridge.session || isTauriRuntime()) && !this.editing && !this.saving)
-            void this.bridge.toggleBackgroundMode();
-          this.options.onTheme?.(this.shellState.backgroundMode);
-        });
-      },
+      (polarity) => this.applyBackgroundMode(polarity, true),
     );
   }
   async setPinned(pinned: boolean) {
@@ -587,6 +582,7 @@ export class PreviewShellApp {
       return;
     }
     this.shellState = next;
+    if (nextState.backgroundMode) this.nativeMode = nextState.backgroundMode;
     if (nextState.pinned !== undefined) {
       this.pinned = nextState.pinned;
       this.syncPinButton();
@@ -647,11 +643,36 @@ export class PreviewShellApp {
     syncWidthChromeDom(this.shellState, this.shellNode, this.widthLabelNode);
   }
 
-  private applyBackgroundMode(): void {
-    this.appearance.update(this.currentPolarity(), (next) => {
-      this.diagramManager.setPolarity(next);
+  private applyBackgroundMode(polarity = this.currentPolarity(), fromSurface = false): void {
+    this.appearance.update(polarity, (next) => {
+      if (this.currentPolarity() !== next)
+        this.shellState = { ...this.shellState, backgroundMode: next === "dark" ? "black" : "white" };
+      this.chrome.setPolarity(next);
+      if (!fromSurface) this.diagramManager.setPolarity(next);
       this.options.onTheme?.(this.shellState.backgroundMode);
+      void this.syncNativeMode();
     });
+  }
+
+  // The native command toggles, so compare each acknowledgement with the latest intent.
+  // While editing the host refuses layout commands. Editor completion retries the final mode.
+  private async syncNativeMode() {
+    if (this.syncingMode || this.destroyed || (!this.bridge.session && !isTauriRuntime())) return;
+    this.syncingMode = true;
+    try {
+      while (!this.editing && !this.saving && this.nativeMode !== this.shellState.backgroundMode) {
+        const session = this.bridge.session;
+        const reply = await this.bridge.toggleBackgroundMode().catch(() => null);
+        if (this.destroyed || session !== this.bridge.session) return;
+        if (!reply?.backgroundMode || reply.backgroundMode === this.nativeMode) {
+          if (!this.editing && !this.saving) this.notice("The window could not confirm the reading mode.");
+          return;
+        }
+        this.nativeMode = reply.backgroundMode;
+      }
+    } finally {
+      this.syncingMode = false;
+    }
   }
 
   private syncStatus(): void {
@@ -675,7 +696,7 @@ export class PreviewShellApp {
     const activeElement = document.activeElement;
     if (
       activeElement instanceof Element &&
-      activeElement.closest(".inline-editor, .reader-search-bar, .history-panel")
+      activeElement.closest(".inline-editor, .reader-search-bar, .history-panel, [data-action=diagram-expand]")
     ) {
       return;
     }
@@ -692,8 +713,11 @@ export class PreviewShellApp {
       return;
     }
     const remoteState = await this.bridge.adjustWidthTier(delta);
+    if (this.destroyed) return;
     if (remoteState) {
-      await this.applyShellState(remoteState, true);
+      // A resize may have sampled the old mode before a later drawer or toolbar change.
+      const { backgroundMode: _sample, ...layout } = remoteState;
+      await this.applyShellState(layout, true);
       return;
     }
     if (this.bridge.session || isTauriRuntime()) return;
@@ -709,21 +733,8 @@ export class PreviewShellApp {
     this.pulseWidthTransition();
   }
 
-  private async handleBackgroundToggle(): Promise<void> {
-    if (this.editing || this.saving) {
-      return;
-    }
-    const remoteState = await this.bridge.toggleBackgroundMode();
-    if (remoteState) {
-      await this.applyShellState(remoteState, false);
-      return;
-    }
-    if (this.bridge.session || isTauriRuntime()) return;
-    this.shellState = {
-      ...this.shellState,
-      backgroundMode: this.shellState.backgroundMode === "black" ? "white" : "black",
-    };
-    this.applyBackgroundMode();
+  private handleBackgroundToggle(): void {
+    this.applyBackgroundMode(this.currentPolarity() === "dark" ? "light" : "dark");
   }
 
   private scrollByDelta(delta: number): void {

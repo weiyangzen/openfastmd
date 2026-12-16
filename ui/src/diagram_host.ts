@@ -41,6 +41,7 @@ type Stage = { card: Card; generation: number; run: () => void };
 type DiagramCellChrome = Parameters<NonNullable<DiagramFenceInput["onCellChrome"]>>[0];
 const cellColors = new Set([
   "--fm-cell-bg",
+  "--fm-cell-stage-bg",
   "--fm-cell-stage-a",
   "--fm-cell-stage-b",
   "--fm-cell-stage-halo",
@@ -57,7 +58,8 @@ const cellColors = new Set([
 ]);
 function validCellToken(key: string, value: string) {
   if (typeof value !== "string") return false;
-  if (key === "--fm-cell-pattern") return /^(none|dots|grid|grain|lines|bevel)$/.test(value);
+  if (key === "--fm-cell-pattern" || key === "--fm-cell-stage-pattern")
+    return /^(none|dots|grid|grain|lines|bevel)$/.test(value);
   if (key === "--fm-cell-radius") return /^(?:[0-9]|[12][0-9])px$/.test(value);
   return cellColors.has(key) && /^[#][a-f0-9]{6}$/i.test(value);
 }
@@ -87,12 +89,13 @@ function bindCellChrome(el: HTMLElement, label: HTMLElement, lang: string, signa
   let applied: string[] = [];
   const apply = ({ badge, tokens = {}, polarity }: DiagramCellChrome) => {
     label.textContent = badge ? lang + " · " + badge : lang;
+    label.title = label.textContent;
     for (const key of applied) el.style.removeProperty(key);
     applied = Object.keys(tokens);
     for (const key of applied) el.style.setProperty(key, tokens[key]);
     if (applied.length) {
       el.dataset.cellStyled = "true";
-      el.dataset.cellPattern = tokens["--fm-cell-pattern"] ?? "none";
+      el.dataset.cellPattern = tokens["--fm-cell-stage-pattern"] ?? tokens["--fm-cell-pattern"] ?? "none";
     } else {
       delete el.dataset.cellStyled;
       delete el.dataset.cellPattern;
@@ -133,26 +136,66 @@ function button(label: string, name: string, click: () => void) {
   b.onclick = click;
   return b;
 }
-function viewControls(handle: Handle, controls: HTMLElement, card?: Pick<Card, "view">) {
+// Some framed vectors include a large empty coordinate origin. Measure the ink once
+// without the full-viewport backing rectangle, leaving plate artwork and paths alone.
+function fitVector(target: HTMLElement) {
+  const svg = target.querySelector("svg");
+  if (!svg) return;
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  if (!svg.parentElement?.matches(".fastmd-open-bw-surface") || !svg.getBBox) return;
+  const paper = svg.querySelector(':scope > rect[fill="var(--bw-background)"][stroke="none"]:not([display])');
+  const box = svg.viewBox?.baseVal;
+  if (!paper || !box?.width || !box.height || box.x || box.y ||
+      Number(paper.getAttribute("width")) !== box.width || Number(paper.getAttribute("height")) !== box.height)
+    return;
+  paper.setAttribute("display", "none");
+  try {
+    const { x, y, width, height } = svg.getBBox();
+    if (!(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= box.width && y + height <= box.height))
+      return;
+    const left = x > box.width / 4 ? Math.max(0, Math.floor(x) - 18) : 0;
+    const top = y > box.height / 4 ? Math.max(0, Math.floor(y) - 18) : 0;
+    if (left || top)
+      svg.setAttribute("viewBox", [left, top, box.width - left, box.height - top].join(" "));
+  } catch {
+    // A hidden SVG can have no layout box. Keep its original viewport.
+  } finally {
+    paper.removeAttribute("display");
+  }
+}
+function viewControls(handle: Handle, controls: HTMLElement, target: HTMLElement, card: Pick<Card, "view">) {
+  fitVector(target);
   controls.replaceChildren();
-  if (!handle.views?.length || !handle.setView) return;
-  for (const mode of handle.views) {
+  controls.removeAttribute("aria-busy");
+  const views = handle.views;
+  if (!views?.length || !handle.setView) return;
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Diagram view");
+  const rendered = target.querySelector<HTMLElement>("[data-view-mode], [data-fastmd-view]")?.dataset;
+  const active = rendered?.viewMode ?? rendered?.fastmdView ?? card.view ?? "graph";
+  card.view = views.find((v) => v === active) ?? views[0];
+  for (const mode of views) {
     const b = button(mode[0].toUpperCase() + mode.slice(1), "diagram-view", async () => {
+      if (controls.hasAttribute("aria-busy") || !controls.contains(b) || card.view === mode) return;
       const buttons = Array.from(controls.querySelectorAll("button"));
-      for (const btn of buttons) btn.disabled = true;
+      controls.setAttribute("aria-busy", "true");
+      for (const btn of buttons) btn.setAttribute("aria-disabled", "true");
       try {
         await handle.setView!(mode);
         if (!controls.contains(b)) return;
-        if (card) card.view = mode;
+        card.view = mode;
+        fitVector(target);
+        b.removeAttribute("title");
         for (const btn of buttons) btn.setAttribute("aria-pressed", String(btn === b));
       } catch {
         if (controls.contains(b)) b.title = "View unavailable. Try again.";
       } finally {
-        for (const btn of buttons) btn.disabled = false;
+        if (controls.contains(b)) controls.removeAttribute("aria-busy");
+        for (const btn of buttons) btn.removeAttribute("aria-disabled");
       }
     });
     b.dataset.viewMode = mode;
-    b.setAttribute("aria-pressed", String(mode === (card?.view ?? "graph")));
+    b.setAttribute("aria-pressed", String(mode === card.view));
     controls.append(b);
   }
 }
@@ -192,7 +235,7 @@ export class DiagramSlotManager {
     else c.controls.parentElement!.append(current);
   }
   private cacheBytes = 0;
-  private inspector?: { element: HTMLElement; handle?: Handle; abort: AbortController };
+  private inspector?: { element: HTMLElement; handle?: Handle; abort: AbortController; card?: Card };
   constructor(options: DiagramSlotManagerOptions) {
     this.options = options;
     this.surface = options.surface;
@@ -367,12 +410,31 @@ export class DiagramSlotManager {
       c.visible = r.bottom >= 0 && r.top <= h;
       c.ahead = down ? r.top >= 0 : r.bottom <= h;
       c.distance = Math.max(0, -r.bottom, r.top - h);
-      if (!c.handle && !c.running && c.body.dataset.surfaceStatus !== "error") this.pending.add(c);
+      if (c !== this.inspector?.card && !c.handle && !c.running && c.body.dataset.surfaceStatus !== "error")
+        this.pending.add(c);
     }
   }
   private park(c: Card) {
-    const height = c.body.offsetHeight;
+    // CSS height retains subpixels and excludes the reader's transient width transform.
+    const height = parseFloat(getComputedStyle(c.body).height) || c.body.offsetHeight;
     if (height >= 120) c.body.style.setProperty("--fm-cell-parked-h", height + "px");
+    const vector = c.body.firstElementChild;
+    const panes = vector?.querySelectorAll<SVGSVGElement>(
+      ":scope > .fastmd-open-bw-surface > svg, :scope > [data-view-mode] > [data-pane] > svg",
+    );
+    const ratios = Array.from(panes ?? [], (svg) => {
+      const box = svg.viewBox?.baseVal;
+      return box?.width > 0 ? box.height / box.width : 0;
+    });
+    // Reflow known plates in CSS while parked, without observers or retained surface DOM.
+    c.body.removeAttribute("data-plates");
+    if (ratios.length && ratios.length <= 2 && ratios.every((r) => Number.isFinite(r) && r > 0)) {
+      c.body.dataset.plates = String(ratios.length);
+      c.body.style.setProperty("--plate-a", String(ratios[0]));
+      c.body.style.setProperty("--plate-b", String(ratios[1] ?? 0));
+      const framed = vector?.firstElementChild?.matches(".fastmd-open-bw-surface");
+      c.body.style.setProperty("--frame-inset", framed ? "18px" : "0px");
+    }
     this.live.delete(c);
     c.abort?.abort();
     c.generation++;
@@ -385,18 +447,19 @@ export class DiagramSlotManager {
   private attach({ card: c, generation, handle, target, attachChrome }: Completion) {
     this.inFlight--;
     c.running = false;
-    if (generation !== c.generation || !c.near) {
+    if (generation !== c.generation || !c.near || c.abort?.signal.aborted) {
       handle.dispose();
       this.schedule();
       return;
     }
     c.handle = handle;
-    target.querySelector("svg")?.setAttribute("preserveAspectRatio", "xMidYMid meet");
     c.body.replaceChildren(target);
     c.body.dataset.surfaceStatus = "mounted";
     attachChrome();
     this.live.add(c);
-    viewControls(handle, c.controls, c);
+    viewControls(handle, c.controls, target, c);
+    c.controls.toggleAttribute("data-has-views", !!c.controls.childElementCount);
+    if (!this.observer) this.geometry = undefined;
     if (!c.scene && handle.scene) {
       const bytes = handle.sceneBytes ?? 0;
       if (this.options.cache) this.options.cache.put(c.ordinal, handle.scene, bytes);
@@ -585,10 +648,18 @@ export class DiagramSlotManager {
     if (!this.surface) return;
     this.collapseExpandedCanvas();
     const abort = new AbortController();
-    this.inspector = { element: overlay, abort };
+    const card = this.cards[slot.index];
+    this.inspector = { element: overlay, abort, card };
+    if (card) {
+      this.pending.remove(card);
+      if (card.handle) this.park(card);
+      else if (card.running) card.abort?.abort();
+    }
     this.options.onExpandedChange?.(true);
     const panel = document.createElement("div");
     panel.className = "diagram-expanded-panel";
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Inspect " + slot.lang + " " + (slot.index + 1));
     const header = document.createElement("div");
     header.className = "diagram-expanded-header";
     const title = document.createElement("strong");
@@ -601,13 +672,14 @@ export class DiagramSlotManager {
     const body = document.createElement("div");
     body.className = "diagram-expanded-mount";
     body.dataset.role = "diagram-expanded-mount";
+    body.tabIndex = 0;
     panel.append(header, body);
     overlay.replaceChildren(panel);
     overlay.hidden = false;
+    close.focus({ preventScroll: true });
     const { onCellChrome, attachChrome } = bindCellChrome(panel, title, slot.lang, abort.signal);
     const input = this.input(slot, abort.signal, onCellChrome);
-    const view = this.cards[slot.index]?.view;
-    if (view) input.view = view;
+    if (card?.view) input.view = card.view;
     try {
       const handle = await (this.surface.supportsInteractiveCanvas
         ? this.surface.mountExpandedCanvas(body, input)
@@ -618,7 +690,7 @@ export class DiagramSlotManager {
       }
       this.inspector.handle = handle;
       attachChrome();
-      viewControls(handle, controls, { view });
+      viewControls(handle, controls, body, card ?? {});
     } catch {
       if (!abort.signal.aborted) {
         abort.abort();
@@ -628,13 +700,18 @@ export class DiagramSlotManager {
   }
   collapseExpandedCanvas() {
     if (!this.inspector) return false;
-    const { abort, handle, element } = this.inspector;
+    const { abort, handle, element, card } = this.inspector;
     this.inspector = undefined;
     abort.abort();
+    element.querySelector(".diagram-expanded-controls")?.replaceChildren();
     handle?.dispose();
     element.hidden = true;
     element.replaceChildren();
     this.options.onExpandedChange?.(false);
+    if (this.life && card) {
+      card.el.querySelector<HTMLElement>("[data-action=diagram-expand]")?.focus({ preventScroll: true });
+      this.schedule();
+    }
     return true;
   }
   private cancelSeed() {

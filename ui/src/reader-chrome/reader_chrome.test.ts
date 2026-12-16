@@ -3,6 +3,7 @@ import type { DiagramSurfacePort, Polarity, ReaderHost } from "@fastmd/diagram-p
 import { PreviewShellApp } from "../app";
 import { ChromeStore } from "../reader_chrome";
 import { demoBootstrapPayload } from "../fixtures";
+import styles from "../styles.css?inline";
 import {
   applySearchHighlights,
   clearSearchHighlights,
@@ -51,6 +52,38 @@ describe("ZenLayout Phase 2 reader chrome", () => {
     store.dispose();
     host.syncPolarity!("dark");
     expect(sync.mock.calls).toEqual([["dark"], ["light"]]);
+  });
+
+  it("uses the validated pattern snapshot and supplies missing paper colors from the parent", () => {
+    const { shell, host, store } = bindChrome();
+    const pattern = vi.fn().mockReturnValueOnce("grid").mockReturnValue("bad");
+    host.applyTokens({ get "--fm-doc-paper-pattern"() { return pattern(); } });
+    expect(pattern).toHaveBeenCalledOnce();
+    expect(shell.dataset.paper).toBe("grid");
+    const rules = Array.from(shell.querySelector("style")!.sheet!.cssRules) as CSSStyleRule[];
+    const defaults = rules.find((r) => r.selectorText === "body:has(.shell[data-paper])")!.style;
+    expect(defaults.getPropertyValue("--fm-doc-page-bg")).toBe("var(--page-bg)");
+    expect(defaults.getPropertyValue("--fm-doc-ink")).toBe("var(--text)");
+    expect(defaults.getPropertyValue("--fm-doc-code-surface")).toBe("var(--code-bg)");
+    store.dispose();
+  });
+
+  it("targets the lazy highlighter markup and preserves focus and selection in accessibility modes", () => {
+    const sheet = document.body.appendChild(document.createElement("style"));
+    sheet.textContent = styles;
+    const rules = Array.from(sheet.sheet!.cssRules);
+    const css = (query: string) => rules.find((r) => r.cssText.includes(query))!.cssText;
+    const keyword = document.createElement("main");
+    keyword.className = "render-root";
+    keyword.innerHTML = '<pre><code class="language-ts"><span class="hljs-keyword">const</span></code></pre>';
+    const selector = (rules as CSSStyleRule[]).find((r) => r.style?.color === "var(--accent)" &&
+      keyword.querySelector("span")!.matches(r.selectorText));
+    expect(selector).toBeDefined();
+    const forced = css("forced-colors: active");
+    expect(forced).toContain("aria-pressed");
+    expect(forced).toContain("underline double");
+    expect(forced).toMatch(/outline-color:\s*highlight/i);
+    expect(css("prefers-reduced-motion")).toMatch(/html,\s*body/);
   });
 
   it("maps a paper palette to the shell, subtle workspace rules and dialogs, then restores defaults", () => {

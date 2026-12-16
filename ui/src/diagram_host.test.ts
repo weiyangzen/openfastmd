@@ -204,6 +204,10 @@ it("buffers the latest snapshot per card until attach and replaces it on live re
   expect(card.dataset.cellPolarity).toBeUndefined();
   for (const key of Object.keys(palette)) expect(card.style.getPropertyValue(key)).toBe("");
   expect(other.style.getPropertyValue("--fm-cell-bg")).toBe("#ffffff");
+  refresh({ badge: "Plate", tokens: { "--fm-cell-stage-bg": "#112233", "--fm-cell-stage-pattern": "grid" } });
+  expect(card.dataset.cellPattern).toBe("grid");
+  expect(card.style.getPropertyValue("--fm-cell-stage-bg")).toBe("#112233");
+  expect(badge.getAttribute("title")).toBe("mallard · Plate");
 });
 
 it("rejects an entire malformed contribution without crashing or partially replacing the last valid palette", async () => {
@@ -229,6 +233,8 @@ it("rejects an entire malformed contribution without crashing or partially repla
     ["--fm-cell-shadow", "var(--text)"],
     ["--fm-cell-stage-a", "#abcdeg"],
     ["--fm-cell-stage-b", ["#abcdef"]],
+    ["--fm-cell-stage-bg", "url(elsewhere)"],
+    ["--fm-cell-stage-pattern", "repeat"],
     ["--fm-cell-pill-bg", "#ffffff;display:none"],
     ["--fm-cell-border", null],
     ["--fm-cell-pattern", "Dots"],
@@ -323,6 +329,99 @@ it("drops cancelled buffered updates and clears a mounted card when the manager 
   expect(card.dataset.cellStyled).toBeUndefined();
   expect(card.style.getPropertyValue("--fm-cell-bg")).toBe("");
   expect(card.querySelector(".diagram-lang-badge")!.textContent).toBe("mallard");
+});
+
+it.each([
+  [385, "475 367 225 461"],
+  [19.4, "475 0 225 828"],
+  [null, "0 0 700 828"],
+])("only trims large, measurable frame margins at y=%s", async (y, expected) => {
+  const t = setup(1);
+  const bounds = vi.fn(() => {
+    if (y === null) throw Error("hidden");
+    return { x: 493, y, width: 184, height: 403 };
+  });
+  t.surface.mountInline = async (el) => {
+    el.innerHTML = '<div class="fastmd-open-bw-surface"><svg viewBox="0 0 700 828">' +
+      '<rect width="700" height="828" fill="var(--bw-background)" stroke="none"/></svg></div>';
+    Object.assign(el.querySelector("svg")!, { getBBox: bounds });
+    return { diagnostics: [], dispose() {} };
+  };
+  t.show([0]);
+  await t.frame();
+  expect(bounds).toHaveBeenCalledOnce();
+  expect(t.root.querySelector("rect")!.hasAttribute("display")).toBe(false);
+  expect(t.root.querySelector("svg")!.getAttribute("viewBox")).toBe(expected);
+});
+
+it("reserves subpixel height and both plate ratios through parking and remount", async () => {
+  const t = setup(1);
+  t.surface.mountInline = async (el) => {
+    el.innerHTML = '<div data-view-mode="split"><div data-pane="graph"><svg viewBox="0 0 400 200"></svg></div>' +
+      '<div data-pane="matrix"><svg viewBox="0 0 200 300"></svg></div></div>';
+    return { diagnostics: [], views: ["graph", "split"], setView() {}, dispose() {} };
+  };
+  t.show([0]);
+  await t.frame();
+  const body = t.root.querySelector<HTMLElement>(".diagram-mount-target")!;
+  const controls = t.root.querySelector('[role="group"]')!;
+  expect(controls.querySelector('[aria-pressed="true"]')?.textContent).toBe("Split");
+  body.style.height = "317.625px";
+  t.show([0], false);
+  await t.frame();
+  await t.frame();
+  expect(body.style.getPropertyValue("--fm-cell-parked-h")).toBe("317.625px");
+  expect(body.dataset.plates).toBe("2");
+  expect(body.style.getPropertyValue("--plate-a")).toBe("0.5");
+  expect(body.style.getPropertyValue("--plate-b")).toBe("1.5");
+  expect(controls.childElementCount).toBe(0);
+  expect(controls.hasAttribute("data-has-views")).toBe(true);
+  t.show([0]);
+  await t.frame();
+  expect(body.dataset.surfaceStatus).toBe("mounted");
+  expect(controls.querySelector('[aria-pressed="true"]')?.textContent).toBe("Split");
+});
+
+it("transfers one live view to the inspector and returns the committed mode and focus to the card", async () => {
+  const t = setup(1);
+  const dispose = vi.fn();
+  const pending = Promise.withResolvers<void>();
+  const setView = vi.fn().mockRejectedValueOnce(Error()).mockReturnValueOnce(pending.promise);
+  const modes: Array<string | undefined> = [];
+  t.surface.mountInline = async (_el, input) => {
+    modes.push(input.view);
+    return { diagnostics: [], views: ["matrix", "split"], setView, dispose };
+  };
+  t.show([0]);
+  await t.frame();
+  const inspect = t.root.querySelector<HTMLButtonElement>("[data-action=diagram-expand]")!;
+  inspect.click();
+  await t.frame();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(t.root.querySelector("[data-surface-status=parked]")).toBeTruthy();
+  const group = t.overlay.querySelector('[aria-label="Diagram view"]')!;
+  const split = group.querySelector<HTMLButtonElement>("[data-view-mode=split]")!;
+  split.focus();
+  split.click();
+  await t.frame();
+  expect(split.title).toContain("Try again");
+  expect(split.getAttribute("aria-pressed")).toBe("false");
+  split.click();
+  split.click();
+  expect(setView).toHaveBeenCalledTimes(2);
+  expect(group.getAttribute("aria-busy")).toBe("true");
+  expect(document.activeElement).toBe(split);
+  pending.resolve();
+  await t.frame();
+  expect(split.title).toBe("");
+  expect(split.getAttribute("aria-pressed")).toBe("true");
+  expect(group.hasAttribute("aria-busy")).toBe(false);
+  expect(manager.collapseExpandedCanvas()).toBe(true);
+  await t.frame();
+  expect(document.activeElement).toBe(inspect);
+  expect(modes).toEqual([undefined, "matrix", "split"]);
+  expect(dispose).toHaveBeenCalledTimes(2);
+  expect(t.root.querySelector('[aria-pressed="true"]')?.textContent).toBe("Split");
 });
 
 it("retains only the latest contribution while a completed mount waits for frame credit", async () => {

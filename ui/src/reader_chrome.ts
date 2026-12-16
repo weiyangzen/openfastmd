@@ -21,6 +21,7 @@ export class ChromeStore {
   private more: HTMLDetailsElement;
   readonly actions: HTMLElement;
   private toolbar: HTMLElement;
+  private theme: HTMLButtonElement;
   private media?: MediaQueryList;
   private abort = new AbortController();
   private cleanup?: () => void;
@@ -38,7 +39,8 @@ export class ChromeStore {
     const find = row.querySelector("[data-action=search-toggle]")!;
     const pin = row.querySelector("[data-action=pin-toggle]");
     const width = row.querySelector("[data-group=width]");
-    const theme = row.querySelector("[data-action=theme-toggle]")!;
+    const theme = (this.theme = row.querySelector<HTMLButtonElement>("[data-action=theme-toggle]")!);
+    theme.setAttribute("aria-label", "Theme (dark mode)");
     const history = row.querySelector("[data-action=history-toggle]")!;
     this.media = window.matchMedia?.(
       surface === "desktop" ? "(max-width: 630px)" : "(max-width: 767px), (pointer: coarse)",
@@ -75,7 +77,10 @@ export class ChromeStore {
     this.actions.addEventListener(
       "click",
       (e) => {
-        if ((e.target as Element)?.closest("button")) this.more.open = false;
+        if ((e.target as Element)?.closest("button")) {
+          this.more.open = false;
+          if (this.actions.contains(document.activeElement)) this.more.querySelector("summary")?.focus();
+        }
       },
       { signal: this.abort.signal },
     );
@@ -83,6 +88,10 @@ export class ChromeStore {
   }
   refresh() {
     this.more.hidden = !this.actions.children.length;
+  }
+  setPolarity(polarity: Polarity) {
+    this.theme.setAttribute("aria-pressed", String(polarity === "dark"));
+    this.theme.title = polarity === "dark" ? "Switch to light mode" : "Switch to dark mode";
   }
   setDirections(back: boolean, forward: boolean, busy = false) {
     if (this.previous) this.previous.disabled = busy || !back;
@@ -210,6 +219,19 @@ export class ChromeStore {
         if (!stylesheet) {
           stylesheet = document.createElement("style");
           stylesheet.textContent = `
+            /* Resolve defaults on the parent before the shell and dialogs remap the palette. */
+            body:has(.shell[data-paper]) {
+              --fm-doc-page-bg: var(--page-bg);
+              --fm-doc-ink: var(--text);
+              --fm-doc-muted: var(--muted);
+              --fm-doc-link-ink: var(--accent);
+              --fm-doc-code-surface: var(--code-bg);
+              --fm-doc-table-header: var(--code-bg);
+              --fm-doc-quote-border: var(--quote);
+              --fm-doc-mono-font: var(--font-code);
+              --fm-doc-prose-font: var(--font-body);
+              --fm-doc-heading-font: var(--font-ui);
+            }
             .shell[data-paper], body:has(.shell[data-paper]) > dialog {
               --page-bg: var(--fm-doc-page-bg);
               --surface: color-mix(in srgb, var(--fm-doc-page-bg) 90%, var(--fm-doc-code-surface) 10%);
@@ -232,14 +254,13 @@ export class ChromeStore {
               --font-code:var(--fm-doc-mono-font);
             }
             .shell[data-paper] .render-root :is(h1,h2,h3,h4,h5,h6) {
-              font-family:var(--fm-doc-heading-font);color:var(--fm-doc-heading-ink)
+              font-family:var(--fm-doc-heading-font);color:var(--fm-doc-heading-ink,var(--text))
             }
             .shell[data-paper] .render-root blockquote {border-inline-start:3px solid var(--fm-doc-quote-border)}
             .shell[data-paper] .render-root th {background:var(--fm-doc-table-header)}
             .shell[data-paper] .render-root .katex .tag {color:var(--fm-doc-katex-accent)}
             .shell[data-paper] .render-root a {color:var(--fm-doc-link-ink);text-decoration:underline}
-            .shell[data-paper] .render-root ::selection {background:var(--fm-doc-selection);color:var(--fm-doc-ink)}
-            .shell[data-paper] .render-root :focus-visible {outline:2px solid var(--fm-doc-focus)}
+            .shell[data-paper] .render-root ::selection {background:var(--fm-doc-selection,var(--accent-soft));color:var(--text)}
             @media screen and (forced-colors:none){
               .shell[data-paper] .shell-workspace {
                 --paper-ink: color-mix(in srgb, var(--fm-doc-muted) 24%, transparent);
@@ -268,7 +289,7 @@ export class ChromeStore {
           dialogTokens?.setProperty(k, v);
           this.applied.push(k);
         }
-        shell.dataset.paper = values["--fm-doc-paper-pattern"] ?? "none";
+        shell.dataset.paper = shell.style.getPropertyValue("--fm-doc-paper-pattern") || "none";
       },
       saveCopy: (file, revision, signal) => {
         if (controller.signal.aborted || signal.aborted || snapshot().revision !== revision)

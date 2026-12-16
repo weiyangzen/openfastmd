@@ -293,11 +293,16 @@ describe("FastMD single preview shell", () => {
 
     const expandBtn = document.querySelector<HTMLButtonElement>('[data-action="diagram-expand"]');
     expect(expandBtn).not.toBeNull();
+    instance.toggleHistory(true);
+    expect(document.querySelector<HTMLElement>(".history-panel")!.hidden).toBe(false);
     expandBtn?.click();
     await flush();
 
     const overlay = document.querySelector<HTMLElement>('[data-role="diagram-expanded-overlay"]');
     expect(overlay?.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>(".history-panel")!.hidden).toBe(true);
+    expect(document.querySelector("main")!.inert).toBe(true);
+    expect(document.activeElement).toBe(overlay!.querySelector("[data-action=diagram-collapse]"));
     expect(recorder.expandedMounts.length).toBe(1);
 
     // Inspector arrow keys must stay inside the inspector.
@@ -327,6 +332,8 @@ describe("FastMD single preview shell", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await flush();
     expect(overlay?.hidden).toBe(true);
+    expect(document.querySelector("main")!.inert).toBe(false);
+    expect(document.activeElement).toBe(expandBtn);
     expect(closeReasons).toEqual([]);
 
     // Layer 1: Enter inline edit on heading, Esc exits edit without requesting preview close.
@@ -614,6 +621,8 @@ describe("FastMD single preview shell", () => {
     const check = (mode: "black" | "white") => {
       expect(instance.state.backgroundMode).toBe(mode);
       expect(document.body.dataset.backgroundMode).toBe(mode);
+      expect(toggle.getAttribute("aria-pressed")).toBe(String(mode === "black"));
+      expect(toggle.title).toContain(mode === "black" ? "light" : "dark");
       expect(host.snapshot().polarity).toBe(mode === "black" ? "dark" : "light");
       expect(onTheme).toHaveBeenLastCalledWith(mode);
     };
@@ -634,6 +643,82 @@ describe("FastMD single preview shell", () => {
     instance.setSurfacePort(null);
     host.syncPolarity!("dark");
     check("white");
+  });
+
+  it("applies a compact toolbar change in the same turn and leaves a later skin selection intact", async () => {
+    const { surface, polarities } = createStubSurface();
+    let host!: ReaderHost;
+    const hostCapabilities = { ...demoBootstrapPayload.hostCapabilities, windowDragSupported: true };
+    const instance = createApp({ ...demoBootstrapPayload, hostCapabilities }, {
+      surface,
+      hostSurface: "mobile",
+      bindReader: (_, reader) => {
+        host = reader;
+        return () => {};
+      },
+    });
+    const menu = document.querySelector("details")!;
+    const drag = vi.spyOn(instance.getBridge(), "startPreviewWindowDrag");
+    menu.querySelector("summary")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    expect(drag).not.toHaveBeenCalled();
+    menu.open = true;
+    const button = menu.querySelector<HTMLButtonElement>("[data-action=theme-toggle]")!;
+    button.focus();
+    button.click();
+    expect(document.activeElement).toBe(menu.querySelector("summary"));
+    expect(menu.open).toBe(false);
+    expect(host.snapshot().polarity).toBe("dark");
+    host.syncPolarity!("dark");
+    await flush();
+    expect(instance.state.backgroundMode).toBe("black");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(polarities).toEqual(["light", "dark"]);
+  });
+
+  it("serializes native toggles across delayed replies, resizes and inline editing", async () => {
+    const { surface, polarities } = createStubSurface();
+    let host!: ReaderHost;
+    const instance = createApp(demoBootstrapPayload, {
+      surface,
+      bindReader: (_, reader) => {
+        host = reader;
+        return () => {};
+      },
+    });
+    await flush();
+    const bridge = instance.getBridge();
+    bridge.configure({
+      shellVersion: 2, sessionId: crypto.randomUUID(), seq: 0, revision: 1, launchKind: "picker",
+      capabilities: { canOpenNested: true, canPin: true, canResize: true },
+    });
+    const pending = Promise.withResolvers<{ backgroundMode: "black" }>();
+    const toggle = vi.spyOn(bridge, "toggleBackgroundMode").mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ backgroundMode: "white" }).mockResolvedValue({ backgroundMode: "black" });
+    vi.spyOn(bridge, "adjustWidthTier").mockResolvedValue({ backgroundMode: "white", selectedWidthTierIndex: 1 });
+    const theme = document.querySelector<HTMLButtonElement>("[data-action=theme-toggle]")!;
+    document.querySelector<HTMLButtonElement>("[data-action=width-next]")!.click();
+    theme.click();
+    await flush();
+    expect(instance.state.selectedWidthTierIndex).toBe(1);
+    expect(instance.state.backgroundMode).toBe("black");
+    host.syncPolarity!("light");
+    expect(toggle).toHaveBeenCalledOnce();
+    pending.resolve({ backgroundMode: "black" });
+    await flush();
+    expect(toggle).toHaveBeenCalledTimes(2);
+    expect(instance.state.backgroundMode).toBe("white");
+    document.querySelector(".md-block")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await flush();
+    const editor = document.querySelector("textarea")!;
+    editor.value = "draft";
+    theme.click();
+    expect(document.body.dataset.backgroundMode).toBe("black");
+    expect(document.querySelector("textarea")!.value).toBe("draft");
+    expect(toggle).toHaveBeenCalledTimes(2);
+    document.querySelector<HTMLButtonElement>("#inline-editor-cancel")!.click();
+    await flush();
+    expect(toggle).toHaveBeenCalledTimes(3);
+    expect(polarities).toEqual(["light", "dark", "dark"]);
   });
 
   it("tracks skin selections when a reader binding contributes only document tokens", () => {
