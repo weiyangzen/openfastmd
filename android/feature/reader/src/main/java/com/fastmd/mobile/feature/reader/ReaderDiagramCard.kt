@@ -1,6 +1,7 @@
 package com.fastmd.mobile.feature.reader
 
 import android.webkit.WebView
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ import com.fastmd.mobile.core.render.DiagramOfflineShellPolicy
 import com.fastmd.mobile.core.render.DiagramWebViewBridgeObject
 import com.fastmd.mobile.core.render.DiagramWebViewClient
 import com.fastmd.mobile.core.render.DiagramWebViewConfigurator
+import com.fastmd.mobile.core.render.MarkdownBlockId
 import com.fastmd.mobile.core.render.MarkdownRenderBlock
 import com.fastmd.mobile.core.theme.LocalFastMdSemanticColors
 
@@ -43,6 +47,8 @@ internal fun DiagramBlockCard(
     block: MarkdownRenderBlock,
     fontTier: FontTier,
     searchHighlight: SearchHighlightSpec?,
+    isEditable: Boolean = false,
+    onEditBlock: ((MarkdownBlockId) -> Unit)? = null,
 ) {
     val clipboardManager = LocalClipboardManager.current
     val semanticColors = LocalFastMdSemanticColors.current
@@ -55,11 +61,23 @@ internal fun DiagramBlockCard(
     }
 
     val titlePrefix = if (language == "mallard") "Mallard diagram" else "Mermaid diagram"
-    val titleSuffix = if (split.hasMallardMetadata) " · mallard metadata · Read-only" else " · Read-only"
+    val titleSuffix = when {
+        isEditable && split.hasMallardMetadata -> " · Double-tap to edit"
+        isEditable -> " · Double-tap to edit"
+        split.hasMallardMetadata -> " · Read-only"
+        else -> " · Read-only"
+    }
     val label = "$titlePrefix$titleSuffix"
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("reader-diagram-card-${block.id.value}")
+            .pointerInput(block.id, isEditable, onEditBlock) {
+                if (isEditable && onEditBlock != null) {
+                    detectTapGestures(onDoubleTap = { onEditBlock(block.id) })
+                }
+            },
         tonalElevation = 2.dp,
         shape = MaterialTheme.shapes.small,
         color = semanticColors.codeBackground,
@@ -79,6 +97,14 @@ internal fun DiagramBlockCard(
             ) {
                 OutlinedButton(onClick = { showPreview = !showPreview }) {
                     Text(text = if (showPreview) "Source" else "Preview")
+                }
+                if (isEditable && onEditBlock != null) {
+                    OutlinedButton(
+                        modifier = Modifier.testTag("reader-diagram-edit-${block.id.value}"),
+                        onClick = { onEditBlock(block.id) },
+                    ) {
+                        Text(text = "Edit")
+                    }
                 }
                 OutlinedButton(
                     onClick = {

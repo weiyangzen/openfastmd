@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fastmd.mobile.core.markdown.MarkdownInlineParser
 import com.fastmd.mobile.core.reader.FontTier
+import com.fastmd.mobile.core.render.MarkdownBlockId
 import com.fastmd.mobile.core.render.MarkdownBlockKind
 import com.fastmd.mobile.core.render.MarkdownInlineSpan
 import com.fastmd.mobile.core.render.MarkdownRenderBlock
@@ -55,6 +56,8 @@ internal fun MarkdownBlockPreview(
     fontTier: FontTier,
     searchHighlight: SearchHighlightSpec?,
     onLinkActivated: (String) -> Unit = {},
+    isEditable: Boolean = false,
+    onEditBlock: ((MarkdownBlockId) -> Unit)? = null,
 ) {
     when (block.kind) {
         MarkdownBlockKind.Heading -> {
@@ -79,7 +82,13 @@ internal fun MarkdownBlockPreview(
         MarkdownBlockKind.TaskList,
         -> ListBlock(block, fontTier, searchHighlight, onLinkActivated)
         MarkdownBlockKind.Table -> TableBlock(block, fontTier, searchHighlight, onLinkActivated)
-        MarkdownBlockKind.Mermaid -> DiagramBlockCard(block, fontTier, searchHighlight)
+        MarkdownBlockKind.Mermaid -> DiagramBlockCard(
+            block = block,
+            fontTier = fontTier,
+            searchHighlight = searchHighlight,
+            isEditable = isEditable,
+            onEditBlock = onEditBlock,
+        )
         MarkdownBlockKind.CodeFence,
         MarkdownBlockKind.MathBlock,
         -> CodeLikeBlock(block, fontTier, searchHighlight)

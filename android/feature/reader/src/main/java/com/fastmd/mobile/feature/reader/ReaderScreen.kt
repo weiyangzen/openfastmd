@@ -357,6 +357,8 @@ private fun ReadyReader(
                         fontTier = fontTier,
                         searchHighlight = activeSearch?.toHighlightSpec(blockSearchOffsets[block.id] ?: 0),
                         onLinkActivated = onLinkActivated,
+                        isEditable = !isReadOnly && state.document.isWritable,
+                        onEditBlock = onEditBlock,
                     )
                     if (!isReadOnly && state.document.isWritable) {
                         OutlinedButton(onClick = { onEditBlock(block.id) }) {

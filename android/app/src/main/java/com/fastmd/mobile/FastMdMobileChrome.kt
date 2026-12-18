@@ -1,5 +1,6 @@
 package com.fastmd.mobile
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -15,6 +17,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -29,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -359,26 +365,45 @@ private fun MobileReaderTopBar(
             }
         },
         actions = {
+            val iconColor = MaterialTheme.colorScheme.onSurface
             if (destination == MobileAppDestination.Reader && canSearch) {
-                TextButton(
+                IconButton(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .size(48.dp)
                         .testTag("reader-action-find")
                         .semantics { contentDescription = "Find in document" },
                     onClick = onToggleSearch,
                 ) {
-                    Text(text = "Find")
+                    Canvas(modifier = Modifier.size(18.dp)) {
+                        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                        val r = size.minDimension * 0.34f
+                        val c = Offset(size.width * 0.42f, size.height * 0.42f)
+                        drawCircle(color = iconColor, radius = r, center = c, style = stroke)
+                        drawLine(
+                            color = iconColor,
+                            start = Offset(c.x + r * 0.72f, c.y + r * 0.72f),
+                            end = Offset(size.width * 0.88f, size.height * 0.88f),
+                            strokeWidth = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
                 }
             }
             Box {
-                TextButton(
+                IconButton(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .size(48.dp)
                         .testTag("reader-action-more")
                         .semantics { contentDescription = "More actions" },
                     onClick = { moreExpanded = true },
                 ) {
-                    Text(text = "More")
+                    Canvas(modifier = Modifier.size(18.dp)) {
+                        val r = 1.6.dp.toPx()
+                        val cy = size.height * 0.5f
+                        drawCircle(color = iconColor, radius = r, center = Offset(size.width * 0.2f, cy))
+                        drawCircle(color = iconColor, radius = r, center = Offset(size.width * 0.5f, cy))
+                        drawCircle(color = iconColor, radius = r, center = Offset(size.width * 0.8f, cy))
+                    }
                 }
                 DropdownMenu(
                     expanded = moreExpanded,
