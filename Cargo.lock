@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-contracts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "fastmd-render",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-desktop-tauri"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "fastmd-core",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "serde",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-platform-linux-nautilus"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "fastmd-core",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-platform-windows"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "fastmd-core",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "fastmd-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fastmd-contracts",
  "serde",
