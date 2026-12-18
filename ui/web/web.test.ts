@@ -153,7 +153,8 @@ describe("FastMD standalone web host", () => {
 
       // Recent ledger stays session-only and updates toggle count.
       const recentToggle = container.querySelector<HTMLButtonElement>('[data-action="history-toggle"]')!;
-      expect(recentToggle.textContent).toBe("History");
+      expect(recentToggle.getAttribute("aria-label")).toBe("Local history");
+      expect(recentToggle.querySelector("svg.chrome-icon")).not.toBeNull();
       recentToggle.click();
       expect(container.querySelector<HTMLElement>('[data-role="history-panel"]')?.hidden).toBe(false);
       expect(container.querySelector('[data-role="history-list"]')?.textContent).toContain("guide.md");

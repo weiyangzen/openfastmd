@@ -1,6 +1,29 @@
-import type { DiagramSurfacePort, Polarity, ReaderHost, ReadSnapshot } from "@fastmd/diagram-port";
+import type {
+  DiagramSurfacePort,
+  Polarity,
+  ReaderActionSpec,
+  ReaderHost,
+  ReadSnapshot,
+  RuntimeEntitlementStatus,
+} from "@fastmd/diagram-port";
 import type { ShellMountOptions } from "./types";
 import type { HostSurface } from "./reader-chrome/toolbar";
+
+const SAFE_ICON_SVG = /^(?:<(?:path|circle|rect|line|polyline|polygon)\b[^>]*\/?>\s*)+$/i;
+function isSafeIconMarkup(svg?: string): svg is string {
+  return Boolean(svg && svg.length <= 512 && SAFE_ICON_SVG.test(svg) && !/\son\w+|javascript:|https?:/i.test(svg));
+}
+
+export interface ChromeBindServices {
+  overlayHost?: () => HTMLElement | null;
+  renderRoot?: () => HTMLElement | null;
+  readAppData?: (key: string) => Promise<string | null>;
+  writeAppData?: (key: string, value: string | null) => Promise<boolean>;
+  entitlement?: () => Promise<RuntimeEntitlementStatus>;
+  requestPurchase?: ReaderHost["requestPurchase"];
+  restorePurchases?: ReaderHost["restorePurchases"];
+  exportPdf?: ReaderHost["exportPdf"];
+}
 
 const tokens = new Set(
   "page-bg paper-pattern ink muted prose-font heading-font mono-font heading-ink quote-border code-surface table-header katex-accent link-ink selection focus".split(
@@ -29,13 +52,18 @@ export class ChromeStore {
   private drawer?: HTMLDialogElement;
   private previous?: HTMLButtonElement;
   private next?: HTMLButtonElement;
+  private renderListeners = new Set<(snapshot: ReadSnapshot) => void>();
+  private toolbarActions: HTMLButtonElement[] = [];
+  private surface: HostSurface;
+  private row: Element;
   constructor(toolbar: HTMLElement, surface: HostSurface) {
+    this.surface = surface;
     this.toolbar = toolbar;
     this.more = toolbar.querySelector("details")!;
     this.actions = this.more.querySelector(".reader-actions")!;
     this.previous = toolbar.querySelector("[data-action=back]") ?? undefined;
     this.next = toolbar.querySelector("[data-action=forward]") ?? undefined;
-    const row = toolbar.querySelector(".toolbar-actions")!;
+    const row = (this.row = toolbar.querySelector(".toolbar-actions")!);
     const find = row.querySelector("[data-action=search-toggle]")!;
     const pin = row.querySelector("[data-action=pin-toggle]");
     const width = row.querySelector("[data-group=width]");
@@ -47,17 +75,14 @@ export class ChromeStore {
     );
     const layout = () => {
       const compact = surface === "mobile" || this.media?.matches;
-      if (surface === "web") {
-        this.previous!.textContent = compact ? "←" : "Back";
-        this.next!.textContent = compact ? "→" : "Forward";
-      }
       if (compact) {
-        this.actions.prepend(theme, history);
+        this.actions.prepend(theme, history, ...this.toolbarActions);
         if (width) this.actions.prepend(width);
       } else {
         if (width) row.insertBefore(width, find);
         row.insertBefore(theme, find);
         row.insertBefore(history, pin ?? this.more);
+        for (const extra of this.toolbarActions) row.insertBefore(extra, this.more);
       }
       this.refresh();
     };
@@ -106,6 +131,13 @@ export class ChromeStore {
     this.more.open = false;
     return true;
   }
+  notifyRendered(snapshot: ReadSnapshot) {
+    for (const listener of this.renderListeners) {
+      try {
+        listener(snapshot);
+      } catch {}
+    }
+  }
   bind(
     surface: DiagramSurfacePort | null,
     binder: ShellMountOptions["bindReader"],
@@ -113,6 +145,7 @@ export class ChromeStore {
     save: ReaderHost["saveCopy"],
     notice: (message: string) => void,
     onSyncPolarity?: (polarity: Polarity) => void,
+    services: ChromeBindServices = {},
   ) {
     this.cleanup?.();
     this.cleanup = undefined;
@@ -137,13 +170,40 @@ export class ChromeStore {
     const unbind = binder(surface, {
       snapshot,
       syncPolarity,
-      register: (action) => {
+      overlayHost: services.overlayHost,
+      renderRoot: services.renderRoot,
+      readAppData: services.readAppData,
+      writeAppData: services.writeAppData,
+      entitlement: services.entitlement,
+      requestPurchase: services.requestPurchase,
+      restorePurchases: services.restorePurchases,
+      exportPdf: services.exportPdf,
+      onDocumentRendered: (listener) => {
+        if (controller.signal.aborted) return () => {};
+        this.renderListeners.add(listener);
+        const off = () => {
+          this.renderListeners.delete(listener);
+          disposals.delete(off);
+        };
+        disposals.add(off);
+        return off;
+      },
+      register: (action: ReaderActionSpec) => {
         if (controller.signal.aborted || !action.id || !action.label || ids.has(action.id))
           throw Error("Invalid action");
         ids.add(action.id);
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = action.label;
+        button.dataset.readerAction = action.id;
+        button.setAttribute("aria-label", action.label);
+        button.title = action.label;
+        const asToolbarIcon = action.placement === "toolbar" && isSafeIconMarkup(action.icon);
+        if (asToolbarIcon) {
+          button.className = "chrome-action-btn chrome-icon-btn";
+          button.innerHTML = `<svg class="chrome-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${action.icon}</svg>`;
+        } else {
+          button.textContent = action.label;
+        }
         button.onclick = async () => {
           button.disabled = true;
           try {
@@ -156,10 +216,19 @@ export class ChromeStore {
             button.disabled = false;
           }
         };
-        this.actions.append(button);
+        if (asToolbarIcon) {
+          this.toolbarActions.push(button);
+          const compact = this.surface === "mobile" || this.media?.matches;
+          if (compact) this.actions.append(button);
+          else this.row.insertBefore(button, this.more);
+        } else {
+          this.actions.append(button);
+        }
         this.refresh();
         const off = () => {
           ids.delete(action.id);
+          const idx = this.toolbarActions.indexOf(button);
+          if (idx >= 0) this.toolbarActions.splice(idx, 1);
           button.remove();
           disposals.delete(off);
           this.refresh();

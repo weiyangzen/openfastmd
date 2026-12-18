@@ -53,6 +53,7 @@ export class PreviewShellApp {
   private renderStageHost!: HTMLElement;
   private readerStateNode!: HTMLElement;
   private renderRoot!: HTMLElement;
+  private overlayHostNode!: HTMLElement;
   private expandedOverlayNode!: HTMLElement;
   private documentTitleNode!: HTMLElement;
   private widthLabelNode!: HTMLElement;
@@ -97,9 +98,22 @@ export class PreviewShellApp {
       return;
     }
     if (
-      this.hostCapabilities.platformId === "ios" ||
-      target.closest(".diagram-card, .diagram-expanded-overlay, button, a")
+      target.closest(
+        ".diagram-expanded-overlay, .diagram-card-bar, .reader-overlay-host, button, a, input, textarea, select",
+      )
     ) {
+      return;
+    }
+    const diagramSlot = target.closest<HTMLElement>(".diagram-slot[data-diagram-index]");
+    if (diagramSlot) {
+      const idx = Number.parseInt(diagramSlot.dataset.diagramIndex || "", 10);
+      const slot = this.lastSlots.find((s) => s.index === idx);
+      if (slot) {
+        void this.editor.editDiagramSlot(slot);
+        return;
+      }
+    }
+    if (this.hostCapabilities.platformId === "ios") {
       return;
     }
     const blockNode = target.closest(".md-block");
@@ -314,26 +328,74 @@ export class PreviewShellApp {
     this.diagramManager.setReadOnly(!value);
     this.syncCapabilitySummary();
   }
+  private currentSnapshot() {
+    return Object.freeze({
+      documentKey: this.shellState.documentId ?? "",
+      revision: this.bridge.session?.revision ?? this.docs.epoch,
+      displayName: this.shellState.documentTitle,
+      markdown: this.shellState.markdown,
+      polarity: this.currentPolarity(),
+      fences: Object.freeze(
+        this.lastSlots.map(({ index, lang, source }) => Object.freeze({ index, lang, source })),
+      ),
+    });
+  }
   private bindActions(surface: DiagramSurfacePort | null) {
     this.chrome.bind(
       surface,
       this.options.bindReader,
       () => {
         if (this.dirty || this.docs.transitioning) throw Error("Finish editing first.");
-        return Object.freeze({
-          documentKey: this.shellState.documentId ?? "",
-          revision: this.bridge.session?.revision ?? this.docs.epoch,
-          displayName: this.shellState.documentTitle,
-          markdown: this.shellState.markdown,
-          polarity: this.currentPolarity(),
-          fences: Object.freeze(
-            this.lastSlots.map(({ index, lang, source }) => Object.freeze({ index, lang, source })),
-          ),
-        });
+        return this.currentSnapshot();
       },
       this.options.saveCopy ?? this.bridge.saveCopy,
       (m) => this.notice(m),
       (polarity) => this.applyBackgroundMode(polarity, true),
+      {
+        overlayHost: () => this.overlayHostNode,
+        renderRoot: () => this.renderRoot,
+        readAppData: async (key) => {
+          const res = await this.bridge.appData({ op: "get", key }).catch(() => null);
+          if (res?.found && typeof res.value === "string") return res.value;
+          try {
+            return window.localStorage?.getItem(`fastmd.appdata.${key}`) ?? null;
+          } catch {
+            return null;
+          }
+        },
+        writeAppData: async (key, value) => {
+          const res = await this.bridge
+            .appData(value === null ? { op: "delete", key } : { op: "put", key, value })
+            .catch(() => null);
+          try {
+            if (value === null) window.localStorage?.removeItem(`fastmd.appdata.${key}`);
+            else window.localStorage?.setItem(`fastmd.appdata.${key}`, value);
+          } catch {}
+          return res ? res.ok : true;
+        },
+        entitlement: async () => {
+          const native = await this.bridge.getEntitlement().catch(() => null);
+          if (native) return native;
+          return { tier: "pro", source: "dev" };
+        },
+        requestPurchase: async (productId) => {
+          const next = await this.bridge.purchaseProduct(productId).catch(() => null);
+          return next ? { ok: true, value: next } : { ok: false, code: "unavailable" };
+        },
+        restorePurchases: async () => {
+          const next = await this.bridge.restorePurchases().catch(() => null);
+          return next ? { ok: true, value: next } : { ok: false, code: "unavailable" };
+        },
+        exportPdf: async (html, suggestedName) => {
+          const ok = await this.bridge.exportPdf(html, suggestedName).catch(() => false);
+          if (ok) return { ok: true, value: undefined };
+          if (typeof window !== "undefined" && typeof window.print === "function") {
+            window.print();
+            return { ok: true, value: undefined };
+          }
+          return { ok: false, code: "unavailable" };
+        },
+      },
     );
   }
   async setPinned(pinned: boolean) {
@@ -430,6 +492,7 @@ export class PreviewShellApp {
     this.renderStageHost = this.container.querySelector('[data-role="render-stage-host"]') as HTMLElement;
     this.readerStateNode = this.container.querySelector('[data-role="reader-state"]') as HTMLElement;
     this.renderRoot = this.container.querySelector('[data-role="render-root"]') as HTMLElement;
+    this.overlayHostNode = this.container.querySelector('[data-role="reader-overlay-host"]') as HTMLElement;
     this.expandedOverlayNode = this.container.querySelector('[data-role="diagram-expanded-overlay"]') as HTMLElement;
     this.documentTitleNode = this.container.querySelector('[data-role="doc-title"]') as HTMLElement;
     this.widthLabelNode = this.container.querySelector('[data-role="width-label"]') as HTMLElement;
@@ -629,6 +692,7 @@ export class PreviewShellApp {
       this.diagramManager.setReadOnly(!this.hostCapabilities.canPersistPreviewEdits);
       this.diagramManager.syncSlots(this.renderRoot, this.lastSlots, this.expandedOverlayNode);
       this.searchBar.refresh();
+      this.chrome.notifyRendered(this.currentSnapshot());
       void highlightCode(this.renderRoot, () => this.docs.epoch === epoch && !this.searchBar.isOpen());
     } finally {
       clearOffscreenRenderStages(this.renderStageHost);

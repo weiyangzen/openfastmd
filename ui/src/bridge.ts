@@ -9,6 +9,7 @@ import type {
   DocumentOpened,
   Fingerprint,
   RecentLedger,
+  RuntimeEntitlementStatus,
   SaveResult,
 } from "@fastmd/diagram-port";
 import {
@@ -61,6 +62,10 @@ export interface ShellBridge extends ShellHost {
   toggleBackgroundMode(): Promise<Partial<ShellState> | null>;
   requestPreviewClose(reason: CloseReason): Promise<void>;
   startPreviewWindowDrag(): Promise<void>;
+  getEntitlement(): Promise<RuntimeEntitlementStatus | null>;
+  purchaseProduct(productId: string): Promise<RuntimeEntitlementStatus | null>;
+  restorePurchases(): Promise<RuntimeEntitlementStatus | null>;
+  exportPdf(html: string, suggestedName: string): Promise<boolean>;
   dispose(): void;
 }
 
@@ -346,6 +351,19 @@ export function createShellBridge(options: ShellBridgeOptions = {}): ShellBridge
     },
     async startPreviewWindowDrag(): Promise<void> {
       await safeTauriInvoke("start_preview_window_drag");
+    },
+    async getEntitlement(): Promise<RuntimeEntitlementStatus | null> {
+      return safeTauriInvoke<RuntimeEntitlementStatus>("get_entitlement");
+    },
+    async purchaseProduct(productId: string): Promise<RuntimeEntitlementStatus | null> {
+      return safeTauriInvoke<RuntimeEntitlementStatus>("purchase_product", { productId });
+    },
+    async restorePurchases(): Promise<RuntimeEntitlementStatus | null> {
+      return safeTauriInvoke<RuntimeEntitlementStatus>("restore_purchases");
+    },
+    async exportPdf(html: string, suggestedName: string): Promise<boolean> {
+      const res = await safeTauriInvoke<{ ok?: boolean }>("export_pdf", { html, suggestedName });
+      return Boolean(res?.ok);
     },
     dispose(): void {
       disposed = true;

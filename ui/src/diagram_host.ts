@@ -333,6 +333,7 @@ export class DiagramSlotManager {
     body.className = "diagram-mount-target";
     body.dataset.role = "diagram-mount";
     body.dataset.surfaceStatus = this.surface ? "reserved" : "unattached";
+    body.title = "Double-click to edit diagram source";
     const card: Card = {
       el,
       label,

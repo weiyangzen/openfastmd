@@ -144,7 +144,10 @@ describe("FastMD single preview shell", () => {
     expect(document.querySelectorAll("[data-role=doc-title]")).toHaveLength(1);
     const widthLabel = document.querySelector("#width-label");
     expect(widthLabel?.textContent).toBe("1/4");
-    expect(document.body.textContent).toContain("Theme");
+    const themeBtn = document.querySelector<HTMLButtonElement>('[data-action="theme-toggle"]');
+    expect(themeBtn?.querySelector("svg.chrome-icon")).not.toBeNull();
+    expect(themeBtn?.textContent?.trim()).toBe("");
+    expect(themeBtn?.getAttribute("aria-label")).toContain("Theme");
     expect(document.body.textContent).not.toContain("PgUp/PgDn");
     expect(document.body.textContent).not.toContain("(⇧+) Space");
     expect(document.querySelector('[src*="cdn.jsdelivr.net"], [href*="cdn.jsdelivr.net"]')).toBeNull();

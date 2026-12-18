@@ -106,15 +106,31 @@ export type OfflineExportContribution = (
   signal: AbortSignal,
 ) => Promise<ActionResult<OutputFile>>;
 
+export type RuntimeEntitlementProduct = Readonly<{
+  id: string;
+  displayName: string;
+  displayPrice: string;
+  kind?: 'lifetime' | 'subscription';
+}>;
+
+export type RuntimeEntitlementStatus = Readonly<{
+  tier: 'free' | 'pro';
+  source: 'store' | 'license' | 'dev' | 'open';
+  products?: readonly RuntimeEntitlementProduct[];
+}>;
+
+export type ReaderActionSpec = Readonly<{
+  id: string;
+  label: string;
+  /** Optional safe SVG path markup (paths/circles/rects/lines/polylines) rendered inside a 16x16 stroke icon. */
+  icon?: string;
+  placement?: 'menu' | 'toolbar';
+  run(signal: AbortSignal): Promise<ActionResult<void>>;
+}>;
+
 export interface ReaderHost {
   snapshot(): ReadSnapshot;
-  register(
-    action: Readonly<{
-      id: string;
-      label: string;
-      run(signal: AbortSignal): Promise<ActionResult<void>>;
-    }>,
-  ): () => void;
+  register(action: ReaderActionSpec): () => void;
   choose(
     search: (query: string, limit: number) => readonly Readonly<{ id: string; label: string }>[],
     signal: AbortSignal,
@@ -122,6 +138,15 @@ export interface ReaderHost {
   applyTokens(values: Readonly<Record<string, string>>): void;
   syncPolarity?: (polarity: Polarity) => void;
   saveCopy(file: OutputFile, revision: number, signal: AbortSignal): Promise<ActionResult<void>>;
+  overlayHost?: () => unknown;
+  renderRoot?: () => unknown;
+  readAppData?: (key: string) => Promise<string | null>;
+  writeAppData?: (key: string, value: string | null) => Promise<boolean>;
+  entitlement?: () => Promise<RuntimeEntitlementStatus>;
+  requestPurchase?: (productId: string) => Promise<ActionResult<RuntimeEntitlementStatus>>;
+  restorePurchases?: () => Promise<ActionResult<RuntimeEntitlementStatus>>;
+  exportPdf?: (html: string, suggestedName: string) => Promise<ActionResult<void>>;
+  onDocumentRendered?: (listener: (snapshot: ReadSnapshot) => void) => () => void;
 }
 
 export interface DiagramSurfacePort {

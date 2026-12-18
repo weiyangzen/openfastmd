@@ -1,5 +1,9 @@
 .chrome-action-btn {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 5px 10px;
@@ -11,6 +15,70 @@
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.chrome-icon-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.hint-chip .chrome-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.chrome-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+[data-action="theme-toggle"] .chrome-icon-sun {
+  display: none;
+}
+
+[data-action="theme-toggle"][aria-pressed="true"] .chrome-icon-sun {
+  display: block;
+}
+
+[data-action="theme-toggle"][aria-pressed="true"] .chrome-icon-moon {
+  display: none;
+}
+
+[data-action="pin-toggle"][aria-pressed="true"] .chrome-icon path {
+  fill: currentColor;
+}
+
+.reader-actions > .chrome-icon-btn {
+  width: 100%;
+  height: auto;
+  min-height: 34px;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+
+.reader-actions > .chrome-icon-btn::after {
+  content: attr(aria-label);
+  font-size: 0.84rem;
+}
+
+.diagram-mount-target {
+  cursor: pointer;
+}
+
+.reader-overlay-host {
+  position: relative;
+  pointer-events: none;
 }
 
 .chrome-action-btn:hover:not(:disabled) {

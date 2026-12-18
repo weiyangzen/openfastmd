@@ -19,6 +19,7 @@ export function renderShellTemplate(surface: "desktop" | "mobile" | "web" = "des
           <div class="shell-workspace">
             <div class="reader-state-panel" data-role="reader-state" hidden></div>
             <main class="render-root" data-role="render-root"></main>
+            <div class="reader-overlay-host" data-role="reader-overlay-host"></div>
             <section class="diagram-expanded-overlay" data-role="diagram-expanded-overlay" hidden></section>
           </div>
           ${renderHistoryPanelMarkup()}

@@ -1,13 +1,37 @@
 import { applySearchHighlights, clearSearchHighlights, formatSearchCount, setActiveSearchMatch } from "./search";
 
 export type HostSurface = "desktop" | "mobile" | "web";
+
+function toolbarIcon(paths: string, extraClass = ""): string {
+  const cls = extraClass ? `chrome-icon ${extraClass}` : "chrome-icon";
+  return `<svg class="${cls}" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+const ICONS = {
+  prev: toolbarIcon('<path d="M10 3.5L5.5 8 10 12.5"/>'),
+  next: toolbarIcon('<path d="M6 3.5L10.5 8 6 12.5"/>'),
+  moon: toolbarIcon('<path d="M13.2 9.8A5.4 5.4 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7z"/>', "chrome-icon-moon"),
+  sun: toolbarIcon(
+    '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>',
+    "chrome-icon-sun",
+  ),
+  search: toolbarIcon('<circle cx="7.2" cy="7.2" r="4.4"/><path d="M10.6 10.6L14 14"/>'),
+  history: toolbarIcon('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/>'),
+  pin: toolbarIcon('<path d="M5.5 2.5h5l-.8 3.6 2 2v1.2H4.3V8.1l2-2-.8-3.6zM8 9.3V14"/>'),
+  more: toolbarIcon(
+    '<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
+  ),
+};
+
 export function renderReaderToolbarMarkup(surface: HostSurface = "desktop"): string {
   const desktop = surface === "desktop";
-  const action = (name: string, text: string, label: string, attrs = "") =>
-    `<button type="button" class="chrome-action-btn" data-action="${name}" aria-label="${label}" title="${label}" ${attrs}>${text}</button>`;
+  const action = (name: string, content: string, label: string, attrs = "", cls = "chrome-action-btn") =>
+    `<button type="button" class="${cls}" data-action="${name}" aria-label="${label}" title="${label}" ${attrs}>${content}</button>`;
+  const iconBtn = (name: string, icon: string, label: string, attrs = "") =>
+    action(name, icon, label, attrs, "chrome-action-btn chrome-icon-btn");
   return `
     <header class="toolbar" data-role="toolbar">
-      ${desktop ? "" : `<nav aria-label="Document navigation">${action("back", "←", "Back", "disabled")}${action("forward", "→", "Forward", "disabled")}</nav>`}
+      ${desktop ? "" : `<nav aria-label="Document navigation">${iconBtn("back", ICONS.prev, "Back", "disabled")}${iconBtn("forward", ICONS.next, "Forward", "disabled")}</nav>`}
       <div class="toolbar-title">
         <strong data-role="doc-title"></strong>
         <span class="toolbar-caption" data-role="capability-summary" hidden></span>
@@ -16,18 +40,18 @@ export function renderReaderToolbarMarkup(surface: HostSurface = "desktop"): str
         ${
           desktop
             ? `<span class="hint-chip" data-group="width">
-          ${action("width-prev", "←", "Previous width tier")}
+          ${iconBtn("width-prev", ICONS.prev, "Previous width tier")}
           <span id="width-label" class="hint-item hint-item-width" data-role="width-label">1/4</span>
-          ${action("width-next", "→", "Next width tier")}
+          ${iconBtn("width-next", ICONS.next, "Next width tier")}
         </span>`
             : ""
         }
-        ${action("theme-toggle", "Theme", "Toggle reading mode")}
-        ${action("search-toggle", "Find", "Search in document", 'aria-expanded="false"')}
-        ${action("history-toggle", "History", "Local history", 'aria-expanded="false"')}
-        ${desktop ? action("pin-toggle", "Pin", "Pin preview window", 'aria-pressed="false" data-pin-control="true"') : ""}
+        ${iconBtn("theme-toggle", `${ICONS.moon}${ICONS.sun}`, "Toggle reading mode", 'aria-pressed="false"')}
+        ${iconBtn("search-toggle", ICONS.search, "Search in document", 'aria-expanded="false"')}
+        ${iconBtn("history-toggle", ICONS.history, "Local history", 'aria-expanded="false"')}
+        ${desktop ? iconBtn("pin-toggle", ICONS.pin, "Pin preview window", 'aria-pressed="false" data-pin-control="true"') : ""}
         <details class="reader-more" hidden>
-          <summary class="chrome-action-btn">More</summary>
+          <summary class="chrome-action-btn chrome-icon-btn" aria-label="More actions" title="More actions">${ICONS.more}</summary>
           <div class="reader-actions"></div>
         </details>
       </div>

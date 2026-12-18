@@ -36,7 +36,7 @@ export function mountInlineBlockEditor(options: InlineEditorMountOptions): void 
   cancelButton.addEventListener("click", onCancel);
   saveButton.addEventListener("click", onSave);
   textarea.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+    if ((event.metaKey || event.ctrlKey) && (event.key.toLowerCase() === "s" || event.key === "Enter")) {
       event.preventDefault();
       onSave();
     }
