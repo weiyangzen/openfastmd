@@ -15,9 +15,15 @@ final class PreviewPanelWindow: NSPanel {
 }
 
 enum PreviewPanelPlacement {
-    static let edgeInset: CGFloat = 12
+    static let edgeInset: CGFloat = 20
     static let cascadeStep: CGFloat = 28
     static let titleStripHeight: CGFloat = 44
+    /// Comfortable reading height ratio on the active monitor's visible work area.
+    static let readingHeightRatio: CGFloat = 0.82
+    /// Minimum comfortable reading height (when the screen allows).
+    static let minReadingHeight: CGFloat = 560
+    /// Optical vertical placement bias in AppKit bottom-up coordinates (0.54 = ~46% from top).
+    static let opticalVerticalBias: CGFloat = 0.54
 
     static func visibleFrameForPanel(near point: NSPoint) -> NSRect {
         let allScreens = NSScreen.screens
@@ -43,53 +49,82 @@ enum PreviewPanelPlacement {
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
-    static func bestFitWidthTierIndex(near point: NSPoint) -> Int {
-        let visibleFrame = visibleFrameForPanel(near: point)
-        let aspectRatio: CGFloat = 4.0 / 3.0
+    static func bestFitWidthTierIndex(in visibleFrame: NSRect) -> Int {
         let availableWidth = max(visibleFrame.width - edgeInset * 2, 320)
-        let availableHeight = max(visibleFrame.height - edgeInset * 2, 240)
+        // Prefer an uncrowded reading column (~72% of monitor width, at least 960pt when space permits).
+        let comfortableMaxWidth = min(availableWidth, max(960, visibleFrame.width * 0.72))
 
         for index in MarkdownRenderer.widthTiers.indices.reversed() {
             let candidateWidth = CGFloat(MarkdownRenderer.widthTiers[index])
-            let candidateHeight = candidateWidth / aspectRatio
-            if candidateWidth <= availableWidth && candidateHeight <= availableHeight {
+            if candidateWidth <= comfortableMaxWidth {
                 return index
             }
         }
         return 0
     }
 
-    static func frameForPanel(near point: NSPoint, widthTierIndex: Int) -> NSRect {
-        let bounds = visibleFrameForPanel(near: point)
-        let aspectRatio: CGFloat = 4.0 / 3.0
-        let pointerOffset: CGFloat = 18
+    static func bestFitWidthTierIndex(near point: NSPoint) -> Int {
+        bestFitWidthTierIndex(in: visibleFrameForPanel(near: point))
+    }
+
+    static func comfortableReadingHeight(in visibleBounds: NSRect) -> CGFloat {
+        let availableHeight = max(visibleBounds.height - edgeInset * 2, 320)
+        let targetHeight = (visibleBounds.height * readingHeightRatio).rounded()
+        let floorHeight = min(minReadingHeight, availableHeight)
+        return min(availableHeight, max(floorHeight, targetHeight))
+    }
+
+    static func frameForPanel(in bounds: NSRect, widthTierIndex: Int) -> NSRect {
         let availableWidth = max(bounds.width - edgeInset * 2, 320)
-        let availableHeight = max(bounds.height - edgeInset * 2, 240)
-        let maxFitWidth = min(availableWidth, availableHeight * aspectRatio)
-        let maxFitHeight = maxFitWidth / aspectRatio
+        let availableHeight = max(bounds.height - edgeInset * 2, 320)
 
         let clampedIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex)
         let requestedWidth = CGFloat(MarkdownRenderer.widthTiers[clampedIndex])
-        let requestedHeight = requestedWidth / aspectRatio
-        let width = min(requestedWidth, maxFitWidth)
-        let height = min(requestedHeight, maxFitHeight)
-        let preferred = NSSize(width: width, height: height)
+        let width = min(requestedWidth, availableWidth)
+        let height = comfortableReadingHeight(in: bounds)
 
-        var origin = NSPoint(x: point.x + pointerOffset, y: point.y - preferred.height - pointerOffset)
-        let minX = bounds.minX + edgeInset
-        let maxX = bounds.maxX - preferred.width - edgeInset
-        let minY = bounds.minY + edgeInset
-        let maxY = bounds.maxY - preferred.height - edgeInset
+        let inset = NSRect(
+            x: bounds.minX + edgeInset,
+            y: bounds.minY + edgeInset,
+            width: availableWidth,
+            height: availableHeight
+        )
+        let originX = inset.midX - width / 2
+        let originY = inset.minY + (inset.height - height) * opticalVerticalBias
+        return clampedRect(
+            NSRect(x: originX.rounded(), y: originY.rounded(), width: width, height: height),
+            within: inset
+        )
+    }
 
-        if origin.x > maxX { origin.x = point.x - preferred.width - pointerOffset }
-        if origin.x < minX { origin.x = minX }
-        if origin.x > maxX { origin.x = maxX }
+    static func frameForPanel(near point: NSPoint, widthTierIndex: Int) -> NSRect {
+        frameForPanel(in: visibleFrameForPanel(near: point), widthTierIndex: widthTierIndex)
+    }
 
-        if origin.y < minY { origin.y = point.y + pointerOffset }
-        if origin.y > maxY { origin.y = maxY }
-        if origin.y < minY { origin.y = minY }
+    /// Resizes a visible panel to the requested width tier in place around its current midpoint,
+    /// preserving its comfortable reading height and clamping cleanly inside the active monitor's inset.
+    static func frameResizingAround(
+        _ currentFrame: NSRect,
+        widthTierIndex: Int,
+        visibleBounds: NSRect? = nil
+    ) -> NSRect {
+        let bounds = visibleBounds ?? visibleFrameForPanel(intersecting: currentFrame)
+        let availableWidth = max(bounds.width - edgeInset * 2, 320)
+        let availableHeight = max(bounds.height - edgeInset * 2, 320)
+        let inset = NSRect(
+            x: bounds.minX + edgeInset,
+            y: bounds.minY + edgeInset,
+            width: availableWidth,
+            height: availableHeight
+        )
 
-        return NSRect(origin: origin, size: preferred)
+        let clampedIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex)
+        let width = min(CGFloat(MarkdownRenderer.widthTiers[clampedIndex]), availableWidth)
+        let baseHeight = currentFrame.height > 0 ? currentFrame.height : comfortableReadingHeight(in: bounds)
+        let height = min(availableHeight, max(min(minReadingHeight, availableHeight), baseHeight))
+        let originX = (currentFrame.midX - width / 2).rounded()
+        let originY = (currentFrame.midY - height / 2).rounded()
+        return clampedRect(NSRect(x: originX, y: originY, width: width, height: height), within: inset)
     }
 
     /// Computes a cascaded peer window frame (+28, -28 in AppKit coordinates, then reflections

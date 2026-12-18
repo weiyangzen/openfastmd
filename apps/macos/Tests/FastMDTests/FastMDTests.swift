@@ -199,3 +199,36 @@ func previewPanelCascadeKeepsDistinctReachableTitleStrips() {
     #expect(child1.minX >= bounds.minX + 12 && child1.maxX <= bounds.maxX - 12)
     #expect(child2.minY >= bounds.minY + 12 && child2.maxY <= bounds.maxY - 12)
 }
+
+@Test
+func previewPanelPlacementOpticallyCentersWithComfortableReadingHeight() {
+    let laptop = NSRect(x: 0, y: 0, width: 1512, height: 940)
+    let tier = PreviewPanelPlacement.bestFitWidthTierIndex(in: laptop)
+    #expect(tier == 1) // 960pt comfortable column on 1512pt screen
+
+    let frame = PreviewPanelPlacement.frameForPanel(in: laptop, widthTierIndex: tier)
+    #expect(frame.width == 960)
+    #expect(frame.height >= 700 && frame.height <= laptop.height - 40)
+    #expect(abs(frame.midX - laptop.midX) <= 1.0)
+    // Optical center sits slightly above geometric center in AppKit bottom-up coordinates.
+    #expect(frame.midY > laptop.midY)
+    #expect(frame.minY >= laptop.minY + PreviewPanelPlacement.edgeInset)
+    #expect(frame.maxY <= laptop.maxY - PreviewPanelPlacement.edgeInset)
+
+    // Resizing width tiers preserves midpoint and comfortable height without jumping.
+    let expanded = PreviewPanelPlacement.frameResizingAround(frame, widthTierIndex: 2, visibleBounds: laptop)
+    #expect(expanded.width == 1440)
+    #expect(expanded.height == frame.height)
+    #expect(abs(expanded.midX - frame.midX) <= 1.0)
+    #expect(abs(expanded.midY - frame.midY) <= 1.0)
+}
+
+@Test
+func finderSelectionResolverConvertsQuartzRectToAppKitCoordinates() {
+    let quartz = CGRect(x: 120, y: 100, width: 800, height: 600)
+    let appKit = FinderSelectionResolver.appKitRect(fromQuartzRect: quartz, primaryScreenMaxY: 1000)
+    #expect(appKit.origin.x == 120)
+    #expect(appKit.origin.y == 300)
+    #expect(appKit.size.width == 800)
+    #expect(appKit.size.height == 600)
+}

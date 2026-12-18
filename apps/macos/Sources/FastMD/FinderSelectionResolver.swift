@@ -639,6 +639,59 @@ final class FinderSelectionResolver {
 
         return false
     }
+
+    /// Converts a top-left Quartz global window rectangle (from AXUIElement)
+    /// into bottom-left AppKit screen coordinates using the primary display height.
+    nonisolated static func appKitRect(fromQuartzRect quartzRect: CGRect, primaryScreenMaxY: CGFloat) -> NSRect {
+        NSRect(
+            x: quartzRect.origin.x,
+            y: primaryScreenMaxY - quartzRect.origin.y - quartzRect.size.height,
+            width: quartzRect.size.width,
+            height: quartzRect.size.height
+        )
+    }
+
+    /// Resolves the center point of Finder's currently focused (or main) window in AppKit
+    /// screen coordinates so Spacebar previews open on the display holding Finder even if
+    /// the pointer rests on another monitor. Returns nil if AX cannot read the window frame.
+    func focusedFinderWindowAnchorPoint() -> NSPoint? {
+        guard finderPid != 0 else { return nil }
+        let app = AXUIElementCreateApplication(finderPid)
+        var winRef: CFTypeRef?
+        let focusedStatus = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &winRef)
+        if focusedStatus != .success || winRef == nil {
+            _ = AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &winRef)
+        }
+        guard let winRef else { return nil }
+        let windowElement = unsafeDowncast(winRef, to: AXUIElement.self)
+
+        var posRef: CFTypeRef?
+        var sizeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(windowElement, kAXPositionAttribute as CFString, &posRef) == .success,
+              AXUIElementCopyAttributeValue(windowElement, kAXSizeAttribute as CFString, &sizeRef) == .success,
+              let posRef, let sizeRef
+        else {
+            return nil
+        }
+
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(unsafeDowncast(posRef, to: AXValue.self), .cgPoint, &origin),
+              AXValueGetValue(unsafeDowncast(sizeRef, to: AXValue.self), .cgSize, &size),
+              size.width > 0, size.height > 0
+        else {
+            return nil
+        }
+
+        let primaryMaxY = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
+            ?? NSScreen.screens.first?.frame.maxY
+            ?? 900
+        let appKitFrame = Self.appKitRect(
+            fromQuartzRect: CGRect(origin: origin, size: size),
+            primaryScreenMaxY: primaryMaxY
+        )
+        return NSPoint(x: appKitFrame.midX, y: appKitFrame.midY)
+    }
 }
 
 // MARK: - AX observer C callback

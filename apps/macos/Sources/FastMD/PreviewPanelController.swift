@@ -258,11 +258,9 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
     func adjustWidthTier(by delta: Int, syncWeb: Bool = true) {
         let nextIndex = MarkdownRenderer.clampedWidthTierIndex(widthTierIndex + delta)
         widthTierIndex = nextIndex
-        let currentOrigin = panel.frame.origin
-        let targetFrame = PreviewPanelPlacement.frameForPanel(
-            near: panel.isVisible ? currentOrigin : lastAnchorPoint,
-            widthTierIndex: widthTierIndex
-        )
+        let targetFrame = panel.isVisible
+            ? PreviewPanelPlacement.frameResizingAround(panel.frame, widthTierIndex: widthTierIndex)
+            : PreviewPanelPlacement.frameForPanel(near: lastAnchorPoint, widthTierIndex: widthTierIndex)
         if headless {
             panel.setFrame(targetFrame, display: false)
         } else if panel.isVisible {

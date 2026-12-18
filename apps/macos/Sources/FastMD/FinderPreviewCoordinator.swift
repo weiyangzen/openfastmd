@@ -117,7 +117,8 @@ final class FinderPreviewCoordinator {
             return
         }
 
-        let opened = registry.toggleManagerTrigger(fileURL: url, near: NSEvent.mouseLocation)
+        let anchor = selectionResolver.focusedFinderWindowAnchorPoint() ?? NSEvent.mouseLocation
+        let opened = registry.toggleManagerTrigger(fileURL: url, near: anchor)
         spaceKeyMonitor.setPreviewVisible(registry.hasEligibleUnpinnedTrigger)
         if opened != nil {
             RuntimeLogger.log("Space toggle: opened preview for \(url.path)")
@@ -131,7 +132,8 @@ final class FinderPreviewCoordinator {
         selectionResolver.resolveImmediatelyForSpacePress { [weak self] liveSnapshot in
             guard let self, self.isRunning else { return }
             if !liveSnapshot.blocksPreviewTriggers, case .markdown(let url) = liveSnapshot.state {
-                let opened = self.registry.toggleManagerTrigger(fileURL: url, near: NSEvent.mouseLocation)
+                let anchor = self.selectionResolver.focusedFinderWindowAnchorPoint() ?? NSEvent.mouseLocation
+                let opened = self.registry.toggleManagerTrigger(fileURL: url, near: anchor)
                 self.spaceKeyMonitor.setPreviewVisible(self.registry.hasEligibleUnpinnedTrigger)
                 if opened != nil {
                     RuntimeLogger.log("Space live-verify: opened preview for \(url.path)")

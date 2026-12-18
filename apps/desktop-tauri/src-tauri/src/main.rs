@@ -3,6 +3,7 @@
 mod bridge;
 mod document;
 mod identity;
+mod placement;
 mod probe;
 mod registry;
 mod registry_commands;
@@ -32,10 +33,21 @@ use shell::{
     HOST_CAPABILITIES_EVENT, SHELL_STATE_EVENT,
 };
 use tauri::{
-    AppHandle, Emitter, EventTarget, LogicalSize, Manager, State, WebviewUrl,
+    AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
     WebviewWindowBuilder, Window, WindowEvent,
 };
 use trigger_runtime::{start_platform_runtime, sync_trigger_visibility, RuntimeBridgeState};
+
+fn monitor_work_area_logical(monitor: &tauri::Monitor) -> placement::LogicalRect {
+    let scale = monitor.scale_factor().max(1.0);
+    let area = monitor.work_area();
+    placement::LogicalRect {
+        x: area.position.x as f64 / scale,
+        y: area.position.y as f64 / scale,
+        width: area.size.width as f64 / scale,
+        height: area.size.height as f64 / scale,
+    }
+}
 
 pub(crate) fn spawn_or_show_window(
     app: &AppHandle,
@@ -47,18 +59,29 @@ pub(crate) fn spawn_or_show_window(
     let win = if let Some(existing) = app.get_webview_window(&plan.label) {
         existing
     } else {
-        let width = plan
+        let requested_width = plan
             .bootstrap
             .shell_state
             .width_tiers
             .get(plan.bootstrap.shell_state.selected_width_tier_index)
             .copied()
-            .unwrap_or(560) as f64;
-        let height = (width * 3.0 / 4.0).round();
+            .unwrap_or(960) as f64;
+        let fallback_work = placement::LogicalRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1440.0,
+            height: 900.0,
+        };
+        let work_area = anchor_parent
+            .and_then(|parent| parent.current_monitor().ok().flatten())
+            .or_else(|| app.primary_monitor().ok().flatten())
+            .map(|m| monitor_work_area_logical(&m))
+            .unwrap_or(fallback_work);
+        let optical = placement::optical_preview_rect(work_area, requested_width);
         let mut builder =
             WebviewWindowBuilder::new(app, &plan.label, WebviewUrl::App("index.html".into()))
                 .title(&plan.bootstrap.shell_state.document_title)
-                .inner_size(width, height)
+                .inner_size(optical.width, optical.height)
                 .visible(false)
                 .decorations(false)
                 .resizable(true)
@@ -70,7 +93,11 @@ pub(crate) fn spawn_or_show_window(
                 let logical_x = (pos.x as f64 / scale) + 28.0;
                 let logical_y = (pos.y as f64 / scale) + 28.0;
                 builder = builder.position(logical_x, logical_y);
+            } else {
+                builder = builder.position(optical.x, optical.y);
             }
+        } else {
+            builder = builder.position(optical.x, optical.y);
         }
 
         builder.build().map_err(|_| ShellErrorCode::Io)?
@@ -131,9 +158,31 @@ fn adjust_width_tier(
 ) -> ShellReply<LayoutAck> {
     let reply = state.adjust_width_tier(window.label(), &request);
     if let ShellReply::Ok { ref value, .. } = reply {
-        let width = f64::from(value.actual_width);
-        let height = (width * 3.0 / 4.0).round();
-        let _ = window.set_size(LogicalSize::new(width, height));
+        let requested_width = f64::from(value.actual_width);
+        let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
+        let work_area = window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| monitor_work_area_logical(&m))
+            .unwrap_or(placement::LogicalRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1440.0,
+                height: 900.0,
+            });
+        let current = match (window.outer_position(), window.inner_size()) {
+            (Ok(pos), Ok(size)) => placement::LogicalRect {
+                x: pos.x as f64 / scale,
+                y: pos.y as f64 / scale,
+                width: size.width as f64 / scale,
+                height: size.height as f64 / scale,
+            },
+            _ => placement::optical_preview_rect(work_area, requested_width),
+        };
+        let next = placement::centered_resize_rect(current, requested_width, work_area);
+        let _ = window.set_size(LogicalSize::new(next.width, next.height));
+        let _ = window.set_position(LogicalPosition::new(next.x, next.y));
     }
     reply
 }
