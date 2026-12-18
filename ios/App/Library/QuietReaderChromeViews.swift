@@ -105,8 +105,8 @@ public struct QuietReaderToolbar: View {
                         }
                     }
                 } label: {
-                    Text("Aa")
-                        .font(.system(size: 12, weight: .bold))
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.primaryTextColor)
                         .frame(minWidth: target, minHeight: target)
                         .background(theme.surfaceColor)

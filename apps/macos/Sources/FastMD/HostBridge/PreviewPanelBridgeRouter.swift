@@ -397,8 +397,92 @@ final class PreviewPanelBridgeRouter: NSObject, WKScriptMessageHandler {
         case "apply_diagram_patch":
             handleApplyDiagramPatch(args: args, invokeID: invokeID)
 
+        case "get_entitlement":
+            Task { @MainActor [weak self] in
+                let status = await StoreKitEntitlementService.shared.currentStatus()
+                self?.resolveShellInvoke(id: invokeID, ok: true, result: status)
+            }
+
+        case "purchase_product":
+            let productId = args["productId"] as? String ?? ""
+            Task { @MainActor [weak self] in
+                let status = await StoreKitEntitlementService.shared.purchase(productId: productId)
+                self?.resolveShellInvoke(id: invokeID, ok: true, result: status)
+            }
+
+        case "restore_purchases":
+            Task { @MainActor [weak self] in
+                let status = await StoreKitEntitlementService.shared.restore()
+                self?.resolveShellInvoke(id: invokeID, ok: true, result: status)
+            }
+
+        case "export_pdf":
+            handleExportPdf(args: args, invokeID: invokeID)
+
         default:
             resolveShellInvoke(id: invokeID, ok: false, result: nil, errorMessage: "Unknown host command: \(command)")
+        }
+    }
+
+    private func handleExportPdf(args: [String: Any], invokeID: String) {
+        guard let host, !host.isDisposed else {
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            return
+        }
+        let suggested = (args["suggestedName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filename = (suggested?.isEmpty == false ? suggested! : "document.pdf")
+        let pdfConfig = WKPDFConfiguration()
+        let router = self
+        host.webView.createPDF(configuration: pdfConfig) { [weak router, weak host] result in
+            Task { @MainActor in
+                guard let router, let host, !host.isDisposed else { return }
+                switch result {
+                case .failure:
+                    router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+                case .success(let pdfData):
+                    guard let presenter = host.registry?.saveCopyPresenter else {
+                        router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+                        return
+                    }
+                    let staged = host.saveCopyStore.appendChunk(
+                        ticket: UUID().uuidString,
+                        revision: host.revision,
+                        suggestedName: filename,
+                        mediaType: "application/pdf",
+                        offset: 0,
+                        bytes: pdfData,
+                        isFinal: true
+                    )
+                    guard case .success(let payload?) = staged else {
+                        router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+                        return
+                    }
+                    host.modalDepth += 1
+                    presenter.presentSavePanel(
+                        attachedTo: host.panel,
+                        suggestedFilename: payload.suggestedFilename,
+                        mediaType: payload.mediaType
+                    ) { [weak router, weak host] outcome in
+                        host?.modalDepth = max(0, (host?.modalDepth ?? 1) - 1)
+                        guard let router, let host, !host.isDisposed else { return }
+                        switch outcome {
+                        case .cancelled:
+                            router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+                        case .selected(let destURL):
+                            switch SaveCopyService.writeAtomically(
+                                payload: payload,
+                                to: destURL,
+                                sourceDocumentURL: host.currentURL
+                            ) {
+                            case .success:
+                                router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": true])
+                            case .failure:
+                                router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

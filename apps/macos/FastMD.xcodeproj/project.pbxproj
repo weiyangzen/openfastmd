@@ -7,234 +7,237 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0F44B5E5AFE93C9FE296F95D /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = DF1EB391F8657489CC752B83 /* AppIcon.icns */; };
-		121C9F6A8DCCED651F8B4EA7 /* FastMDApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5095A7EC393A0E167D3BBCF6 /* FastMDApp.swift */; };
-		148CD0695D0D8216E5FB8EC1 /* TriggerMutex.swift in Sources */ = {isa = PBXBuildFile; fileRef = F831D280DA0F53854ACB6093 /* TriggerMutex.swift */; };
-		1742A0EDB63DD3BC8C482C60 /* FinderPreviewCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9CA64FFFD5E8C6DC97F5C6 /* FinderPreviewCoordinator.swift */; };
-		188423FB52009E8F0C54C62C /* PreviewPanelBridgeRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EE31FF5668052A5B5DC7A77 /* PreviewPanelBridgeRouter.swift */; };
-		22DB5557223DBFC3C695B357 /* RuntimeLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 863C114F6EBB810DB5F0947A /* RuntimeLogger.swift */; };
-		27A28BB7472611E0579F7DF1 /* WireFormatCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9777BFC9D046E6F3E760C026 /* WireFormatCodec.swift */; };
-		2C072A1087C75B0E2326F6BB /* PreviewDocumentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 904B6C613D7E33A29A03D939 /* PreviewDocumentStore.swift */; };
-		2F23289E172F94683FB0A3D3 /* AccessibilityPermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54B308836CA98FDCF146DE0A /* AccessibilityPermissionManager.swift */; };
-		3E3B8EFD9E6EB471CA236CDC /* PreviewPanelPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA71D882960D08F6F581E20 /* PreviewPanelPlacement.swift */; };
-		554343B64F2F232D7F1D0DCF /* LocalAssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A0DAD70AB9BB760DDE3B169 /* LocalAssetSchemeHandler.swift */; };
-		67E1D05F5B286DDA15CE7AC6 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 78102CE76CA2A06C4AB8F2E3 /* Cocoa.framework */; };
-		7500EBD6662C093A4970CB5C /* FinderSelectionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15080CB2A6771958BE14A894 /* FinderSelectionResolver.swift */; };
-		7AF6AB5AA93F023B5F4C6B7A /* HostStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25DC1D34C156D2593C60E1C /* HostStorage.swift */; };
-		82158A8379B9CF10598A4618 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B0805D73A4B25B095F3C7AA /* AppDelegate.swift */; };
-		8489B3D4E2A5B8244155B8C6 /* MarkdownRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0526696A7D70143B30433B /* MarkdownRenderer.swift */; };
-		84ACB3AB6E1FFD94E26507D1 /* SpaceKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF82BFF18DC617DD7907C092 /* SpaceKeyMonitor.swift */; };
-		85B67E6E937F5373580BA6BA /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 78102CE76CA2A06C4AB8F2E3 /* Cocoa.framework */; };
-		86C7968D72D5CB59A0104B84 /* ShellBridgeScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = D473FB1F4B144B8F80144D2D /* ShellBridgeScript.swift */; };
-		8A4EDBB1418E135607E85623 /* HostBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA3D0A6740943BA1BF73271E /* HostBridgeTests.swift */; };
-		9D63226B2C88146ED6D12DC6 /* MarkdownDocumentPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8B351D71F1DB722F76B9B21 /* MarkdownDocumentPolicy.swift */; };
-		A2AB5324FB15BF23E0A0691B /* VendorAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B22BCFDA3A7E1A3ABC4DDD /* VendorAssetLoader.swift */; };
-		B13AA026E70D572F62BE04DC /* FastMDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44907B6E663657C870655E8 /* FastMDTests.swift */; };
-		C44F16655C72E44571BA4C3C /* DocumentBridgeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6AA878583253D13E9E959CE /* DocumentBridgeService.swift */; };
-		E394BEE8BC4C3ADBCBACF372 /* ProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9502673775723B7F2F5936A /* ProbeTests.swift */; };
-		FD33CBD7EE51B4EDFA07A79B /* WebBundleSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB4CC30B6A9BD37F1596654 /* WebBundleSchemeHandler.swift */; };
-		A10000010000000000000001 /* PreviewWindowRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* PreviewWindowRegistry.swift */; };
-		A10000020000000000000002 /* ShellV2Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* ShellV2Protocol.swift */; };
-		A10000030000000000000003 /* NestedMarkdownResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000003 /* NestedMarkdownResolver.swift */; };
-		A10000040000000000000004 /* SaveCopyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* SaveCopyService.swift */; };
-		A10000050000000000000005 /* WindowRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000005 /* WindowRegistryTests.swift */; };
-		FE3E7F2EB968595CF76B92A8 /* PreviewPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D500D2EA84C47D5896CBB07C /* PreviewPanelController.swift */; };
+		057EA09686864E57FCA05ADA /* WebBundleSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CA57176CF2FB27B60A1681 /* WebBundleSchemeHandler.swift */; };
+		0E981F43671397B172008883 /* SpaceKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF0D07478256CD017000098 /* SpaceKeyMonitor.swift */; };
+		150E246579A577CEB34BA4E4 /* ProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E997DC140DB35EFBC27EB953 /* ProbeTests.swift */; };
+		17ABB234EB26BACCAD8A701B /* PreviewPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675B3D8F41D6DC41836A0E25 /* PreviewPanelController.swift */; };
+		18315D578841AF78CADC8897 /* WindowRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531BE9B77248E0106BECAA95 /* WindowRegistryTests.swift */; };
+		1F0087F01C3E026249AD08B3 /* PreviewDocumentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFBA1A884D0BEBCAD9A466A /* PreviewDocumentStore.swift */; };
+		2A4B7EEF67015B402013D44C /* MarkdownDocumentPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA226C0FA23023BC4F61CF6E /* MarkdownDocumentPolicy.swift */; };
+		3B6DBB251281E0B81FEE43FF /* TriggerMutex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77CC3E39C4179AC6B1AA5978 /* TriggerMutex.swift */; };
+		3F354083219249F1120706C7 /* LocalAssetSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D46C2726E903C60120C3F821 /* LocalAssetSchemeHandler.swift */; };
+		40BAE1CC4AF2CAD42A0231AE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10CDAF18EEC0AC333DE065D8 /* AppDelegate.swift */; };
+		43F7814B6335A21BBB982E3E /* WireFormatCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34877A469DC05D702ADDA98 /* WireFormatCodec.swift */; };
+		550ACBFA9ACDBDC8FC014229 /* RuntimeLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B15FD4FE34FEC46B3C5ACC /* RuntimeLogger.swift */; };
+		5573A56D9EE1BE875B810EBA /* FastMDApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6976C6195C4D9F16BCABFAE /* FastMDApp.swift */; };
+		56E24CA5017E54970D5385EC /* StoreKitEntitlementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64F58E39761D08921331E581 /* StoreKitEntitlementService.swift */; };
+		5A451FB86E18E8FAC6C6425A /* HostBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442E5C78C159EE404816AEA0 /* HostBridgeTests.swift */; };
+		6210EA03ECAC865E212AF97B /* FinderPreviewCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A78F1EC545C3E45583D60A0 /* FinderPreviewCoordinator.swift */; };
+		67011A92C7E4A47FF1094D56 /* ShellBridgeScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73402530259FB03D8525264 /* ShellBridgeScript.swift */; };
+		76C8342389898A974E78E2D2 /* SaveCopyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63F764BB41DB9BE5EF20858C /* SaveCopyService.swift */; };
+		7D08B45C0F7C1DDE3D41E599 /* VendorAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E570C942C7A5DCFE581EF74C /* VendorAssetLoader.swift */; };
+		904F6C947FB9D16B9811EC56 /* PreviewPanelPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0095BA012A755170FA3F0CA /* PreviewPanelPlacement.swift */; };
+		9AD372746181BB9005221651 /* PreviewWindowRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86252B573FC8B9953C36D207 /* PreviewWindowRegistry.swift */; };
+		A1FBB0BC167F24F8170A0BFB /* FinderSelectionResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F45E473EB6C8A0238A8E1E59 /* FinderSelectionResolver.swift */; };
+		A41448F346CA58CFFDA2EB05 /* HostStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0F10210B69CE76144C147E /* HostStorage.swift */; };
+		A78096E1F5D7CAB111743E03 /* DocumentBridgeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5631BB5E639ACBE15C13726 /* DocumentBridgeService.swift */; };
+		AFC9EC10316F168EE22B921C /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F6EB0C2FF0BC6DEC2F1B3BC4 /* Cocoa.framework */; };
+		BA9EBCEFD417711FCF8A213D /* FastMDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CEC4A0641D4FC6EDECAC4C5 /* FastMDTests.swift */; };
+		BD663D7A127F6E9757433E20 /* NestedMarkdownResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523102DA47F4DABD8461291B /* NestedMarkdownResolver.swift */; };
+		C20A014333A89D74BD1B8EBF /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 37C7484A696B76F40D6A422C /* AppIcon.icns */; };
+		CB3EA20A72BFF635A8D0EAA6 /* AccessibilityPermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE7FB177FEA9CD6F45CB9C0 /* AccessibilityPermissionManager.swift */; };
+		D69DD2FBA1641162F4AF29C4 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F6EB0C2FF0BC6DEC2F1B3BC4 /* Cocoa.framework */; };
+		DB8869EED9A364F6F1F534E1 /* ShellV2Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88D890FD07032E2C4BE78AA8 /* ShellV2Protocol.swift */; };
+		ECA16C6A11D8E6B95DE88F2F /* PreviewPanelBridgeRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DFE850B0E61E4E52835583 /* PreviewPanelBridgeRouter.swift */; };
+		FE0F6F91389F314D1CD985CA /* MarkdownRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E813419FE86C9AFC6AA1F1D /* MarkdownRenderer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		56592D3CB0EA1F42984B9E81 /* PBXContainerItemProxy */ = {
+		EE9CBD4D6FAAFD7B31DB8C41 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0A4DDA7719FA18DE88175574 /* Project object */;
+			containerPortal = 0ED25A7785633C1C93BAC18A /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 3A6C159D8DC312EB35F16798;
+			remoteGlobalIDString = 000393FE87757B114BA8E0A0;
 			remoteInfo = FastMD;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		15080CB2A6771958BE14A894 /* FinderSelectionResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinderSelectionResolver.swift; sourceTree = "<group>"; };
-		1EA71D882960D08F6F581E20 /* PreviewPanelPlacement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelPlacement.swift; sourceTree = "<group>"; };
-		1EE31FF5668052A5B5DC7A77 /* PreviewPanelBridgeRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelBridgeRouter.swift; sourceTree = "<group>"; };
-		5095A7EC393A0E167D3BBCF6 /* FastMDApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FastMDApp.swift; sourceTree = "<group>"; };
-		54B308836CA98FDCF146DE0A /* AccessibilityPermissionManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccessibilityPermissionManager.swift; sourceTree = "<group>"; };
-		6B0805D73A4B25B095F3C7AA /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		74B22BCFDA3A7E1A3ABC4DDD /* VendorAssetLoader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VendorAssetLoader.swift; sourceTree = "<group>"; };
-		78102CE76CA2A06C4AB8F2E3 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
-		80927FF9B27E6F3B68A086CD /* FastMD.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FastMD.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		863C114F6EBB810DB5F0947A /* RuntimeLogger.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RuntimeLogger.swift; sourceTree = "<group>"; };
-		8A0DAD70AB9BB760DDE3B169 /* LocalAssetSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalAssetSchemeHandler.swift; sourceTree = "<group>"; };
-		8D9CA64FFFD5E8C6DC97F5C6 /* FinderPreviewCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinderPreviewCoordinator.swift; sourceTree = "<group>"; };
-		904B6C613D7E33A29A03D939 /* PreviewDocumentStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewDocumentStore.swift; sourceTree = "<group>"; };
-		9777BFC9D046E6F3E760C026 /* WireFormatCodec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WireFormatCodec.swift; sourceTree = "<group>"; };
-		A4DF5F269E913F5DA8B3690C /* FastMDTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FastMDTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B25DC1D34C156D2593C60E1C /* HostStorage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostStorage.swift; sourceTree = "<group>"; };
-		BC0526696A7D70143B30433B /* MarkdownRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
-		BCB4CC30B6A9BD37F1596654 /* WebBundleSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebBundleSchemeHandler.swift; sourceTree = "<group>"; };
-		D44907B6E663657C870655E8 /* FastMDTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FastMDTests.swift; sourceTree = "<group>"; };
-		D473FB1F4B144B8F80144D2D /* ShellBridgeScript.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellBridgeScript.swift; sourceTree = "<group>"; };
-		D500D2EA84C47D5896CBB07C /* PreviewPanelController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelController.swift; sourceTree = "<group>"; };
-		D8B351D71F1DB722F76B9B21 /* MarkdownDocumentPolicy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentPolicy.swift; sourceTree = "<group>"; };
-		DF1EB391F8657489CC752B83 /* AppIcon.icns */ = {isa = PBXFileReference; includeInIndex = 1; path = AppIcon.icns; sourceTree = "<group>"; };
-		E6AA878583253D13E9E959CE /* DocumentBridgeService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DocumentBridgeService.swift; sourceTree = "<group>"; };
-		F831D280DA0F53854ACB6093 /* TriggerMutex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TriggerMutex.swift; sourceTree = "<group>"; };
-		F9502673775723B7F2F5936A /* ProbeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProbeTests.swift; sourceTree = "<group>"; };
-		FA3D0A6740943BA1BF73271E /* HostBridgeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostBridgeTests.swift; sourceTree = "<group>"; };
-		A20000010000000000000001 /* PreviewWindowRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewWindowRegistry.swift; sourceTree = "<group>"; };
-		A20000020000000000000002 /* ShellV2Protocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellV2Protocol.swift; sourceTree = "<group>"; };
-		A20000030000000000000003 /* NestedMarkdownResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NestedMarkdownResolver.swift; sourceTree = "<group>"; };
-		A20000040000000000000004 /* SaveCopyService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SaveCopyService.swift; sourceTree = "<group>"; };
-		A20000050000000000000005 /* WindowRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowRegistryTests.swift; sourceTree = "<group>"; };
-		FF82BFF18DC617DD7907C092 /* SpaceKeyMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceKeyMonitor.swift; sourceTree = "<group>"; };
+		10CDAF18EEC0AC333DE065D8 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		1B0F10210B69CE76144C147E /* HostStorage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostStorage.swift; sourceTree = "<group>"; };
+		2A78F1EC545C3E45583D60A0 /* FinderPreviewCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinderPreviewCoordinator.swift; sourceTree = "<group>"; };
+		37C7484A696B76F40D6A422C /* AppIcon.icns */ = {isa = PBXFileReference; includeInIndex = 1; path = AppIcon.icns; sourceTree = "<group>"; };
+		3E813419FE86C9AFC6AA1F1D /* MarkdownRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
+		442E5C78C159EE404816AEA0 /* HostBridgeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostBridgeTests.swift; sourceTree = "<group>"; };
+		523102DA47F4DABD8461291B /* NestedMarkdownResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NestedMarkdownResolver.swift; sourceTree = "<group>"; };
+		531BE9B77248E0106BECAA95 /* WindowRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowRegistryTests.swift; sourceTree = "<group>"; };
+		61DFE850B0E61E4E52835583 /* PreviewPanelBridgeRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelBridgeRouter.swift; sourceTree = "<group>"; };
+		63F764BB41DB9BE5EF20858C /* SaveCopyService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SaveCopyService.swift; sourceTree = "<group>"; };
+		64F58E39761D08921331E581 /* StoreKitEntitlementService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoreKitEntitlementService.swift; sourceTree = "<group>"; };
+		660AB830B518B43846FE8B08 /* FastMD.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FastMD.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		675B3D8F41D6DC41836A0E25 /* PreviewPanelController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelController.swift; sourceTree = "<group>"; };
+		77CC3E39C4179AC6B1AA5978 /* TriggerMutex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TriggerMutex.swift; sourceTree = "<group>"; };
+		7CEC4A0641D4FC6EDECAC4C5 /* FastMDTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FastMDTests.swift; sourceTree = "<group>"; };
+		86252B573FC8B9953C36D207 /* PreviewWindowRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewWindowRegistry.swift; sourceTree = "<group>"; };
+		88D890FD07032E2C4BE78AA8 /* ShellV2Protocol.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellV2Protocol.swift; sourceTree = "<group>"; };
+		9AF0D07478256CD017000098 /* SpaceKeyMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpaceKeyMonitor.swift; sourceTree = "<group>"; };
+		A0CA57176CF2FB27B60A1681 /* WebBundleSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebBundleSchemeHandler.swift; sourceTree = "<group>"; };
+		A300418D52B9C5F2A71E2962 /* FastMDTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FastMDTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A73402530259FB03D8525264 /* ShellBridgeScript.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellBridgeScript.swift; sourceTree = "<group>"; };
+		B34877A469DC05D702ADDA98 /* WireFormatCodec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WireFormatCodec.swift; sourceTree = "<group>"; };
+		B5631BB5E639ACBE15C13726 /* DocumentBridgeService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DocumentBridgeService.swift; sourceTree = "<group>"; };
+		B6976C6195C4D9F16BCABFAE /* FastMDApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FastMDApp.swift; sourceTree = "<group>"; };
+		B9B15FD4FE34FEC46B3C5ACC /* RuntimeLogger.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RuntimeLogger.swift; sourceTree = "<group>"; };
+		CFE7FB177FEA9CD6F45CB9C0 /* AccessibilityPermissionManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccessibilityPermissionManager.swift; sourceTree = "<group>"; };
+		D46C2726E903C60120C3F821 /* LocalAssetSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalAssetSchemeHandler.swift; sourceTree = "<group>"; };
+		DA226C0FA23023BC4F61CF6E /* MarkdownDocumentPolicy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentPolicy.swift; sourceTree = "<group>"; };
+		DCFBA1A884D0BEBCAD9A466A /* PreviewDocumentStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewDocumentStore.swift; sourceTree = "<group>"; };
+		E570C942C7A5DCFE581EF74C /* VendorAssetLoader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VendorAssetLoader.swift; sourceTree = "<group>"; };
+		E997DC140DB35EFBC27EB953 /* ProbeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProbeTests.swift; sourceTree = "<group>"; };
+		F0095BA012A755170FA3F0CA /* PreviewPanelPlacement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewPanelPlacement.swift; sourceTree = "<group>"; };
+		F45E473EB6C8A0238A8E1E59 /* FinderSelectionResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinderSelectionResolver.swift; sourceTree = "<group>"; };
+		F6EB0C2FF0BC6DEC2F1B3BC4 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		1EC9588CAC5824387D09750E /* Frameworks */ = {
+		B087BAD8714CE14D8769CBD0 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				67E1D05F5B286DDA15CE7AC6 /* Cocoa.framework in Frameworks */,
+				D69DD2FBA1641162F4AF29C4 /* Cocoa.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		40866CC118F2258C9D7F5869 /* Frameworks */ = {
+		E1C5A3DA28F78FFEC92878F8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				85B67E6E937F5373580BA6BA /* Cocoa.framework in Frameworks */,
+				AFC9EC10316F168EE22B921C /* Cocoa.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		0C1A64104B366FB88B5C4479 /* Sources */ = {
+		1B80B49D0C10CDDEE7D25FB9 /* FastMD */ = {
 			isa = PBXGroup;
 			children = (
-				3E5F070D07CE97604AF7D90E /* FastMD */,
-			);
-			name = Sources;
-			path = Sources;
-			sourceTree = "<group>";
-		};
-		23D9D4B56779AB4888C747BA /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				DF1EB391F8657489CC752B83 /* AppIcon.icns */,
-			);
-			name = Resources;
-			path = Resources;
-			sourceTree = "<group>";
-		};
-		3E5F070D07CE97604AF7D90E /* FastMD */ = {
-			isa = PBXGroup;
-			children = (
-				8AA1D7AF22F3B93EADF063E5 /* HostBridge */,
-				23D9D4B56779AB4888C747BA /* Resources */,
-				54B308836CA98FDCF146DE0A /* AccessibilityPermissionManager.swift */,
-				6B0805D73A4B25B095F3C7AA /* AppDelegate.swift */,
-				5095A7EC393A0E167D3BBCF6 /* FastMDApp.swift */,
-				8D9CA64FFFD5E8C6DC97F5C6 /* FinderPreviewCoordinator.swift */,
-				15080CB2A6771958BE14A894 /* FinderSelectionResolver.swift */,
-				8A0DAD70AB9BB760DDE3B169 /* LocalAssetSchemeHandler.swift */,
-				D8B351D71F1DB722F76B9B21 /* MarkdownDocumentPolicy.swift */,
-				BC0526696A7D70143B30433B /* MarkdownRenderer.swift */,
-				904B6C613D7E33A29A03D939 /* PreviewDocumentStore.swift */,
-				D500D2EA84C47D5896CBB07C /* PreviewPanelController.swift */,
-				A20000010000000000000001 /* PreviewWindowRegistry.swift */,
-				863C114F6EBB810DB5F0947A /* RuntimeLogger.swift */,
-				FF82BFF18DC617DD7907C092 /* SpaceKeyMonitor.swift */,
-				74B22BCFDA3A7E1A3ABC4DDD /* VendorAssetLoader.swift */,
+				9E866C0459BB441325A1D8C5 /* HostBridge */,
+				C7B43A3EBBC98C849A0A4101 /* Resources */,
+				CFE7FB177FEA9CD6F45CB9C0 /* AccessibilityPermissionManager.swift */,
+				10CDAF18EEC0AC333DE065D8 /* AppDelegate.swift */,
+				B6976C6195C4D9F16BCABFAE /* FastMDApp.swift */,
+				2A78F1EC545C3E45583D60A0 /* FinderPreviewCoordinator.swift */,
+				F45E473EB6C8A0238A8E1E59 /* FinderSelectionResolver.swift */,
+				D46C2726E903C60120C3F821 /* LocalAssetSchemeHandler.swift */,
+				DA226C0FA23023BC4F61CF6E /* MarkdownDocumentPolicy.swift */,
+				3E813419FE86C9AFC6AA1F1D /* MarkdownRenderer.swift */,
+				DCFBA1A884D0BEBCAD9A466A /* PreviewDocumentStore.swift */,
+				675B3D8F41D6DC41836A0E25 /* PreviewPanelController.swift */,
+				86252B573FC8B9953C36D207 /* PreviewWindowRegistry.swift */,
+				B9B15FD4FE34FEC46B3C5ACC /* RuntimeLogger.swift */,
+				9AF0D07478256CD017000098 /* SpaceKeyMonitor.swift */,
+				E570C942C7A5DCFE581EF74C /* VendorAssetLoader.swift */,
 			);
 			name = FastMD;
 			path = FastMD;
 			sourceTree = "<group>";
 		};
-		8AA1D7AF22F3B93EADF063E5 /* HostBridge */ = {
+		1F3FDF975087BDB3D9D8315C /* FastMDTests */ = {
 			isa = PBXGroup;
 			children = (
-				E6AA878583253D13E9E959CE /* DocumentBridgeService.swift */,
-				B25DC1D34C156D2593C60E1C /* HostStorage.swift */,
-				A20000030000000000000003 /* NestedMarkdownResolver.swift */,
-				1EE31FF5668052A5B5DC7A77 /* PreviewPanelBridgeRouter.swift */,
-				1EA71D882960D08F6F581E20 /* PreviewPanelPlacement.swift */,
-				A20000040000000000000004 /* SaveCopyService.swift */,
-				D473FB1F4B144B8F80144D2D /* ShellBridgeScript.swift */,
-				A20000020000000000000002 /* ShellV2Protocol.swift */,
-				F831D280DA0F53854ACB6093 /* TriggerMutex.swift */,
-				BCB4CC30B6A9BD37F1596654 /* WebBundleSchemeHandler.swift */,
-				9777BFC9D046E6F3E760C026 /* WireFormatCodec.swift */,
-			);
-			name = HostBridge;
-			path = HostBridge;
-			sourceTree = "<group>";
-		};
-		910F8AC4CD9D41926D094CE9 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				80927FF9B27E6F3B68A086CD /* FastMD.app */,
-				A4DF5F269E913F5DA8B3690C /* FastMDTests.xctest */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		A8B7079914C160B321331682 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				EE68544D6E442EF03EC5487D /* OS X */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		CE5C88A35163C066A7DDCA55 = {
-			isa = PBXGroup;
-			children = (
-				A8B7079914C160B321331682 /* Frameworks */,
-				910F8AC4CD9D41926D094CE9 /* Products */,
-				0C1A64104B366FB88B5C4479 /* Sources */,
-				E2E1387DC836201B5AC2ECD5 /* Tests */,
-			);
-			sourceTree = "<group>";
-		};
-		E2E1387DC836201B5AC2ECD5 /* Tests */ = {
-			isa = PBXGroup;
-			children = (
-				F092DE90750BE3B4632C4981 /* FastMDTests */,
-			);
-			name = Tests;
-			path = Tests;
-			sourceTree = "<group>";
-		};
-		EE68544D6E442EF03EC5487D /* OS X */ = {
-			isa = PBXGroup;
-			children = (
-				78102CE76CA2A06C4AB8F2E3 /* Cocoa.framework */,
-			);
-			name = "OS X";
-			sourceTree = "<group>";
-		};
-		F092DE90750BE3B4632C4981 /* FastMDTests */ = {
-			isa = PBXGroup;
-			children = (
-				D44907B6E663657C870655E8 /* FastMDTests.swift */,
-				FA3D0A6740943BA1BF73271E /* HostBridgeTests.swift */,
-				F9502673775723B7F2F5936A /* ProbeTests.swift */,
-				A20000050000000000000005 /* WindowRegistryTests.swift */,
+				7CEC4A0641D4FC6EDECAC4C5 /* FastMDTests.swift */,
+				442E5C78C159EE404816AEA0 /* HostBridgeTests.swift */,
+				E997DC140DB35EFBC27EB953 /* ProbeTests.swift */,
+				531BE9B77248E0106BECAA95 /* WindowRegistryTests.swift */,
 			);
 			name = FastMDTests;
 			path = FastMDTests;
 			sourceTree = "<group>";
 		};
+		65FE77E7331195629F4C1CF9 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				F6EB0C2FF0BC6DEC2F1B3BC4 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		6BB23682F5561D9FE9DF4A1B /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				1F3FDF975087BDB3D9D8315C /* FastMDTests */,
+			);
+			name = Tests;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		72F76EB0D22EA3AEC5FD4D38 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				65FE77E7331195629F4C1CF9 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		9E866C0459BB441325A1D8C5 /* HostBridge */ = {
+			isa = PBXGroup;
+			children = (
+				B5631BB5E639ACBE15C13726 /* DocumentBridgeService.swift */,
+				1B0F10210B69CE76144C147E /* HostStorage.swift */,
+				523102DA47F4DABD8461291B /* NestedMarkdownResolver.swift */,
+				61DFE850B0E61E4E52835583 /* PreviewPanelBridgeRouter.swift */,
+				F0095BA012A755170FA3F0CA /* PreviewPanelPlacement.swift */,
+				63F764BB41DB9BE5EF20858C /* SaveCopyService.swift */,
+				A73402530259FB03D8525264 /* ShellBridgeScript.swift */,
+				88D890FD07032E2C4BE78AA8 /* ShellV2Protocol.swift */,
+				64F58E39761D08921331E581 /* StoreKitEntitlementService.swift */,
+				77CC3E39C4179AC6B1AA5978 /* TriggerMutex.swift */,
+				A0CA57176CF2FB27B60A1681 /* WebBundleSchemeHandler.swift */,
+				B34877A469DC05D702ADDA98 /* WireFormatCodec.swift */,
+			);
+			name = HostBridge;
+			path = HostBridge;
+			sourceTree = "<group>";
+		};
+		AFEB84AFFEB1F0876BFE166D = {
+			isa = PBXGroup;
+			children = (
+				72F76EB0D22EA3AEC5FD4D38 /* Frameworks */,
+				CB1515CE69B8CA96E845008B /* Products */,
+				B9C1D44EE78A513743418EF3 /* Sources */,
+				6BB23682F5561D9FE9DF4A1B /* Tests */,
+			);
+			sourceTree = "<group>";
+		};
+		B9C1D44EE78A513743418EF3 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1B80B49D0C10CDDEE7D25FB9 /* FastMD */,
+			);
+			name = Sources;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C7B43A3EBBC98C849A0A4101 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				37C7484A696B76F40D6A422C /* AppIcon.icns */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		CB1515CE69B8CA96E845008B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				660AB830B518B43846FE8B08 /* FastMD.app */,
+				A300418D52B9C5F2A71E2962 /* FastMDTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		3A6C159D8DC312EB35F16798 /* FastMD */ = {
+		000393FE87757B114BA8E0A0 /* FastMD */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5E926DD08D42E07D6307E147 /* Build configuration list for PBXNativeTarget "FastMD" */;
+			buildConfigurationList = F4B1013684BBA4D5A712A2F2 /* Build configuration list for PBXNativeTarget "FastMD" */;
 			buildPhases = (
-				6292A289B8D322EBC89ED3D3 /* Sources */,
-				1EC9588CAC5824387D09750E /* Frameworks */,
-				821C7BCF8FF2DA5A5CAB295F /* Resources */,
-				B2205CA457103C807D70BEBE /* Copy WebBundle */,
+				FEC6EB81B6C3AF4A0E6E9018 /* Sources */,
+				B087BAD8714CE14D8769CBD0 /* Frameworks */,
+				2FB3434233457FB20580AAE4 /* Resources */,
+				AAF5AC3BE34BC8EE4D5AA3EA /* Copy WebBundle */,
 			);
 			buildRules = (
 			);
@@ -242,38 +245,38 @@
 			);
 			name = FastMD;
 			productName = FastMD;
-			productReference = 80927FF9B27E6F3B68A086CD /* FastMD.app */;
+			productReference = 660AB830B518B43846FE8B08 /* FastMD.app */;
 			productType = "com.apple.product-type.application";
 		};
-		E0D7A0531616892B6E3843E2 /* FastMDTests */ = {
+		CA70FFEB626CFF1B69E51205 /* FastMDTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 14F8987F012E8E7A10C9D6FF /* Build configuration list for PBXNativeTarget "FastMDTests" */;
+			buildConfigurationList = EF213402800BC35263F43834 /* Build configuration list for PBXNativeTarget "FastMDTests" */;
 			buildPhases = (
-				64F18F6B955B10842D9FC031 /* Sources */,
-				40866CC118F2258C9D7F5869 /* Frameworks */,
-				0C7E1C0C284A98F4C6DD1E78 /* Resources */,
+				DCD2B6E29BDD97B923B02274 /* Sources */,
+				E1C5A3DA28F78FFEC92878F8 /* Frameworks */,
+				1F2D02DF55CF0424C0575E30 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				D3E10C12AFCFD0F132AED29D /* PBXTargetDependency */,
+				3407ACA40FAFB7E38D6BCF8C /* PBXTargetDependency */,
 			);
 			name = FastMDTests;
 			productName = FastMDTests;
-			productReference = A4DF5F269E913F5DA8B3690C /* FastMDTests.xctest */;
+			productReference = A300418D52B9C5F2A71E2962 /* FastMDTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		0A4DDA7719FA18DE88175574 /* Project object */ = {
+		0ED25A7785633C1C93BAC18A /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 2640;
 				LastUpgradeCheck = 2640;
 				ORGANIZATIONNAME = FastMD;
 			};
-			buildConfigurationList = 0584B5364222B5E8571F71E1 /* Build configuration list for PBXProject "FastMD" */;
+			buildConfigurationList = 2F95B712810A6E168598EE92 /* Build configuration list for PBXProject "FastMD" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -281,39 +284,39 @@
 				en,
 				Base,
 			);
-			mainGroup = CE5C88A35163C066A7DDCA55;
+			mainGroup = AFEB84AFFEB1F0876BFE166D;
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 910F8AC4CD9D41926D094CE9 /* Products */;
+			productRefGroup = CB1515CE69B8CA96E845008B /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				3A6C159D8DC312EB35F16798 /* FastMD */,
-				E0D7A0531616892B6E3843E2 /* FastMDTests */,
+				000393FE87757B114BA8E0A0 /* FastMD */,
+				CA70FFEB626CFF1B69E51205 /* FastMDTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		0C7E1C0C284A98F4C6DD1E78 /* Resources */ = {
+		1F2D02DF55CF0424C0575E30 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		821C7BCF8FF2DA5A5CAB295F /* Resources */ = {
+		2FB3434233457FB20580AAE4 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0F44B5E5AFE93C9FE296F95D /* AppIcon.icns in Resources */,
+				C20A014333A89D74BD1B8EBF /* AppIcon.icns in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		B2205CA457103C807D70BEBE /* Copy WebBundle */ = {
+		AAF5AC3BE34BC8EE4D5AA3EA /* Copy WebBundle */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -335,118 +338,101 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		6292A289B8D322EBC89ED3D3 /* Sources */ = {
+		DCD2B6E29BDD97B923B02274 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2F23289E172F94683FB0A3D3 /* AccessibilityPermissionManager.swift in Sources */,
-				82158A8379B9CF10598A4618 /* AppDelegate.swift in Sources */,
-				121C9F6A8DCCED651F8B4EA7 /* FastMDApp.swift in Sources */,
-				1742A0EDB63DD3BC8C482C60 /* FinderPreviewCoordinator.swift in Sources */,
-				7500EBD6662C093A4970CB5C /* FinderSelectionResolver.swift in Sources */,
-				554343B64F2F232D7F1D0DCF /* LocalAssetSchemeHandler.swift in Sources */,
-				9D63226B2C88146ED6D12DC6 /* MarkdownDocumentPolicy.swift in Sources */,
-				8489B3D4E2A5B8244155B8C6 /* MarkdownRenderer.swift in Sources */,
-				2C072A1087C75B0E2326F6BB /* PreviewDocumentStore.swift in Sources */,
-				FE3E7F2EB968595CF76B92A8 /* PreviewPanelController.swift in Sources */,
-				A10000010000000000000001 /* PreviewWindowRegistry.swift in Sources */,
-				22DB5557223DBFC3C695B357 /* RuntimeLogger.swift in Sources */,
-				84ACB3AB6E1FFD94E26507D1 /* SpaceKeyMonitor.swift in Sources */,
-				A2AB5324FB15BF23E0A0691B /* VendorAssetLoader.swift in Sources */,
-				C44F16655C72E44571BA4C3C /* DocumentBridgeService.swift in Sources */,
-				7AF6AB5AA93F023B5F4C6B7A /* HostStorage.swift in Sources */,
-				188423FB52009E8F0C54C62C /* PreviewPanelBridgeRouter.swift in Sources */,
-				3E3B8EFD9E6EB471CA236CDC /* PreviewPanelPlacement.swift in Sources */,
-				86C7968D72D5CB59A0104B84 /* ShellBridgeScript.swift in Sources */,
-				A10000020000000000000002 /* ShellV2Protocol.swift in Sources */,
-				A10000030000000000000003 /* NestedMarkdownResolver.swift in Sources */,
-				A10000040000000000000004 /* SaveCopyService.swift in Sources */,
-				148CD0695D0D8216E5FB8EC1 /* TriggerMutex.swift in Sources */,
-				FD33CBD7EE51B4EDFA07A79B /* WebBundleSchemeHandler.swift in Sources */,
-				27A28BB7472611E0579F7DF1 /* WireFormatCodec.swift in Sources */,
+				BA9EBCEFD417711FCF8A213D /* FastMDTests.swift in Sources */,
+				5A451FB86E18E8FAC6C6425A /* HostBridgeTests.swift in Sources */,
+				150E246579A577CEB34BA4E4 /* ProbeTests.swift in Sources */,
+				18315D578841AF78CADC8897 /* WindowRegistryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		64F18F6B955B10842D9FC031 /* Sources */ = {
+		FEC6EB81B6C3AF4A0E6E9018 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B13AA026E70D572F62BE04DC /* FastMDTests.swift in Sources */,
-				8A4EDBB1418E135607E85623 /* HostBridgeTests.swift in Sources */,
-				E394BEE8BC4C3ADBCBACF372 /* ProbeTests.swift in Sources */,
-				A10000050000000000000005 /* WindowRegistryTests.swift in Sources */,
+				CB3EA20A72BFF635A8D0EAA6 /* AccessibilityPermissionManager.swift in Sources */,
+				40BAE1CC4AF2CAD42A0231AE /* AppDelegate.swift in Sources */,
+				5573A56D9EE1BE875B810EBA /* FastMDApp.swift in Sources */,
+				6210EA03ECAC865E212AF97B /* FinderPreviewCoordinator.swift in Sources */,
+				A1FBB0BC167F24F8170A0BFB /* FinderSelectionResolver.swift in Sources */,
+				3F354083219249F1120706C7 /* LocalAssetSchemeHandler.swift in Sources */,
+				2A4B7EEF67015B402013D44C /* MarkdownDocumentPolicy.swift in Sources */,
+				FE0F6F91389F314D1CD985CA /* MarkdownRenderer.swift in Sources */,
+				1F0087F01C3E026249AD08B3 /* PreviewDocumentStore.swift in Sources */,
+				17ABB234EB26BACCAD8A701B /* PreviewPanelController.swift in Sources */,
+				9AD372746181BB9005221651 /* PreviewWindowRegistry.swift in Sources */,
+				550ACBFA9ACDBDC8FC014229 /* RuntimeLogger.swift in Sources */,
+				0E981F43671397B172008883 /* SpaceKeyMonitor.swift in Sources */,
+				7D08B45C0F7C1DDE3D41E599 /* VendorAssetLoader.swift in Sources */,
+				A78096E1F5D7CAB111743E03 /* DocumentBridgeService.swift in Sources */,
+				A41448F346CA58CFFDA2EB05 /* HostStorage.swift in Sources */,
+				BD663D7A127F6E9757433E20 /* NestedMarkdownResolver.swift in Sources */,
+				ECA16C6A11D8E6B95DE88F2F /* PreviewPanelBridgeRouter.swift in Sources */,
+				904F6C947FB9D16B9811EC56 /* PreviewPanelPlacement.swift in Sources */,
+				76C8342389898A974E78E2D2 /* SaveCopyService.swift in Sources */,
+				67011A92C7E4A47FF1094D56 /* ShellBridgeScript.swift in Sources */,
+				DB8869EED9A364F6F1F534E1 /* ShellV2Protocol.swift in Sources */,
+				56E24CA5017E54970D5385EC /* StoreKitEntitlementService.swift in Sources */,
+				3B6DBB251281E0B81FEE43FF /* TriggerMutex.swift in Sources */,
+				057EA09686864E57FCA05ADA /* WebBundleSchemeHandler.swift in Sources */,
+				43F7814B6335A21BBB982E3E /* WireFormatCodec.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		D3E10C12AFCFD0F132AED29D /* PBXTargetDependency */ = {
+		3407ACA40FAFB7E38D6BCF8C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = FastMD;
-			target = 3A6C159D8DC312EB35F16798 /* FastMD */;
-			targetProxy = 56592D3CB0EA1F42984B9E81 /* PBXContainerItemProxy */;
+			target = 000393FE87757B114BA8E0A0 /* FastMD */;
+			targetProxy = EE9CBD4D6FAAFD7B31DB8C41 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		13CC2556AA2D06F45F874BC5 /* Release */ = {
+		0A6F65F87E5DB12021D46E79 /* OpenDebug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				CURRENT_PROJECT_VERSION = 20099;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
-				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
-			};
-			name = Release;
-		};
-		15AE438D85DCACF35AA565D1 /* OpenDebug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_IDENTITY = "";
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
 			};
 			name = OpenDebug;
 		};
-		164725F66F3C51EA3E41AD43 /* ClosedDebug */ = {
+		15B855D31DE163C0A08A48A6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 20099;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
+			};
+			name = Release;
+		};
+		258726764C920B5D1A23E7C2 /* ClosedDebug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -510,7 +496,7 @@
 			};
 			name = ClosedDebug;
 		};
-		185FC49C6C8F936A93414444 /* ClosedRelease */ = {
+		37F4DA016F33CCB6E67316D5 /* ClosedRelease */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -567,220 +553,26 @@
 			};
 			name = ClosedRelease;
 		};
-		1E6AC6310ADA555754B9E7A7 /* Debug */ = {
+		3A435DBEF362051AEE3D6244 /* OpenRelease */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				CURRENT_PROJECT_VERSION = 20099;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
-				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
 			};
-			name = Debug;
+			name = OpenRelease;
 		};
-		42379F5192831DE2EC1B4E13 /* OpenDebug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
-					"$(inherited)",
-				);
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 6.0;
-			};
-			name = OpenDebug;
-		};
-		466D33F655B291D19488F699 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
-					"$(inherited)",
-				);
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 6.0;
-			};
-			name = Debug;
-		};
-		5283B575DA0CB51E7571B1A3 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 6.0;
-			};
-			name = Release;
-		};
-		6A0FC6FBDE2C8525BA612E04 /* ClosedDebug */ = {
+		520886F506B9DCFE29CD533C /* ClosedDebug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -789,7 +581,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
+				CURRENT_PROJECT_VERSION = 20099;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
@@ -808,7 +600,7 @@
 			};
 			name = ClosedDebug;
 		};
-		765B01DA101D7A0D15730346 /* OpenRelease */ = {
+		6D172CBF988CF77165600215 /* ClosedRelease */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -817,92 +609,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 6.0;
-			};
-			name = OpenRelease;
-		};
-		77AA123FBEC1EDAF86DE8F8D /* OpenDebug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
-				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
-			};
-			name = OpenDebug;
-		};
-		7BD089A1B2B749A3B87DD1A2 /* ClosedRelease */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
-				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ai.zenkit.fastmd.macTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
-			};
-			name = ClosedRelease;
-		};
-		9207EF7FCB200E7E738FE11E /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
-				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = macosx;
-				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
-			};
-			name = Debug;
-		};
-		9586B6C7A561E6069194395F /* ClosedRelease */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_IDENTITY = "";
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10099;
+				CURRENT_PROJECT_VERSION = 20099;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
@@ -921,26 +628,99 @@
 			};
 			name = ClosedRelease;
 		};
-		A8B2C5BF39CE0CF7C0F924E7 /* ClosedDebug */ = {
+		8409DF590BA75F8C1442D21D /* OpenDebug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = OpenDebug;
+		};
+		8C333BB8C4AB6D992521006C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 20099;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ai.zenkit.fastmd.macTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
 			};
-			name = ClosedDebug;
+			name = Release;
 		};
-		CCA16983B9DA9B804335B1C1 /* OpenRelease */ = {
+		8EB849B4A854965A0599DCDA /* OpenRelease */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -997,14 +777,162 @@
 			};
 			name = OpenRelease;
 		};
-		E25F6AB37AEE4CC25958EF91 /* OpenRelease */ = {
+		961453265E584C2B6051F8ED /* OpenDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 20099;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+			};
+			name = OpenDebug;
+		};
+		9DB2CD1204A739FE339A6440 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 20099;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A698D27D94E045CCC050A075 /* OpenRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 20099;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenFastMD;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "OpenFastMD uses Finder automation to resolve the one Markdown file selected when you press Space.";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.mac;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+			};
+			name = OpenRelease;
+		};
+		AF6748B6DC4A6E29776274D9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B42FA211AF7B494ABED1DF89 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
+				CURRENT_PROJECT_VERSION = 20099;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.2.0;
@@ -1014,70 +942,146 @@
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
 			};
-			name = OpenRelease;
+			name = Debug;
 		};
-		FBA7E99FDBDFD2E33D6DE497 /* Release */ = {
+		DD85172BC428F9A1D14B50D8 /* ClosedDebug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 10099;
+				CURRENT_PROJECT_VERSION = 20099;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.weiyangzen.openfastmd.macTests;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.zenkit.fastmd.macTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
+			};
+			name = ClosedDebug;
+		};
+		F3FF9BF146EACB39844B76AA /* ClosedRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 20099;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.zenkit.fastmd.macTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FastMD.app/Contents/MacOS/FastMD";
+			};
+			name = ClosedRelease;
+		};
+		F5E79E1666DF94B206D27843 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0584B5364222B5E8571F71E1 /* Build configuration list for PBXProject "FastMD" */ = {
+		2F95B712810A6E168598EE92 /* Build configuration list for PBXProject "FastMD" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				466D33F655B291D19488F699 /* Debug */,
-				5283B575DA0CB51E7571B1A3 /* Release */,
-				42379F5192831DE2EC1B4E13 /* OpenDebug */,
-				CCA16983B9DA9B804335B1C1 /* OpenRelease */,
-				164725F66F3C51EA3E41AD43 /* ClosedDebug */,
-				185FC49C6C8F936A93414444 /* ClosedRelease */,
+				AF6748B6DC4A6E29776274D9 /* Debug */,
+				F5E79E1666DF94B206D27843 /* Release */,
+				8409DF590BA75F8C1442D21D /* OpenDebug */,
+				8EB849B4A854965A0599DCDA /* OpenRelease */,
+				258726764C920B5D1A23E7C2 /* ClosedDebug */,
+				37F4DA016F33CCB6E67316D5 /* ClosedRelease */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		14F8987F012E8E7A10C9D6FF /* Build configuration list for PBXNativeTarget "FastMDTests" */ = {
+		EF213402800BC35263F43834 /* Build configuration list for PBXNativeTarget "FastMDTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				FBA7E99FDBDFD2E33D6DE497 /* Release */,
-				9207EF7FCB200E7E738FE11E /* Debug */,
-				77AA123FBEC1EDAF86DE8F8D /* OpenDebug */,
-				E25F6AB37AEE4CC25958EF91 /* OpenRelease */,
-				A8B2C5BF39CE0CF7C0F924E7 /* ClosedDebug */,
-				7BD089A1B2B749A3B87DD1A2 /* ClosedRelease */,
+				15B855D31DE163C0A08A48A6 /* Release */,
+				B42FA211AF7B494ABED1DF89 /* Debug */,
+				0A6F65F87E5DB12021D46E79 /* OpenDebug */,
+				3A435DBEF362051AEE3D6244 /* OpenRelease */,
+				DD85172BC428F9A1D14B50D8 /* ClosedDebug */,
+				F3FF9BF146EACB39844B76AA /* ClosedRelease */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5E926DD08D42E07D6307E147 /* Build configuration list for PBXNativeTarget "FastMD" */ = {
+		F4B1013684BBA4D5A712A2F2 /* Build configuration list for PBXNativeTarget "FastMD" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				13CC2556AA2D06F45F874BC5 /* Release */,
-				1E6AC6310ADA555754B9E7A7 /* Debug */,
-				15AE438D85DCACF35AA565D1 /* OpenDebug */,
-				765B01DA101D7A0D15730346 /* OpenRelease */,
-				6A0FC6FBDE2C8525BA612E04 /* ClosedDebug */,
-				9586B6C7A561E6069194395F /* ClosedRelease */,
+				8C333BB8C4AB6D992521006C /* Release */,
+				9DB2CD1204A739FE339A6440 /* Debug */,
+				961453265E584C2B6051F8ED /* OpenDebug */,
+				A698D27D94E045CCC050A075 /* OpenRelease */,
+				520886F506B9DCFE29CD533C /* ClosedDebug */,
+				6D172CBF988CF77165600215 /* ClosedRelease */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 0A4DDA7719FA18DE88175574 /* Project object */;
+	rootObject = 0ED25A7785633C1C93BAC18A /* Project object */;
 }

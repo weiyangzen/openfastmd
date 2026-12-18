@@ -21,6 +21,14 @@ struct MobileDiagramCardView: View {
                 .tint(.primary)
 
                 Button {
+                    store.editingDiagram = InspectedDiagramSelection(fence: fence)
+                } label: {
+                    Image(systemName: "pencil")
+                }
+                .accessibilityLabel("Edit Diagram Source")
+                .accessibilityIdentifier("fastmd.diagram.edit.\(fence.index)")
+
+                Button {
                     store.inspectedDiagram = InspectedDiagramSelection(fence: fence)
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -43,6 +51,9 @@ struct MobileDiagramCardView: View {
                     .stroke(Color(.separator), lineWidth: 1)
             )
             .accessibilityIdentifier("fastmd.diagram.\(fence.index)")
+            .onTapGesture(count: 2) {
+                store.editingDiagram = InspectedDiagramSelection(fence: fence)
+            }
         }
         .padding(10)
         .background(Color(.secondarySystemBackground))
@@ -99,6 +110,43 @@ struct MobileDiagramInspectorSheet: View {
             ) { updated in
                 store.updateDiagramSession(updated, for: fence.index)
             }
+        }
+    }
+}
+
+@available(iOS 15.0, *)
+struct MobileDiagramSourceEditorSheet: View {
+    @ObservedObject var store: MobileReaderStore
+    let fence: ExtractedDiagramFence
+    @State private var draft: String
+
+    init(store: MobileReaderStore, fence: ExtractedDiagramFence) {
+        self.store = store
+        self.fence = fence
+        self._draft = State(initialValue: fence.source)
+    }
+
+    var body: some View {
+        NavigationView {
+            TextEditor(text: $draft)
+                .font(.system(.body, design: .monospaced))
+                .disableAutocorrection(true)
+                .textInputAutocapitalization(.never)
+                .padding(12)
+                .navigationTitle("Edit \(fence.lang.rawValue.capitalized)")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            store.editingDiagram = nil
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            store.commitDiagramSourceEdit(for: fence, updatedSource: draft)
+                        }
+                    }
+                }
         }
     }
 }

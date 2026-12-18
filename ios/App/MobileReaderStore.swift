@@ -47,6 +47,7 @@ final class MobileReaderStore: ObservableObject {
     @Published var isSearchVisible = false
     @Published var searchQuery = ""
     @Published var inspectedDiagram: InspectedDiagramSelection?
+    @Published var editingDiagram: InspectedDiagramSelection?
     @Published var pendingExternalLinkURL: URL?
     @Published var pendingFolderGrantPrompt: PendingIOSFolderGrant?
     @Published var pendingSaveCopyExport: PresentedSaveCopyJob?
@@ -374,6 +375,56 @@ final class MobileReaderStore: ObservableObject {
                     && fence.source.trimmingCharacters(in: .whitespacesAndNewlines)
                     == (block.richFallback?.source ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             }
+    }
+
+    func commitDiagramSourceEdit(for fence: ExtractedDiagramFence, updatedSource: String) {
+        guard let doc = activeDocument else { return }
+        let bodyStart = fence.startLine + 1
+        let bodyEnd = max(bodyStart, fence.endLine)
+        let lines = updatedSource
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        do {
+            let nextMarkdown = try DiagramFenceCodec.applyDocumentEdit(
+                startLine: bodyStart,
+                endLine: bodyEnd,
+                replacementLines: lines,
+                to: doc.markdown
+            )
+            let updatedDoc = MarkdownLoadResult(
+                documentID: doc.documentID,
+                displayName: doc.displayName,
+                markdown: nextMarkdown,
+                byteCount: nextMarkdown.utf8.count
+            )
+            activeDocument = updatedDoc
+            diagramFences = DiagramFenceCodec.extractDiagramFences(from: nextMarkdown)
+            screenState = Self.withTitle(
+                updatedDoc.displayName,
+                on: engine.loadedState(
+                    document: updatedDoc,
+                    recentDocuments: recentStore.summaries(),
+                    selectedFontTier: screenState.selectedFontTier,
+                    themeScheme: screenState.themeScheme
+                )
+            )
+            if let url = activeDocumentURL {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    try nextMarkdown.write(to: url, atomically: true, encoding: .utf8)
+                    statusBanner = "Saved diagram source."
+                } catch {
+                    statusBanner = "Updated preview (use Save Copy to export read-only file)."
+                }
+            } else {
+                statusBanner = "Updated diagram preview."
+            }
+            editingDiagram = nil
+        } catch {
+            statusBanner = "Unable to apply diagram edit: \(error.localizedDescription)"
+        }
     }
 
     func syncNavigationAvailability() {

@@ -64,6 +64,9 @@ struct MobileReaderHostView: View {
         .sheet(item: $store.inspectedDiagram) { selection in
             MobileDiagramInspectorSheet(store: store, fence: selection.fence)
         }
+        .sheet(item: $store.editingDiagram) { selection in
+            MobileDiagramSourceEditorSheet(store: store, fence: selection.fence)
+        }
         .alert(
             "Open External Link?",
             isPresented: Binding(

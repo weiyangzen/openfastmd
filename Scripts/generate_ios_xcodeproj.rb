@@ -109,9 +109,19 @@ def configure_app_target(target, version_info, editions)
     s = config.build_settings
     s.delete('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME')
     s['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
-    s['CODE_SIGN_IDENTITY'] = ''
-    s['CODE_SIGNING_ALLOWED'] = 'NO'
-    s['CODE_SIGNING_REQUIRED'] = 'NO'
+    dev_team = ENV['FASTMD_DEVELOPMENT_TEAM'].to_s.strip
+    sign_id = ENV['FASTMD_SIGN_IDENTITY'].to_s.strip
+    if dev_team.empty?
+      s['CODE_SIGN_IDENTITY'] = ''
+      s['CODE_SIGNING_ALLOWED'] = 'NO'
+      s['CODE_SIGNING_REQUIRED'] = 'NO'
+    else
+      s['DEVELOPMENT_TEAM'] = dev_team
+      s['CODE_SIGN_STYLE'] = sign_id.empty? ? 'Automatic' : 'Manual'
+      s['CODE_SIGN_IDENTITY'] = sign_id unless sign_id.empty?
+      s['CODE_SIGNING_ALLOWED'] = 'YES'
+      s['CODE_SIGNING_REQUIRED'] = 'YES'
+    end
     s['CURRENT_PROJECT_VERSION'] = version_info[:build_number]
     s['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
     s['GENERATE_INFOPLIST_FILE'] = 'YES'

@@ -92,9 +92,21 @@ def configure_app_target(target, manifests)
     edition = manifests.fetch(spec[:edition])
     display_name = edition.fetch('displayName')
 
-    config.build_settings['CODE_SIGN_IDENTITY'] = ''
-    config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
-    config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+    dev_team = ENV['FASTMD_DEVELOPMENT_TEAM'].to_s.strip
+    sign_id = ENV['FASTMD_SIGN_IDENTITY'].to_s.strip
+    entitlements = ENV['FASTMD_CODE_SIGN_ENTITLEMENTS'].to_s.strip
+    if dev_team.empty?
+      config.build_settings['CODE_SIGN_IDENTITY'] = ''
+      config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+      config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+    else
+      config.build_settings['DEVELOPMENT_TEAM'] = dev_team
+      config.build_settings['CODE_SIGN_STYLE'] = sign_id.empty? ? 'Automatic' : 'Manual'
+      config.build_settings['CODE_SIGN_IDENTITY'] = sign_id unless sign_id.empty?
+      config.build_settings['CODE_SIGNING_ALLOWED'] = 'YES'
+      config.build_settings['CODE_SIGNING_REQUIRED'] = 'YES'
+    end
+    config.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlements unless entitlements.empty?
     config.build_settings['CURRENT_PROJECT_VERSION'] = edition.fetch('buildNumber').to_s
     config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
     config.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
@@ -123,9 +135,21 @@ def configure_test_target(target, manifests)
     edition = manifests.fetch(spec[:edition])
 
     config.build_settings['BUNDLE_LOADER'] = '$(TEST_HOST)'
-    config.build_settings['CODE_SIGN_IDENTITY'] = ''
-    config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
-    config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+    dev_team = ENV['FASTMD_DEVELOPMENT_TEAM'].to_s.strip
+    sign_id = ENV['FASTMD_SIGN_IDENTITY'].to_s.strip
+    entitlements = ENV['FASTMD_CODE_SIGN_ENTITLEMENTS'].to_s.strip
+    if dev_team.empty?
+      config.build_settings['CODE_SIGN_IDENTITY'] = ''
+      config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+      config.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+    else
+      config.build_settings['DEVELOPMENT_TEAM'] = dev_team
+      config.build_settings['CODE_SIGN_STYLE'] = sign_id.empty? ? 'Automatic' : 'Manual'
+      config.build_settings['CODE_SIGN_IDENTITY'] = sign_id unless sign_id.empty?
+      config.build_settings['CODE_SIGNING_ALLOWED'] = 'YES'
+      config.build_settings['CODE_SIGNING_REQUIRED'] = 'YES'
+    end
+    config.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlements unless entitlements.empty?
     config.build_settings['CURRENT_PROJECT_VERSION'] = edition.fetch('buildNumber').to_s
     config.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
     config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = MACOS_DEPLOYMENT_TARGET
