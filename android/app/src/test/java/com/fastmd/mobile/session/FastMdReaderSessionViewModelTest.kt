@@ -386,4 +386,17 @@ class FastMdReaderSessionViewModelTest {
             lastOpenedEpochMillis = 1_700_000_010_000L,
             writeCapability = DocumentWriteCapability.ReadOnly,
         )
+
+    @Test
+    fun stagePdfSaveCopyProducesPdfTicketWithExpectedMediaType() {
+        val session = FastMdReaderSessionViewModel()
+        session.readerState.value = readyState()
+        val samplePdf = "%PDF-1.4\n%%EOF\n".toByteArray()
+        val staged = session.stagePdfSaveCopy { _, _ -> samplePdf }
+        assertTrue(staged is com.fastmd.mobile.core.navigation.SaveCopyTicketCheck.Valid)
+        val ticket = (staged as com.fastmd.mobile.core.navigation.SaveCopyTicketCheck.Valid).ticket
+        assertEquals("note.pdf", ticket.suggestedName)
+        assertEquals("application/pdf", ticket.mediaType)
+        assertEquals(ticket.ticketId, session.pendingSaveCopyTicketId)
+    }
 }

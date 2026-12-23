@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "000393FE87757B114BA8E0A0"
+               BlueprintIdentifier = "BAA6E98C75652C67F7FDBAD9"
                BuildableName = "FastMD.app"
                BlueprintName = "FastMD"
                ReferencedContainer = "container:FastMD.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CA70FFEB626CFF1B69E51205"
+               BlueprintIdentifier = "BA09435F57A39B4CA272243F"
                BuildableName = "FastMDTests.xctest"
                BlueprintName = "FastMDTests"
                ReferencedContainer = "container:FastMD.xcodeproj">
@@ -44,7 +44,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "000393FE87757B114BA8E0A0"
+            BlueprintIdentifier = "BAA6E98C75652C67F7FDBAD9"
             BuildableName = "FastMD.app"
             BlueprintName = "FastMD"
             ReferencedContainer = "container:FastMD.xcodeproj">
@@ -55,7 +55,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CA70FFEB626CFF1B69E51205"
+               BlueprintIdentifier = "BA09435F57A39B4CA272243F"
                BuildableName = "FastMDTests.xctest"
                BlueprintName = "FastMDTests"
                ReferencedContainer = "container:FastMD.xcodeproj">
@@ -77,7 +77,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "000393FE87757B114BA8E0A0"
+            BlueprintIdentifier = "BAA6E98C75652C67F7FDBAD9"
             BuildableName = "FastMD.app"
             BlueprintName = "FastMD"
             ReferencedContainer = "container:FastMD.xcodeproj">
@@ -94,7 +94,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "000393FE87757B114BA8E0A0"
+            BlueprintIdentifier = "BAA6E98C75652C67F7FDBAD9"
             BuildableName = "FastMD.app"
             BlueprintName = "FastMD"
             ReferencedContainer = "container:FastMD.xcodeproj">

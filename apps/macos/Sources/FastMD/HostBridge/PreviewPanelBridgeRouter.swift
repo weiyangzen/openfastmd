@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 @MainActor
@@ -318,7 +319,8 @@ final class PreviewPanelBridgeRouter: NSObject, WKScriptMessageHandler {
             presenter.presentSavePanel(
                 attachedTo: host.panel,
                 suggestedFilename: payload.suggestedFilename,
-                mediaType: payload.mediaType
+                mediaType: payload.mediaType,
+                initialDirectory: host.currentURL?.deletingLastPathComponent()
             ) { [weak host] outcome in
                 guard let host else {
                     finish(ShellV2Codec.errorReply(id: env.id, code: .stale))
@@ -339,7 +341,7 @@ final class PreviewPanelBridgeRouter: NSObject, WKScriptMessageHandler {
                         sourceDocumentURL: host.currentURL
                     ) {
                     case .success:
-                        finish(ShellV2Codec.okReply(id: env.id, value: ["outcome": "saved"]))
+                        finish(ShellV2Codec.okReply(id: env.id, value: ["outcome": "saved", "savedPath": destURL.path]))
                     case .failure(let code):
                         finish(ShellV2Codec.errorReply(id: env.id, code: code))
                     }
@@ -419,6 +421,12 @@ final class PreviewPanelBridgeRouter: NSObject, WKScriptMessageHandler {
         case "export_pdf":
             handleExportPdf(args: args, invokeID: invokeID)
 
+        case "read_local_asset":
+            handleReadLocalAsset(args: args, invokeID: invokeID)
+
+        case "reveal_in_file_manager":
+            handleRevealInFileManager(args: args, invokeID: invokeID)
+
         default:
             resolveShellInvoke(id: invokeID, ok: false, result: nil, errorMessage: "Unknown host command: \(command)")
         }
@@ -426,64 +434,112 @@ final class PreviewPanelBridgeRouter: NSObject, WKScriptMessageHandler {
 
     private func handleExportPdf(args: [String: Any], invokeID: String) {
         guard let host, !host.isDisposed else {
-            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false, "outcome": "error", "message": "Preview window is unavailable."])
             return
         }
+        let html = args["html"] as? String ?? ""
         let suggested = (args["suggestedName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let filename = (suggested?.isEmpty == false ? suggested! : "document.pdf")
-        let pdfConfig = WKPDFConfiguration()
         let router = self
-        host.webView.createPDF(configuration: pdfConfig) { [weak router, weak host] result in
-            Task { @MainActor in
-                guard let router, let host, !host.isDisposed else { return }
-                switch result {
-                case .failure:
-                    router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
-                case .success(let pdfData):
-                    guard let presenter = host.registry?.saveCopyPresenter else {
-                        router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
-                        return
-                    }
-                    let staged = host.saveCopyStore.appendChunk(
-                        ticket: UUID().uuidString,
-                        revision: host.revision,
-                        suggestedName: filename,
-                        mediaType: "application/pdf",
-                        offset: 0,
-                        bytes: pdfData,
-                        isFinal: true
-                    )
-                    guard case .success(let payload?) = staged else {
-                        router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
-                        return
-                    }
-                    host.modalDepth += 1
-                    presenter.presentSavePanel(
-                        attachedTo: host.panel,
-                        suggestedFilename: payload.suggestedFilename,
-                        mediaType: payload.mediaType
-                    ) { [weak router, weak host] outcome in
-                        host?.modalDepth = max(0, (host?.modalDepth ?? 1) - 1)
-                        guard let router, let host, !host.isDisposed else { return }
-                        switch outcome {
-                        case .cancelled:
-                            router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
-                        case .selected(let destURL):
-                            switch SaveCopyService.writeAtomically(
-                                payload: payload,
-                                to: destURL,
-                                sourceDocumentURL: host.currentURL
-                            ) {
-                            case .success:
-                                router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": true])
-                            case .failure:
-                                router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
-                            }
+        PdfExportService.renderPDF(html: html, fallbackWebView: host.webView) { [weak router, weak host] result in
+            guard let router, let host, !host.isDisposed else { return }
+            switch result {
+            case .failure(let err):
+                router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false, "outcome": "error", "message": err.localizedDescription])
+            case .success(let pdfData):
+                guard let presenter = host.registry?.saveCopyPresenter else {
+                    router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false, "outcome": "error", "message": "Save dialog is unavailable."])
+                    return
+                }
+                let staged = host.saveCopyStore.appendChunk(
+                    ticket: UUID().uuidString,
+                    revision: host.revision,
+                    suggestedName: filename,
+                    mediaType: "application/pdf",
+                    offset: 0,
+                    bytes: pdfData,
+                    isFinal: true
+                )
+                guard case .success(let payload?) = staged else {
+                    router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false, "outcome": "error", "message": "Could not stage PDF data."])
+                    return
+                }
+                host.modalDepth += 1
+                presenter.presentSavePanel(
+                    attachedTo: host.panel,
+                    suggestedFilename: payload.suggestedFilename,
+                    mediaType: payload.mediaType,
+                    initialDirectory: host.currentURL?.deletingLastPathComponent()
+                ) { [weak router, weak host] outcome in
+                    host?.modalDepth = max(0, (host?.modalDepth ?? 1) - 1)
+                    guard let router, let host, !host.isDisposed else { return }
+                    switch outcome {
+                    case .cancelled:
+                        router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": true, "outcome": "cancelled"])
+                    case .selected(let destURL):
+                        switch SaveCopyService.writeAtomically(
+                            payload: payload,
+                            to: destURL,
+                            sourceDocumentURL: host.currentURL
+                        ) {
+                        case .success:
+                            router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": true, "outcome": "saved", "savedPath": destURL.path])
+                        case .failure(let code):
+                            router.resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false, "outcome": "error", "message": "Failed to write PDF (\(code.rawValue))."])
                         }
                     }
                 }
             }
         }
+    }
+
+    private func handleReadLocalAsset(args: [String: Any], invokeID: String) {
+        guard let host, !host.isDisposed,
+              let docURL = host.currentURL,
+              let rawRel = args["relativePath"] as? String,
+              !rawRel.isEmpty,
+              !rawRel.contains(".."),
+              !rawRel.hasPrefix("/")
+        else {
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            return
+        }
+        let maxBytes = min(max((args["limit"] as? Int) ?? 2_000_001, 1), 4_000_000)
+        let root = docURL.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        let cleaned = rawRel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let candidate = root.appendingPathComponent(cleaned).standardizedFileURL.resolvingSymlinksInPath()
+        let rootPrefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        guard candidate.path.hasPrefix(rootPrefix),
+              let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize <= maxBytes,
+              let data = try? Data(contentsOf: candidate, options: .mappedIfSafe),
+              data.count <= maxBytes
+        else {
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            return
+        }
+        let mime = UTType(filenameExtension: candidate.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        resolveShellInvoke(id: invokeID, ok: true, result: [
+            "ok": true,
+            "base64": data.base64EncodedString(),
+            "mediaType": mime,
+        ])
+    }
+
+    private func handleRevealInFileManager(args: [String: Any], invokeID: String) {
+        guard let path = args["path"] as? String, !path.isEmpty else {
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            return
+        }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            resolveShellInvoke(id: invokeID, ok: true, result: ["ok": false])
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+        resolveShellInvoke(id: invokeID, ok: true, result: ["ok": true])
     }
 
     private func handleApplyDiagramPatch(args: [String: Any], invokeID: String) {

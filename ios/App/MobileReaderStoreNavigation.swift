@@ -1,5 +1,6 @@
 import FastMDMobileCore
 import Foundation
+import UIKit
 
 @MainActor
 @available(iOS 15.0, *)
@@ -41,16 +42,26 @@ extension MobileReaderStore {
         pendingSaveCopyExport = job
     }
 
+    func startSavePdfCopy() {
+        guard let job = preparePdfSaveCopyJob() else { return }
+        pendingSaveCopyExport = job
+    }
+
     func startShareCopy() {
         guard let job = prepareNeutralSaveCopyJob() else { return }
         pendingShareCopyJob = job
     }
 
-    func finishSaveCopy(saved: Bool) {
+    func finishSaveCopy(savedURL: URL?) {
         if let job = pendingSaveCopyExport {
             job.tempFile.cleanup()
-            if saved {
-                statusBanner = "Saved copy: \(job.suggestedName)"
+            if let savedURL {
+                let kind = job.suggestedName.lowercased().hasSuffix(".pdf") ? "Exported PDF" : "Exported HTML"
+                let location = IOSSaveCopyFilenamePolicy.formatSavedLocation(
+                    destinationURL: savedURL,
+                    fallbackName: job.suggestedName
+                )
+                statusBanner = "\(kind) → \(location)"
             }
         }
         pendingSaveCopyExport = nil
@@ -327,6 +338,69 @@ extension MobileReaderStore {
                 self.statusBanner = "Failed to reload \(entry.displayName)."
             }
         }
+    }
+
+    private func preparePdfSaveCopyJob() -> PresentedSaveCopyJob? {
+        guard let doc = activeDocument else {
+            statusBanner = "Open a Markdown document first."
+            return nil
+        }
+        let htmlData = IOSNeutralCopyHtmlRenderer.renderDocumentHTML(
+            title: doc.metadata.displayName,
+            markdownSource: doc.source
+        )
+        let htmlString = String(decoding: htmlData, as: UTF8.self)
+        let pdfData = Self.renderHTMLToPDFData(html: htmlString)
+        guard !pdfData.isEmpty else {
+            statusBanner = "Could not render PDF copy."
+            return nil
+        }
+        let staged = sceneSession.stagePdfSaveCopy(
+            displayName: doc.metadata.displayName,
+            markdownSource: doc.source,
+            pdfData: pdfData
+        )
+        guard case .valid(let ticket) = staged else {
+            if case .rejected(let reason) = staged { statusBanner = reason }
+            return nil
+        }
+        let activeDocKey = sceneSession.navStack.current?.documentKey ?? doc.metadata.displayName
+        let activeRev = sceneSession.navStack.current?.revision ?? activeContentSHA256
+        guard case .valid(let verified) = sceneSession.saveCopyTickets.consume(
+            ticketId: ticket.ticketId,
+            activeDocumentKey: activeDocKey,
+            activeRevision: activeRev
+        ) else {
+            statusBanner = "Document changed before PDF copy could be prepared."
+            return nil
+        }
+        do {
+            let tempFile = try IOSSaveCopyTempFile(ticket: verified)
+            return PresentedSaveCopyJob(id: verified.ticketId, tempFile: tempFile, suggestedName: verified.suggestedName)
+        } catch {
+            statusBanner = "Could not create temporary PDF file."
+            return nil
+        }
+    }
+
+    private static func renderHTMLToPDFData(html: String) -> Data {
+        let formatter = UIMarkupTextPrintFormatter(markupText: html)
+        let renderer = UIPrintPageRenderer()
+        renderer.addPrintFormatter(formatter, startingAtPageAt: 0)
+        let paperRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
+        let printableRect = paperRect.insetBy(dx: 36, dy: 36)
+        renderer.setValue(NSValue(cgRect: paperRect), forKey: "paperRect")
+        renderer.setValue(NSValue(cgRect: printableRect), forKey: "printableRect")
+
+        let data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, paperRect, nil)
+        let count = max(1, renderer.numberOfPages)
+        for index in 0..<count {
+            UIGraphicsBeginPDFPage()
+            renderer.drawPage(at: index, in: UIGraphicsGetPDFContextBounds())
+        }
+        UIGraphicsEndPDFContext()
+        return data as Data
     }
 
     private func prepareNeutralSaveCopyJob() -> PresentedSaveCopyJob? {

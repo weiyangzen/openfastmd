@@ -15,6 +15,7 @@ function isSafeIconMarkup(svg?: string): svg is string {
 }
 
 export interface ChromeBindServices {
+  readLocalAsset?: ReaderHost["readLocalAsset"];
   overlayHost?: () => HTMLElement | null;
   renderRoot?: () => HTMLElement | null;
   readAppData?: (key: string) => Promise<string | null>;
@@ -170,6 +171,7 @@ export class ChromeStore {
     const unbind = binder(surface, {
       snapshot,
       syncPolarity,
+      readLocalAsset: services.readLocalAsset,
       overlayHost: services.overlayHost,
       renderRoot: services.renderRoot,
       readAppData: services.readAppData,
@@ -208,8 +210,16 @@ export class ChromeStore {
           button.disabled = true;
           try {
             const result = await action.run(controller.signal);
-            if (!controller.signal.aborted && result.ok === false && result.code !== "cancelled")
-              notice("Action unavailable.");
+            if (!controller.signal.aborted && result.ok === false && result.code !== "cancelled") {
+              const messages: Record<string, string> = {
+                denied: "Export blocked: could not access a referenced local image or destination path.",
+                tooLarge: "Document or embedded media exceeds the offline export size limit.",
+                stale: "Document changed while exporting — please retry.",
+                io: "Could not write the exported file to the selected folder.",
+                conflict: "Another export is already in progress.",
+              };
+              notice(messages[result.code] ?? "Action unavailable.");
+            }
           } catch {
             if (!controller.signal.aborted) notice("Action failed.");
           } finally {

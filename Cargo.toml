@@ -12,7 +12,7 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
-license-file = "LICENSE"
+license = "MIT"
 version = "0.2.0"
 authors = ["FastMD contributors"]
 repository = "https://github.com/weiyangzen/openfastmd"

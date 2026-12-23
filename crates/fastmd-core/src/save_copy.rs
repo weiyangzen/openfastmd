@@ -154,6 +154,8 @@ pub fn expected_extension_for_media_type(media_type: &str) -> Option<&'static st
         "text/markdown" => Some("md"),
         "text/plain" => Some("txt"),
         "image/svg+xml" => Some("svg"),
+        "application/pdf" => Some("pdf"),
+        "application/json" => Some("json"),
         _ => None,
     }
 }
@@ -187,7 +189,7 @@ pub fn sanitize_copy_filename(suggested_name: &str, media_type: &str) -> String 
             if !head.is_empty()
                 && matches!(
                     tail.to_ascii_lowercase().as_str(),
-                    "md" | "markdown" | "html" | "htm"
+                    "md" | "markdown" | "html" | "htm" | "pdf" | "json"
                 )
             {
                 stem = head.to_string();

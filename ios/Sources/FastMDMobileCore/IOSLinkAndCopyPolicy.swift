@@ -309,7 +309,7 @@ public enum IOSSaveCopyFilenamePolicy {
     public static let defaultMediaType = "text/html"
     public static let defaultExtension = ".html"
 
-    private static let knownExtensions = [".markdown", ".mdown", ".mkd", ".md", ".html", ".htm"]
+    private static let knownExtensions = [".markdown", ".mdown", ".mkd", ".md", ".html", ".htm", ".pdf"]
 
     public static func normalizeFilename(
         displayName: String?,
@@ -353,6 +353,17 @@ public enum IOSSaveCopyFilenamePolicy {
     public static func isSameTargetAsSource(destinationURL: URL, sourceURL: URL?) -> Bool {
         guard let sourceURL else { return false }
         return destinationURL.standardizedFileURL == sourceURL.standardizedFileURL
+    }
+
+    /// Formats a clear, user-readable destination label (folder + filename) from an exported file URL.
+    public static func formatSavedLocation(destinationURL: URL?, fallbackName: String) -> String {
+        guard let url = destinationURL else { return fallbackName }
+        let file = url.lastPathComponent.isEmpty ? fallbackName : url.lastPathComponent
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        if !parent.isEmpty && parent != "/" && parent != file {
+            return "\(parent)/\(file)"
+        }
+        return file
     }
 
     private static func isForbiddenFilenameScalar(_ scalar: UnicodeScalar) -> Bool {

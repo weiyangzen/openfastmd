@@ -49,7 +49,7 @@ export interface ShellResponses {
   request_preview_close: { seq: number; accepted: boolean };
   set_pinned: { pinned: boolean; seq: number };
   open_nested_markdown: { opened: true };
-  save_copy: { outcome: 'saved' | 'cancelled' | 'staged' };
+  save_copy: { outcome: 'saved' | 'cancelled' | 'staged'; savedPath?: string };
   adjust_width_tier: Layout;
   toggle_background_mode: Layout;
 }
@@ -190,7 +190,14 @@ export function validShellReply<K extends ShellCommand>(name: K, id: string, r: 
     case 'open_nested_markdown':
       return exact(v, 'opened') && v.opened === true;
     case 'save_copy':
-      return exact(v, 'outcome') && ['saved', 'cancelled', 'staged'].includes(v.outcome as string);
+      return (
+        (exact(v, 'outcome') && ['saved', 'cancelled', 'staged'].includes(v.outcome as string)) ||
+        (exact(v, 'outcome', 'savedPath') &&
+          v.outcome === 'saved' &&
+          typeof v.savedPath === 'string' &&
+          v.savedPath.length > 0 &&
+          v.savedPath.length <= 4096)
+      );
     default:
       return (
         exact(v, 'seq', 'selectedWidthTierIndex', 'actualWidth', 'backgroundMode') &&

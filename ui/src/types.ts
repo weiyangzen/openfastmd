@@ -79,6 +79,7 @@ export interface ShellMountOptions {
   restoreDocument?: (documentId: string, signal: AbortSignal) => Promise<ShellState>;
   promptDirty?: () => Promise<"save" | "discard" | "cancel">;
   saveCopy?: ReaderHost["saveCopy"];
+  readLocalAsset?: ReaderHost["readLocalAsset"];
   onPinChange?: (pinned: boolean) => void;
 }
 

@@ -226,6 +226,8 @@ final class PreviewWindowRegistry {
         if case .success(let confirmed) = result {
             if confirmed.pinned && triggerID == id {
                 triggerID = nil
+            } else if !confirmed.pinned && controller.launchKind == .manager && triggerID == nil {
+                triggerID = id
             }
             notifyTriggerState()
         }

@@ -390,25 +390,50 @@ final class MobileReaderStore: ObservableObject {
                 startLine: bodyStart,
                 endLine: bodyEnd,
                 replacementLines: lines,
-                to: doc.markdown
+                to: doc.source
+            )
+            let updatedMetadata = MobileFileMetadata(
+                displayName: doc.metadata.displayName,
+                byteCount: nextMarkdown.utf8.count,
+                contentTypeIdentifier: doc.metadata.contentTypeIdentifier,
+                modifiedAt: Date()
             )
             let updatedDoc = MarkdownLoadResult(
-                documentID: doc.documentID,
-                displayName: doc.displayName,
-                markdown: nextMarkdown,
-                byteCount: nextMarkdown.utf8.count
+                handle: doc.handle,
+                metadata: updatedMetadata,
+                source: nextMarkdown,
+                encoding: doc.encoding,
+                lineEnding: doc.lineEnding,
+                loadedAt: Date()
             )
             activeDocument = updatedDoc
+            activeContentSHA256 = IOSSaveCopyFilenamePolicy.sha256Hex(Data(nextMarkdown.utf8))
             diagramFences = DiagramFenceCodec.extractDiagramFences(from: nextMarkdown)
-            screenState = Self.withTitle(
-                updatedDoc.displayName,
-                on: engine.loadedState(
-                    document: updatedDoc,
-                    recentDocuments: recentStore.summaries(),
-                    selectedFontTier: screenState.selectedFontTier,
-                    themeScheme: screenState.themeScheme
+            let fontTier = screenState.selectedFontTier
+            let theme = screenState.themeScheme
+            let recents = recentStore.records.map(IOSRecentDocumentSummary.init(record:))
+            Task { [weak self] in
+                guard let self else { return }
+                let renderResult = await self.engine.renderDocumentOffMainActor(updatedDoc)
+                let ready = self.engine.readyState(
+                    loadResult: updatedDoc,
+                    renderedBlocks: renderResult.renderedBlocks,
+                    selectedFontTier: fontTier,
+                    themeScheme: theme
                 )
-            )
+                self.screenState = IOSReaderScreenState(
+                    readerState: ready.readerState,
+                    title: ready.title,
+                    subtitle: nil,
+                    access: ready.access,
+                    selectedFontTier: ready.selectedFontTier,
+                    themeScheme: ready.themeScheme,
+                    recentDocuments: recents,
+                    renderedBlocks: ready.renderedBlocks,
+                    isOpenActionAvailable: true,
+                    isSearchAvailable: ready.isSearchAvailable
+                )
+            }
             if let url = activeDocumentURL {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -416,7 +441,7 @@ final class MobileReaderStore: ObservableObject {
                     try nextMarkdown.write(to: url, atomically: true, encoding: .utf8)
                     statusBanner = "Saved diagram source."
                 } catch {
-                    statusBanner = "Updated preview (use Save Copy to export read-only file)."
+                    statusBanner = "Updated preview (use Export HTML/PDF to save read-only file)."
                 }
             } else {
                 statusBanner = "Updated diagram preview."

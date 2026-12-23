@@ -479,5 +479,26 @@ final class IOSDocumentNavStackTests: XCTestCase {
             destinationURL: URL(fileURLWithPath: "/tmp/a.html"),
             sourceURL: URL(fileURLWithPath: "/tmp/a.md")
         ))
+
+        // Saved location formatter & PDF staging ticket
+        XCTAssertEqual(
+            IOSSaveCopyFilenamePolicy.formatSavedLocation(
+                destinationURL: URL(fileURLWithPath: "/var/mobile/Documents/guide.pdf"),
+                fallbackName: "guide.pdf"
+            ),
+            "Documents/guide.pdf"
+        )
+        let scene = IOSReaderSceneSession()
+        let pdfBytes = Data("%PDF-1.4\n%%EOF\n".utf8)
+        guard case .valid(let pdfTicket) = scene.stagePdfSaveCopy(
+            displayName: "guide.md",
+            markdownSource: "# Guide",
+            pdfData: pdfBytes
+        ) else {
+            XCTFail("Expected valid PDF ticket")
+            return
+        }
+        XCTAssertEqual(pdfTicket.suggestedName, "guide.pdf")
+        XCTAssertEqual(pdfTicket.mediaType, "application/pdf")
     }
 }

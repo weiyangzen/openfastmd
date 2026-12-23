@@ -28,4 +28,18 @@ test('ready, edit and close share v2 ownership and reject malformed state', () =
       value: { seq: 1, accepted: true },
     }),
   );
+  assert.ok(
+    validShellReply('save_copy', envelope.id, {
+      id: envelope.id,
+      ok: true,
+      value: { outcome: 'saved', savedPath: '/tmp/report.html' },
+    }),
+  );
+  assert.ok(
+    !validShellReply('save_copy', envelope.id, {
+      id: envelope.id,
+      ok: true,
+      value: { outcome: 'staged', savedPath: '/tmp/report.html' },
+    }),
+  );
 });

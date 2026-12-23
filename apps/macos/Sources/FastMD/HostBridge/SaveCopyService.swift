@@ -17,6 +17,30 @@ protocol SaveCopyDialogPresenting: AnyObject {
         mediaType: String,
         completion: @escaping @MainActor (SaveCopyDialogOutcome) -> Void
     )
+    func presentSavePanel(
+        attachedTo window: NSWindow,
+        suggestedFilename: String,
+        mediaType: String,
+        initialDirectory: URL?,
+        completion: @escaping @MainActor (SaveCopyDialogOutcome) -> Void
+    )
+}
+
+extension SaveCopyDialogPresenting {
+    func presentSavePanel(
+        attachedTo window: NSWindow,
+        suggestedFilename: String,
+        mediaType: String,
+        initialDirectory: URL?,
+        completion: @escaping @MainActor (SaveCopyDialogOutcome) -> Void
+    ) {
+        presentSavePanel(
+            attachedTo: window,
+            suggestedFilename: suggestedFilename,
+            mediaType: mediaType,
+            completion: completion
+        )
+    }
 }
 
 @MainActor
@@ -27,23 +51,78 @@ final class AppKitSaveCopyPresenter: SaveCopyDialogPresenting {
         mediaType: String,
         completion: @escaping @MainActor (SaveCopyDialogOutcome) -> Void
     ) {
+        presentSavePanel(
+            attachedTo: window,
+            suggestedFilename: suggestedFilename,
+            mediaType: mediaType,
+            initialDirectory: nil,
+            completion: completion
+        )
+    }
+
+    func presentSavePanel(
+        attachedTo window: NSWindow,
+        suggestedFilename: String,
+        mediaType: String,
+        initialDirectory: URL?,
+        completion: @escaping @MainActor (SaveCopyDialogOutcome) -> Void
+    ) {
+        // Default macOS Save panel to expanded folder browser so users can choose destination folders directly.
+        if UserDefaults.standard.object(forKey: "NSNavPanelExpandedStateForSaveMode") == nil {
+            UserDefaults.standard.set(true, forKey: "NSNavPanelExpandedStateForSaveMode")
+        }
+        if UserDefaults.standard.object(forKey: "NSNavPanelExpandedStateForSaveMode2") == nil {
+            UserDefaults.standard.set(true, forKey: "NSNavPanelExpandedStateForSaveMode2")
+        }
+
         let savePanel = NSSavePanel()
         savePanel.canCreateDirectories = true
         savePanel.isExtensionHidden = false
+        savePanel.showsTagField = false
         savePanel.nameFieldStringValue = suggestedFilename
-        savePanel.title = "Save Copy"
-        savePanel.prompt = "Save Copy"
+        let (title, prompt) = Self.dialogTitles(for: mediaType)
+        savePanel.title = title
+        savePanel.prompt = prompt
+        savePanel.message = "Choose the destination folder and filename."
+        if let dir = initialDirectory ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+            savePanel.directoryURL = dir
+        }
         if let contentType = SaveCopyService.contentType(for: mediaType) {
             savePanel.allowedContentTypes = [contentType]
         }
-        savePanel.beginSheetModal(for: window) { response in
-            Task { @MainActor in
-                if response == .OK, let url = savePanel.url {
-                    completion(.selected(url))
-                } else {
-                    completion(.cancelled)
+
+        NSApp.activate(ignoringOtherApps: true)
+        if window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+            savePanel.beginSheetModal(for: window) { response in
+                Task { @MainActor in
+                    if response == .OK, let url = savePanel.url {
+                        completion(.selected(url))
+                    } else {
+                        completion(.cancelled)
+                    }
                 }
             }
+        } else {
+            savePanel.level = NSWindow.Level(rawValue: max(window.level.rawValue + 1, NSWindow.Level.modalPanel.rawValue))
+            savePanel.begin { response in
+                Task { @MainActor in
+                    if response == .OK, let url = savePanel.url {
+                        completion(.selected(url))
+                    } else {
+                        completion(.cancelled)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func dialogTitles(for mediaType: String) -> (String, String) {
+        switch mediaType.lowercased() {
+        case "text/html": return ("Export HTML", "Export")
+        case "application/pdf": return ("Export PDF", "Export")
+        case "application/json": return ("Save Signed Envelope", "Save")
+        default: return ("Save Copy", "Save")
         }
     }
 }
@@ -184,6 +263,8 @@ enum SaveCopyService {
         case "text/markdown": return UTType(filenameExtension: "md") ?? .plainText
         case "text/plain": return .plainText
         case "image/svg+xml": return .svg
+        case "application/pdf": return .pdf
+        case "application/json": return .json
         default: return UTType(mimeType: mediaType)
         }
     }
@@ -194,6 +275,8 @@ enum SaveCopyService {
         case "text/markdown": return "md"
         case "text/plain": return "txt"
         case "image/svg+xml": return "svg"
+        case "application/pdf": return "pdf"
+        case "application/json": return "json"
         default: return nil
         }
     }
@@ -228,7 +311,7 @@ enum SaveCopyService {
             stem = String(stem.dropLast(targetExt.count + 1))
         } else if let dotIdx = stem.lastIndex(of: "."), dotIdx > stem.startIndex {
             let maybeExt = String(stem[stem.index(after: dotIdx)...]).lowercased()
-            if maybeExt == "md" || maybeExt == "markdown" || maybeExt == "html" || maybeExt == "htm" {
+            if maybeExt == "md" || maybeExt == "markdown" || maybeExt == "html" || maybeExt == "htm" || maybeExt == "pdf" || maybeExt == "json" {
                 stem = String(stem[..<dotIdx])
             }
         }

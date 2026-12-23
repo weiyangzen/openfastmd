@@ -372,6 +372,20 @@ class FastMdReaderSessionViewModel : ViewModel() {
         return staged
     }
 
+    fun stagePdfSaveCopy(renderPdf: (title: String, markdownSource: String) -> ByteArray): SaveCopyTicketCheck {
+        val ready = currentReadyState()
+            ?: return SaveCopyTicketCheck.Rejected("Open a Markdown document before exporting PDF.")
+        val entry = navStack.current
+        val docKey = entry?.documentKey ?: activeHandle?.id?.value ?: ready.document.title
+        val revision = entry?.revision
+            ?: activeContentSha256
+            ?: SafeCopyFilenamePolicy.sha256Hex(ready.document.source.toByteArray(StandardCharsets.UTF_8))
+        val bytes = renderPdf(ready.document.title, ready.document.source)
+        val staged = saveCopyTickets.stage(ready.document.title, bytes, docKey, revision, "application/pdf", ".pdf")
+        if (staged is SaveCopyTicketCheck.Valid) pendingSaveCopyTicketId = staged.ticket.ticketId
+        return staged
+    }
+
     fun onTrimMemory(level: Int) {
         val activeKey = navStack.current?.let { DocumentSnapshotCache.snapshotKey(it.toDocument()) }
         snapshotCache.onTrimMemory(level = level, activeKey = activeKey)

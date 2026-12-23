@@ -56,6 +56,7 @@ internal class AndroidReaderActionCoordinator(
     private val recentDocumentStore: AndroidRecentDocumentStore,
     private val recoveryDraftStore: AndroidRecoveryDraftStore,
     private val onLaunchCreateCopy: (String) -> Unit,
+    private val onLaunchCreatePdfCopy: (String) -> Unit,
     private val onLaunchShareIntent: (Intent) -> Unit,
 ) {
     private val linkPolicy = LinkPolicy()
@@ -168,6 +169,13 @@ internal class AndroidReaderActionCoordinator(
         }
     }
 
+    fun startSavePdfCopyFlow() {
+        when (val staged = session.stagePdfSaveCopy(AndroidSaveCopySink::renderDocumentPdfBytes)) {
+            is SaveCopyTicketCheck.Rejected -> session.statusNoticeState.value = staged.reason
+            is SaveCopyTicketCheck.Valid -> onLaunchCreatePdfCopy(staged.ticket.suggestedName)
+        }
+    }
+
     fun handleSaveCopyDestination(destinationUri: Uri?) {
         val ticketId = session.pendingSaveCopyTicketId
         session.pendingSaveCopyTicketId = null
@@ -189,8 +197,13 @@ internal class AndroidReaderActionCoordinator(
                         consumed.ticket,
                     )
                 }
+                val label = if (consumed.ticket.mediaType.equals("application/pdf", ignoreCase = true)) {
+                    "Exported PDF"
+                } else {
+                    "Exported HTML"
+                }
                 session.statusNoticeState.value = when (outcome) {
-                    is SaveCopyWriteOutcome.Saved -> "Saved copy: ${outcome.suggestedName}"
+                    is SaveCopyWriteOutcome.Saved -> "$label → ${outcome.displayLocation}"
                     is SaveCopyWriteOutcome.Failed -> outcome.message
                 }
             }

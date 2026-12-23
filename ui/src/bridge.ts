@@ -45,6 +45,18 @@ export interface ShellBridgeOptions {
   client?: HostClient | null;
 }
 
+export interface ExportPdfReply {
+  ok: boolean;
+  outcome: "saved" | "cancelled" | "error";
+  savedPath?: string;
+  message?: string;
+}
+
+export interface LocalAssetReply {
+  bytes: Uint8Array;
+  mediaType?: string;
+}
+
 export interface ShellBridge extends ShellHost {
   readonly client: HostClient | null;
   readonly hasEndpoint: boolean;
@@ -65,7 +77,14 @@ export interface ShellBridge extends ShellHost {
   getEntitlement(): Promise<RuntimeEntitlementStatus | null>;
   purchaseProduct(productId: string): Promise<RuntimeEntitlementStatus | null>;
   restorePurchases(): Promise<RuntimeEntitlementStatus | null>;
-  exportPdf(html: string, suggestedName: string): Promise<boolean>;
+  saveCopyWithPath(
+    file: Parameters<ShellHost["saveCopy"]>[0],
+    revision: number,
+    signal: AbortSignal,
+  ): Promise<ActionResult<{ savedPath?: string }>>;
+  exportPdf(html: string, suggestedName: string): Promise<ExportPdfReply>;
+  readLocalAsset(relativePath: string, limit: number): Promise<LocalAssetReply | null>;
+  revealInFileManager(path: string): Promise<boolean>;
   dispose(): void;
 }
 
@@ -178,21 +197,36 @@ export function createShellBridge(options: ShellBridgeOptions = {}): ShellBridge
   const request = async <K extends ShellCommand>(
     command: K,
     fields: ShellFields[K],
+    opts?: { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<ActionResult<ShellResponses[K]>> => {
     if (!session || disposed || !isTauriRuntime()) return { ok: false, code: "unavailable" };
+    if (opts?.signal?.aborted) return { ok: false, code: "cancelled" };
     const owner = session;
     const revision = owner.revision;
     const id = crypto.randomUUID();
     const dto = { v: 2, id, sessionId: owner.sessionId, revision, ...fields };
     if (!validShellRequest(command, dto)) return { ok: false, code: "invalid" };
+    const timeoutMs = opts?.timeoutMs ?? 10000;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     try {
-      const reply = await Promise.race([
-        invoke(command, { request: dto }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(Error("Host timeout")), 10000);
-        }),
-      ]);
+      const racers: Array<Promise<unknown>> = [invoke(command, { request: dto })];
+      if (timeoutMs > 0) {
+        racers.push(
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(Error("Host timeout")), timeoutMs);
+          }),
+        );
+      }
+      if (opts?.signal) {
+        racers.push(
+          new Promise<never>((_, reject) => {
+            onAbort = () => reject(Object.assign(Error("Aborted"), { aborted: true }));
+            opts.signal!.addEventListener("abort", onAbort, { once: true });
+          }),
+        );
+      }
+      const reply = await Promise.race(racers);
       if (disposed || owner !== session || revision !== owner.revision) return { ok: false, code: "stale" };
       if (!validShellReply(command, id, reply)) return { ok: false, code: "invalid" };
       if (reply.ok === false) {
@@ -215,11 +249,49 @@ export function createShellBridge(options: ShellBridgeOptions = {}): ShellBridge
         session.seq = value.seq;
       }
       return { ok: true, value };
-    } catch {
+    } catch (err) {
+      if ((err as { aborted?: boolean })?.aborted || opts?.signal?.aborted) {
+        return { ok: false, code: "cancelled" };
+      }
       return { ok: false, code: "io" };
     } finally {
       clearTimeout(timer);
+      if (onAbort && opts?.signal) opts.signal.removeEventListener("abort", onAbort);
     }
+  };
+  const saveCopyWithPath = async (
+    file: Parameters<ShellHost["saveCopy"]>[0],
+    revision: number,
+    signal: AbortSignal,
+  ): Promise<ActionResult<{ savedPath?: string }>> => {
+    if (!session?.capabilities.canSaveCopy) return { ok: false, code: "unavailable" };
+    if (file.bytes.length > 33554432) return { ok: false, code: "tooLarge" };
+    const ticket = crypto.randomUUID(),
+      owner = session;
+    let savedPath: string | undefined;
+    for (let offset = 0; offset < file.bytes.length || !offset; offset += 262144) {
+      if (signal.aborted) return { ok: false, code: "cancelled" };
+      if (owner !== session || revision !== owner.revision) return { ok: false, code: "stale" };
+      const final = offset + 262144 >= file.bytes.length;
+      // The final chunk opens a native folder-picker Save dialog; never abort after 10s while user chooses.
+      const reply = await request(
+        "save_copy",
+        {
+          ticket,
+          offset,
+          final,
+          bytes: Array.from(file.bytes.subarray(offset, offset + 262144)),
+          suggestedName: file.suggestedName,
+          mediaType: file.mediaType,
+        },
+        { timeoutMs: final ? 0 : 15000, signal },
+      );
+      if (reply.ok === false) return reply;
+      if (reply.value.outcome === "cancelled") return { ok: false, code: "cancelled" };
+      if (reply.value.outcome !== (final ? "saved" : "staged")) return { ok: false, code: "invalid" };
+      if (final && typeof reply.value.savedPath === "string") savedPath = reply.value.savedPath;
+    }
+    return { ok: true, value: { savedPath } };
   };
   return {
     get session() {
@@ -257,28 +329,10 @@ export function createShellBridge(options: ShellBridgeOptions = {}): ShellBridge
       if (currentDocument && currentDocument !== documentId) return { ok: false, code: "stale" };
       return request("open_nested_markdown", { documentId, rawHref });
     },
+    saveCopyWithPath,
     async saveCopy(file, revision, signal) {
-      if (!session?.capabilities.canSaveCopy) return { ok: false, code: "unavailable" };
-      if (file.bytes.length > 33554432) return { ok: false, code: "tooLarge" };
-      const ticket = crypto.randomUUID(),
-        owner = session;
-      for (let offset = 0; offset < file.bytes.length || !offset; offset += 262144) {
-        if (signal.aborted) return { ok: false, code: "cancelled" };
-        if (owner !== session || revision !== owner.revision) return { ok: false, code: "stale" };
-        const final = offset + 262144 >= file.bytes.length;
-        const reply = await request("save_copy", {
-          ticket,
-          offset,
-          final,
-          bytes: Array.from(file.bytes.subarray(offset, offset + 262144)),
-          suggestedName: file.suggestedName,
-          mediaType: file.mediaType,
-        });
-        if (reply.ok === false) return reply;
-        if (reply.value.outcome === "cancelled") return { ok: false, code: "cancelled" };
-        if (reply.value.outcome !== (final ? "saved" : "staged")) return { ok: false, code: "invalid" };
-      }
-      return { ok: true, value: undefined };
+      const res = await saveCopyWithPath(file, revision, signal);
+      return res.ok ? { ok: true, value: undefined } : res;
     },
     client,
     hasEndpoint: client !== null,
@@ -361,8 +415,37 @@ export function createShellBridge(options: ShellBridgeOptions = {}): ShellBridge
     async restorePurchases(): Promise<RuntimeEntitlementStatus | null> {
       return safeTauriInvoke<RuntimeEntitlementStatus>("restore_purchases");
     },
-    async exportPdf(html: string, suggestedName: string): Promise<boolean> {
-      const res = await safeTauriInvoke<{ ok?: boolean }>("export_pdf", { html, suggestedName });
+    async exportPdf(html: string, suggestedName: string): Promise<ExportPdfReply> {
+      const res = await safeTauriInvoke<{
+        ok?: boolean;
+        outcome?: string;
+        savedPath?: string;
+        message?: string;
+      }>("export_pdf", { html, suggestedName });
+      if (!res) return { ok: false, outcome: "error" };
+      if (res.outcome === "cancelled") return { ok: false, outcome: "cancelled" };
+      if (res.outcome === "saved" || res.ok === true) {
+        return { ok: true, outcome: "saved", savedPath: typeof res.savedPath === "string" ? res.savedPath : undefined };
+      }
+      return { ok: false, outcome: "error", message: typeof res.message === "string" ? res.message : undefined };
+    },
+    async readLocalAsset(relativePath: string, limit: number): Promise<LocalAssetReply | null> {
+      const res = await safeTauriInvoke<{ ok?: boolean; base64?: string; mediaType?: string }>("read_local_asset", {
+        relativePath,
+        limit,
+      });
+      if (!res?.ok || typeof res.base64 !== "string") return null;
+      try {
+        const raw = atob(res.base64);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        return { bytes, mediaType: typeof res.mediaType === "string" ? res.mediaType : undefined };
+      } catch {
+        return null;
+      }
+    },
+    async revealInFileManager(path: string): Promise<boolean> {
+      const res = await safeTauriInvoke<{ ok?: boolean }>("reveal_in_file_manager", { path });
       return Boolean(res?.ok);
     },
     dispose(): void {

@@ -128,6 +128,8 @@ export type ReaderActionSpec = Readonly<{
   run(signal: AbortSignal): Promise<ActionResult<void>>;
 }>;
 
+export type SaveCopyOutcomeResult = Readonly<{ savedPath?: string }> | void;
+
 export interface ReaderHost {
   snapshot(): ReadSnapshot;
   register(action: ReaderActionSpec): () => void;
@@ -138,6 +140,11 @@ export interface ReaderHost {
   applyTokens(values: Readonly<Record<string, string>>): void;
   syncPolarity?: (polarity: Polarity) => void;
   saveCopy(file: OutputFile, revision: number, signal: AbortSignal): Promise<ActionResult<void>>;
+  readLocalAsset?: (
+    relativePath: string,
+    limit: number,
+    signal: AbortSignal,
+  ) => Promise<{ bytes: Uint8Array; mediaType?: string } | undefined>;
   overlayHost?: () => unknown;
   renderRoot?: () => unknown;
   readAppData?: (key: string) => Promise<string | null>;

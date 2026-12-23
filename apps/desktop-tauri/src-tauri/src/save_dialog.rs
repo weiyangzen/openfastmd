@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::Window;
 
@@ -9,28 +9,40 @@ pub enum SaveDialogChoice {
     Unsupported,
 }
 
-/// Presents a native save dialog parented to the invoking Tauri window.
+fn dialog_title(media_type: &str) -> &'static str {
+    match media_type.to_ascii_lowercase().as_str() {
+        "text/html" => "Export HTML",
+        "application/pdf" => "Export PDF",
+        "application/json" => "Save Signed Envelope",
+        _ => "Save Copy",
+    }
+}
+
+/// Presents a native save dialog parented to the invoking Tauri window, defaulting
+/// to `initial_dir` (e.g., the active Markdown document's folder) so the user can choose
+/// any destination folder cleanly.
 pub fn prompt_save_copy_destination(
     window: &Window,
     suggested_filename: &str,
     media_type: &str,
+    initial_dir: Option<&Path>,
 ) -> SaveDialogChoice {
     #[cfg(target_os = "windows")]
     {
-        prompt_windows_save_dialog(window, suggested_filename, media_type)
+        prompt_windows_save_dialog(window, suggested_filename, media_type, initial_dir)
     }
     #[cfg(target_os = "linux")]
     {
-        prompt_linux_save_dialog(window, suggested_filename, media_type)
+        prompt_linux_save_dialog(window, suggested_filename, media_type, initial_dir)
     }
     #[cfg(target_os = "macos")]
     {
         let _ = window;
-        prompt_macos_save_dialog(suggested_filename, media_type)
+        prompt_macos_save_dialog(suggested_filename, media_type, initial_dir)
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
-        let _ = (window, suggested_filename, media_type);
+        let _ = (window, suggested_filename, media_type, initial_dir);
         SaveDialogChoice::Unsupported
     }
 }
@@ -40,6 +52,7 @@ fn prompt_windows_save_dialog(
     window: &Window,
     suggested_filename: &str,
     media_type: &str,
+    initial_dir: Option<&Path>,
 ) -> SaveDialogChoice {
     use std::ffi::OsString;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -90,12 +103,20 @@ fn prompt_windows_save_dialog(
 
     let (filter_str, def_ext_str) = match media_type.to_ascii_lowercase().as_str() {
         "text/html" => ("HTML Files (*.html)\0*.html\0All Files (*.*)\0*.*\0\0", "html\0"),
+        "application/pdf" => ("PDF Files (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0", "pdf\0"),
+        "application/json" => ("JSON Files (*.json)\0*.json\0All Files (*.*)\0*.*\0\0", "json\0"),
         "text/markdown" => ("Markdown Files (*.md)\0*.md\0All Files (*.*)\0*.*\0\0", "md\0"),
         _ => ("All Files (*.*)\0*.*\0\0", "\0"),
     };
     let filter_wide: Vec<u16> = filter_str.encode_utf16().collect();
     let def_ext_wide: Vec<u16> = def_ext_str.encode_utf16().collect();
-    let title_wide: Vec<u16> = "Save Copy\0".encode_utf16().collect();
+    let title_str = format!("{}\0", dialog_title(media_type));
+    let title_wide: Vec<u16> = title_str.encode_utf16().collect();
+    let initial_dir_wide: Option<Vec<u16>> = initial_dir.map(|dir| {
+        let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+        wide.push(0);
+        wide
+    });
 
     let mut ofn = OpenFileNameW {
         l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
@@ -109,7 +130,9 @@ fn prompt_windows_save_dialog(
         n_max_file: file_buf.len() as u32,
         lpstr_file_title: std::ptr::null_mut(),
         n_max_file_title: 0,
-        lpstr_initial_dir: std::ptr::null(),
+        lpstr_initial_dir: initial_dir_wide
+            .as_ref()
+            .map_or(std::ptr::null(), |v| v.as_ptr()),
         lpstr_title: title_wide.as_ptr(),
         flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         n_file_offset: 0,
@@ -145,26 +168,57 @@ fn prompt_linux_save_dialog(
     _window: &Window,
     suggested_filename: &str,
     media_type: &str,
+    initial_dir: Option<&Path>,
 ) -> SaveDialogChoice {
     use std::process::Command;
 
-    let filter = match media_type.to_ascii_lowercase().as_str() {
-        "text/html" => "HTML files | *.html",
-        "text/markdown" => "Markdown files | *.md",
-        _ => "All files | *",
+    let (zenity_filter, kdialog_filter) = match media_type.to_ascii_lowercase().as_str() {
+        "text/html" => ("HTML files | *.html", "*.html|HTML files"),
+        "application/pdf" => ("PDF files | *.pdf", "*.pdf|PDF files"),
+        "application/json" => ("JSON files | *.json", "*.json|JSON files"),
+        "text/markdown" => ("Markdown files | *.md", "*.md|Markdown files"),
+        _ => ("All files | *", "*|All files"),
     };
-    let output = Command::new("zenity")
+    let default_target = initial_dir
+        .map(|d| d.join(suggested_filename))
+        .unwrap_or_else(|| PathBuf::from(suggested_filename));
+    let default_target_str = default_target.to_string_lossy().into_owned();
+    let title = dialog_title(media_type);
+
+    let zenity = Command::new("zenity")
         .args([
             "--file-selection",
             "--save",
             "--confirm-overwrite",
-            "--title=Save Copy",
-            &format!("--filename={suggested_filename}"),
-            &format!("--file-filter={filter}"),
+            &format!("--title={title}"),
+            &format!("--filename={default_target_str}"),
+            &format!("--file-filter={zenity_filter}"),
         ])
         .output();
 
-    match output {
+    match zenity {
+        Ok(out) if out.status.success() => {
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return if path.is_empty() {
+                SaveDialogChoice::Cancelled
+            } else {
+                SaveDialogChoice::Selected(PathBuf::from(path))
+            };
+        }
+        Ok(_) => return SaveDialogChoice::Cancelled,
+        Err(_) => {}
+    }
+
+    match Command::new("kdialog")
+        .args([
+            "--title",
+            title,
+            "--getsavefilename",
+            &default_target_str,
+            kdialog_filter,
+        ])
+        .output()
+    {
         Ok(out) if out.status.success() => {
             let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if path.is_empty() {
@@ -179,12 +233,24 @@ fn prompt_linux_save_dialog(
 }
 
 #[cfg(target_os = "macos")]
-fn prompt_macos_save_dialog(suggested_filename: &str, _media_type: &str) -> SaveDialogChoice {
+fn prompt_macos_save_dialog(
+    suggested_filename: &str,
+    media_type: &str,
+    initial_dir: Option<&Path>,
+) -> SaveDialogChoice {
     use std::process::Command;
 
     let escaped = suggested_filename.replace('\\', "\\\\").replace('"', "\\\"");
+    let title = dialog_title(media_type);
+    let location_clause = initial_dir
+        .and_then(|d| d.to_str())
+        .map(|s| {
+            let esc = s.replace('\\', "\\\\").replace('"', "\\\"");
+            format!(" default location (POSIX file \"{esc}\")")
+        })
+        .unwrap_or_default();
     let script = format!(
-        "POSIX path of (choose file name with prompt \"Save Copy\" default name \"{escaped}\")"
+        "POSIX path of (choose file name with prompt \"{title}\" default name \"{escaped}\"{location_clause})"
     );
     match Command::new("osascript").args(["-e", &script]).output() {
         Ok(out) if out.status.success() => {

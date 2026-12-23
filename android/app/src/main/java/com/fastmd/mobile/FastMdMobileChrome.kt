@@ -106,6 +106,7 @@ fun FastMdApp(
     onSaveBlock: () -> Unit,
     onCancelBlockEdit: () -> Unit,
     onSaveCopy: () -> Unit,
+    onSavePdfCopy: () -> Unit = {},
     onShareCopy: () -> Unit,
     onRestoreRecoveryDraft: () -> Unit,
     onDeleteRecoveryDraft: () -> Unit,
@@ -178,6 +179,7 @@ fun FastMdApp(
                     onThemeModeSelected = onThemeModeSelected,
                     onEditSource = onEditSource,
                     onSaveCopy = onSaveCopy,
+                    onSavePdfCopy = onSavePdfCopy,
                     onShareCopy = onShareCopy,
                     onOpenSettings = onOpenSettings,
                 )
@@ -299,6 +301,7 @@ private fun MobileReaderTopBar(
     onThemeModeSelected: (ReaderThemeMode) -> Unit,
     onEditSource: () -> Unit,
     onSaveCopy: () -> Unit,
+    onSavePdfCopy: () -> Unit,
     onShareCopy: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -436,10 +439,17 @@ private fun MobileReaderTopBar(
                     }
                     if (canCopyDocument) {
                         DropdownMenuItem(
-                            text = { Text("Save Copy") },
+                            text = { Text("Export HTML") },
                             onClick = {
                                 moreExpanded = false
                                 onSaveCopy()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export PDF") },
+                            onClick = {
+                                moreExpanded = false
+                                onSavePdfCopy()
                             },
                         )
                         DropdownMenuItem(

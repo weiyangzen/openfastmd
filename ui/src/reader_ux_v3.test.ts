@@ -144,4 +144,151 @@ describe("FastMD v3.3 shared UX upgrades (Mallard dblclick inline edit + icon to
     expect(invoked).toHaveBeenCalledTimes(1);
     app.destroy();
   });
+
+  it("recovers from stale revision on unpin, shows exported HTML/PDF paths with reveal action, and ignores cancelled PDF", async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById("app")!;
+    const sessionId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    let hostRev = 1;
+    let hostSeq = 1;
+    let hostPinned = false;
+    const revealedPaths: string[] = [];
+    let pdfOutcome: "saved" | "cancelled" = "saved";
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+
+    const mockBootstrap = () => ({
+      shellVersion: 2 as const,
+      sessionId,
+      revision: hostRev,
+      seq: hostSeq,
+      launchKind: "manager",
+      capabilities: { canPin: true, canOpenNested: true, canResize: true, canSaveCopy: true },
+      shellState: {
+        ...demoBootstrapPayload.shellState,
+        sessionId,
+        revision: hostRev,
+        seq: hostSeq,
+        documentTitle: "atlas.md",
+        markdown: "# Atlas\n\nBody.",
+        pinned: hostPinned,
+      },
+      hostCapabilities: {
+        ...demoBootstrapPayload.hostCapabilities,
+        platformId: "macos" as const,
+        runtimeMode: "desktop" as const,
+      },
+    });
+
+    (window as unknown as Record<string, unknown>).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener() {},
+    };
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "plugin:event|listen") return 1;
+        if (cmd === "plugin:event|unlisten") return null;
+        if (cmd === "fastmd_bridge_message") {
+          const msg = args?.message as { id?: string; type?: string } | undefined;
+          return { v: 1, id: msg?.id ?? "m1", kind: "response", type: msg?.type ?? "recentLedger", payload: { entries: [] } };
+        }
+        if (cmd === "bootstrap_shell") return mockBootstrap();
+        const req = args?.request as Record<string, unknown> | undefined;
+        const reqId = (req?.id as string) ?? "11111111-2222-4333-8444-555555555555";
+        if (cmd === "reader_ready") return { id: reqId, ok: true, value: { seq: hostSeq, accepted: true } };
+        if (cmd === "set_pinned") {
+          if (req?.revision !== hostRev) {
+            return { id: reqId, ok: false, code: "STALE", retryable: false };
+          }
+          hostPinned = Boolean(req?.pinned);
+          hostSeq += 1;
+          return { id: reqId, ok: true, value: { pinned: hostPinned, seq: hostSeq } };
+        }
+        if (cmd === "save_copy") {
+          if (req?.revision !== hostRev) {
+            return { id: reqId, ok: false, code: "STALE", retryable: false };
+          }
+          return {
+            id: reqId,
+            ok: true,
+            value: req?.final ? { outcome: "saved", savedPath: "/Users/test/Desktop/atlas.html" } : { outcome: "staged" },
+          };
+        }
+        if (cmd === "export_pdf") {
+          return pdfOutcome === "saved"
+            ? { ok: true, outcome: "saved", savedPath: "/Users/test/Desktop/atlas.pdf" }
+            : { ok: true, outcome: "cancelled" };
+        }
+        if (cmd === "reveal_in_file_manager") {
+          revealedPaths.push(String(args?.path ?? ""));
+          return { ok: true };
+        }
+        return null;
+      },
+    };
+
+    let boundHost: import("@fastmd/diagram-port").ReaderHost | undefined;
+    const app = mountPreviewShell(root, mockBootstrap(), {
+      surface: stubSurface(),
+      bindReader: (_surface, host) => {
+        boundHost = host;
+        return () => {};
+      },
+    });
+    await app.connect();
+    await flush();
+
+    // 1. Pin succeeds
+    const pinBtn = root.querySelector<HTMLButtonElement>('[data-action="pin-toggle"]')!;
+    pinBtn.click();
+    await flush();
+    expect(app.isPinned()).toBe(true);
+    expect(pinBtn.getAttribute("aria-label")).toBe("Unpin preview window");
+
+    // 2. Host revision bumps behind the scenes (e.g., external save); unpin auto-resyncs and succeeds!
+    hostRev = 2;
+    hostSeq += 1;
+    pinBtn.click();
+    await flush();
+    await flush();
+    expect(app.isPinned()).toBe(false);
+    expect(pinBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(pinBtn.getAttribute("aria-label")).toBe("Pin preview window");
+
+    // 3. HTML saveCopy returns savedPath -> banner displays path + Show in Finder button
+    const htmlRes = await boundHost!.saveCopy(
+      { suggestedName: "atlas.html", mediaType: "text/html", bytes: new TextEncoder().encode("<html></html>") },
+      hostRev,
+      new AbortController().signal,
+    );
+    expect(htmlRes.ok).toBe(true);
+    const banner = root.querySelector<HTMLElement>('[data-role="status-banner"]')!;
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toContain("/Users/test/Desktop/atlas.html");
+    const revealBtn = banner.querySelector<HTMLButtonElement>('[data-action="status-reveal"]')!;
+    expect(revealBtn.textContent).toBe("Show in Finder");
+    revealBtn.click();
+    await flush();
+    expect(revealedPaths).toEqual(["/Users/test/Desktop/atlas.html"]);
+
+    // 4. PDF export displays saved PDF path + Reveal button
+    const pdfRes = await boundHost!.exportPdf!("<html></html>", "atlas.pdf");
+    expect(pdfRes.ok).toBe(true);
+    expect(banner.textContent).toContain("Exported PDF");
+    expect(banner.textContent).toContain("/Users/test/Desktop/atlas.pdf");
+
+    // 5. Cancelled PDF export does NOT call window.print() and leaves dismissed banner hidden
+    banner.querySelector<HTMLButtonElement>('[data-action="status-dismiss"]')!.click();
+    expect(banner.hidden).toBe(true);
+    pdfOutcome = "cancelled";
+    const cancelRes = await boundHost!.exportPdf!("<html></html>", "atlas.pdf");
+    expect(cancelRes).toEqual({ ok: false, code: "cancelled" });
+    expect(printSpy).not.toHaveBeenCalled();
+    expect(banner.hidden).toBe(true);
+
+    app.destroy();
+    printSpy.mockRestore();
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    delete (window as unknown as Record<string, unknown>).__TAURI_EVENT_PLUGIN_INTERNALS__;
+  });
 });

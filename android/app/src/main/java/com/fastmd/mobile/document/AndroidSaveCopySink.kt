@@ -3,11 +3,17 @@ package com.fastmd.mobile.document
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.fastmd.mobile.core.navigation.SafeCopyFilenamePolicy
 import com.fastmd.mobile.core.navigation.SaveCopyTicket
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 
@@ -16,6 +22,7 @@ sealed interface SaveCopyWriteOutcome {
         val suggestedName: String,
         val byteCount: Int,
         val sha256: String,
+        val displayLocation: String = suggestedName,
     ) : SaveCopyWriteOutcome
 
     data class Failed(
@@ -36,12 +43,98 @@ sealed interface ShareCopyPrepareOutcome {
 
 /**
  * Neutral Open copy sink for Android:
- * - CreateDocument("text/html") with revision-scoped ticket & source overwrite protection.
+ * - CreateDocument("text/html" / "application/pdf") with revision-scoped ticket & source overwrite protection.
  * - ACTION_SEND via private cache FileProvider URI with ClipData and temporary read grant.
  */
 object AndroidSaveCopySink {
     private const val SHARE_CACHE_DIR = "shared_copies"
     private const val CACHE_EXPIRY_MILLIS = 5 * 60 * 1000L
+
+    fun describeDestinationUri(context: Context, destinationUri: Uri, fallbackName: String): String {
+        val docPath = runCatching {
+            if (DocumentsContract.isDocumentUri(context, destinationUri)) {
+                val docId = DocumentsContract.getDocumentId(destinationUri)
+                docId.substringAfter(':', docId).trim('/').takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (!docPath.isNullOrBlank()) return docPath
+
+        val queriedName = runCatching {
+            context.contentResolver.query(destinationUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+        if (!queriedName.isNullOrBlank()) return queriedName
+
+        return destinationUri.lastPathSegment?.substringAfter(':', "")?.takeIf { it.isNotBlank() } ?: fallbackName
+    }
+
+    fun renderDocumentPdfBytes(title: String, markdownSource: String): ByteArray {
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 44f
+        val maxTextWidth = pageWidth - margin * 2
+        val doc = PdfDocument()
+        try {
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 18f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(24, 24, 24)
+                textSize = 10.5f
+                typeface = Typeface.MONOSPACE
+            }
+
+            val wrappedLines = buildList {
+                for (rawLine in markdownSource.replace("\r\n", "\n").split('\n')) {
+                    if (rawLine.isEmpty()) {
+                        add("")
+                        continue
+                    }
+                    var start = 0
+                    while (start < rawLine.length) {
+                        val count = bodyPaint.breakText(rawLine, start, rawLine.length, true, maxTextWidth, null)
+                        val step = count.coerceAtLeast(1)
+                        add(rawLine.substring(start, (start + step).coerceAtMost(rawLine.length)))
+                        start += step
+                    }
+                }
+            }
+
+            var pageNumber = 1
+            var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            var canvas = page.canvas
+            var y = margin + 18f
+            canvas.drawText(title.take(96), margin, y, titlePaint)
+            y += 26f
+            val lineHeight = 15f
+
+            for (line in wrappedLines) {
+                if (y > pageHeight - margin) {
+                    doc.finishPage(page)
+                    pageNumber += 1
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                    canvas = page.canvas
+                    y = margin + lineHeight
+                }
+                if (line.isNotEmpty()) {
+                    canvas.drawText(line, margin, y, bodyPaint)
+                }
+                y += lineHeight
+            }
+            doc.finishPage(page)
+
+            val out = ByteArrayOutputStream()
+            doc.writeTo(out)
+            return out.toByteArray()
+        } finally {
+            doc.close()
+        }
+    }
 
     fun writeToCreatedDocument(
         context: Context,
@@ -73,6 +166,7 @@ object AndroidSaveCopySink {
                 suggestedName = ticket.suggestedName,
                 byteCount = ticket.bytes.size,
                 sha256 = ticket.sha256,
+                displayLocation = describeDestinationUri(context, destinationUri, ticket.suggestedName),
             )
         } catch (ex: SecurityException) {
             val cleaned = tryDeleteNewlyCreatedDocument(context, destinationUri)

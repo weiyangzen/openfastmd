@@ -132,12 +132,44 @@ export function mountWebHostApp(container: HTMLElement, options: WebHostAppOptio
       },
       saveCopy: async (file, _revision, stop) => {
         if (stop.aborted) return { ok: false, code: "cancelled" };
+        const safeName = file.suggestedName.replace(/[/\\]/g, "_");
+        const savePicker = (
+          window as Window & {
+            showSaveFilePicker?: (opts?: {
+              suggestedName?: string;
+              types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+            }) => Promise<{
+              name?: string;
+              createWritable(): Promise<{ write(data: BlobPart): Promise<void>; close(): Promise<void> }>;
+            }>;
+          }
+        ).showSaveFilePicker;
+        if (typeof savePicker === "function") {
+          try {
+            const ext = file.mediaType === "application/pdf" ? ".pdf" : file.mediaType === "text/html" ? ".html" : "";
+            const handle = await savePicker({
+              suggestedName: safeName,
+              ...(ext ? { types: [{ description: file.mediaType, accept: { [file.mediaType]: [ext] } }] } : {}),
+            });
+            if (stop.aborted) return { ok: false, code: "cancelled" };
+            const writable = await handle.createWritable();
+            await writable.write(new Uint8Array(file.bytes));
+            await writable.close();
+            shell.notice(`Exported ${handle.name || safeName} to selected folder.`);
+            return { ok: true, value: undefined };
+          } catch (err) {
+            if (err instanceof DOMException && err.name === "AbortError") {
+              return { ok: false, code: "cancelled" };
+            }
+          }
+        }
         const url = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type: file.mediaType }));
         try {
           const a = document.createElement("a");
           a.href = url;
-          a.download = file.suggestedName.replace(/[/\\]/g, "_");
+          a.download = safeName;
           a.click();
+          shell.notice(`Downloaded ${safeName} to your browser Downloads folder.`);
           return { ok: true, value: undefined };
         } finally {
           setTimeout(() => URL.revokeObjectURL(url), 1000);

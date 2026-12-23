@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use fastmd_contracts::shell_v2::{
     extract_request_id, is_valid_media_type, is_valid_suggested_name, is_valid_uuid,
     parse_strict_request, validate_envelope, AcceptedAck, AdjustWidthTierRequest, LaunchKind,
@@ -279,6 +281,7 @@ impl WindowRegistry {
 
         match native_outcome {
             Ok(confirmed_pinned) => {
+                let launch = sess.launch;
                 sess.shell.pinned = confirmed_pinned;
                 sess.seq += 1;
                 sess.shell.seq = Some(sess.seq);
@@ -292,6 +295,11 @@ impl WindowRegistry {
                 store_cached(sess, req.id, fp, &reply);
                 if confirmed_pinned && inner.trigger.as_deref() == Some(caller_label) {
                     inner.trigger = None;
+                } else if !confirmed_pinned
+                    && launch == LaunchKind::Manager
+                    && inner.trigger.is_none()
+                {
+                    inner.trigger = Some(caller_label.to_string());
                 }
                 reply
             }
@@ -464,7 +472,7 @@ impl WindowRegistry {
         prompt_destination: F,
     ) -> ShellReply<SaveCopyAck>
     where
-        F: FnOnce(&str, &str) -> SaveDialogChoice,
+        F: FnOnce(&str, &str, Option<&Path>) -> SaveDialogChoice,
     {
         let req_id = extract_request_id(raw_request);
         let req: SaveCopyRequest = match parse_strict_request(raw_request) {
@@ -516,6 +524,7 @@ impl WindowRegistry {
                         req.id.clone(),
                         SaveCopyAck {
                             outcome: SaveCopyOutcome::Staged,
+                            saved_path: None,
                         },
                     );
                     store_cached(sess, req.id, fp, &reply);
@@ -534,7 +543,8 @@ impl WindowRegistry {
             }
         }
 
-        let choice = prompt_destination(&payload.suggested_filename, &payload.media_type);
+        let initial_dir = source_path.as_deref().and_then(Path::parent);
+        let choice = prompt_destination(&payload.suggested_filename, &payload.media_type, initial_dir);
 
         let still_valid = {
             let mut inner = self.inner.lock().expect("window registry lock");
@@ -556,6 +566,7 @@ impl WindowRegistry {
                 req.id.clone(),
                 SaveCopyAck {
                     outcome: SaveCopyOutcome::Cancelled,
+                    saved_path: None,
                 },
             ),
             SaveDialogChoice::Unsupported => {
@@ -567,6 +578,7 @@ impl WindowRegistry {
                         req.id.clone(),
                         SaveCopyAck {
                             outcome: SaveCopyOutcome::Saved,
+                            saved_path: Some(dest_path.to_string_lossy().into_owned()),
                         },
                     ),
                     Err(code) => ShellReply::err(&req.id, code, false),

@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
         coordinator.handleSaveCopyDestination(destinationUri)
     }
 
+    private val createPdfCopyDocument = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { destinationUri ->
+        coordinator.handleSaveCopyDestination(destinationUri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = ViewModelProvider(this)[FastMdReaderSessionViewModel::class.java]
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity() {
             recentDocumentStore = recentDocumentStore,
             recoveryDraftStore = recoveryDraftStore,
             onLaunchCreateCopy = { suggestedName -> createCopyDocument.launch(suggestedName) },
+            onLaunchCreatePdfCopy = { suggestedName -> createPdfCopyDocument.launch(suggestedName) },
             onLaunchShareIntent = { shareIntent -> startActivity(shareIntent) },
         )
         session.setPerformanceProfile(AndroidRuntimeProfileProvider.select(this))
@@ -165,6 +172,7 @@ class MainActivity : ComponentActivity() {
                     coordinator.persistRecoveryDraft()
                 },
                 onSaveCopy = coordinator::startSaveCopyFlow,
+                onSavePdfCopy = coordinator::startSavePdfCopyFlow,
                 onShareCopy = coordinator::startShareCopyFlow,
                 onRestoreRecoveryDraft = coordinator::restoreRecoveryDraft,
                 onDeleteRecoveryDraft = coordinator::clearRecoveryDraft,

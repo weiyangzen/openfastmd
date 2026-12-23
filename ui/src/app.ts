@@ -12,11 +12,15 @@ import { HistoryPanelController } from "./history";
 import {
   clearOffscreenRenderStages,
   createOffscreenRenderStage,
+  createReaderHostBindings,
+  formatExportSavedNotice,
   pulseWidthTransitionDom,
   renderShellTemplate,
+  revealActionLabelForPlatform,
   syncCapabilitySummaryDom,
   syncStatusBannerDom,
   syncWidthChromeDom,
+  type StatusBannerAction,
 } from "./app_chrome_helpers";
 import { renderMarkdown, type RenderMarkdownResult } from "@fastmd/ui-host/reader";
 import { ChromeStore } from "./reader_chrome";
@@ -89,6 +93,7 @@ export class PreviewShellApp {
     this.chrome.pinned = value;
   }
   private transientStatus: string | null = null;
+  private statusAction: StatusBannerAction | null = null;
   private lastSlots: DiagramSlot[] = [];
   private unlistenFns: Array<() => void> = [];
 
@@ -320,6 +325,18 @@ export class PreviewShellApp {
   }
   notice(message: string) {
     this.transientStatus = message;
+    this.statusAction = null;
+    this.syncStatus();
+  }
+  private notifyExportSaved(kind: "html" | "pdf" | "file", savedPath?: string, fileName?: string) {
+    this.transientStatus = formatExportSavedNotice(kind, savedPath, fileName);
+    this.statusAction =
+      savedPath && isTauriRuntime()
+        ? {
+            label: revealActionLabelForPlatform(this.hostCapabilities.platformId),
+            onClick: () => void this.bridge.revealInFileManager(savedPath),
+          }
+        : null;
     this.syncStatus();
   }
   setWritable(value: boolean) {
@@ -341,6 +358,20 @@ export class PreviewShellApp {
     });
   }
   private bindActions(surface: DiagramSurfacePort | null) {
+    const { saveCopy, services } = createReaderHostBindings({
+      bridge: this.bridge,
+      options: this.options,
+      surfaceKind: this.surfaceKind,
+      overlayHost: () => this.overlayHostNode,
+      renderRoot: () => this.renderRoot,
+      getState: () => this.shellState,
+      resyncSession: async (fresh) => {
+        this.bridge.configure(fresh, fresh.shellState.documentId);
+        this.shellState = { ...this.shellState, revision: fresh.revision ?? this.shellState.revision };
+      },
+      notifySaved: (kind, savedPath, fileName) => this.notifyExportSaved(kind, savedPath, fileName),
+      notice: (m) => this.notice(m),
+    });
     this.chrome.bind(
       surface,
       this.options.bindReader,
@@ -348,54 +379,10 @@ export class PreviewShellApp {
         if (this.dirty || this.docs.transitioning) throw Error("Finish editing first.");
         return this.currentSnapshot();
       },
-      this.options.saveCopy ?? this.bridge.saveCopy,
+      saveCopy,
       (m) => this.notice(m),
       (polarity) => this.applyBackgroundMode(polarity, true),
-      {
-        overlayHost: () => this.overlayHostNode,
-        renderRoot: () => this.renderRoot,
-        readAppData: async (key) => {
-          const res = await this.bridge.appData({ op: "get", key }).catch(() => null);
-          if (res?.found && typeof res.value === "string") return res.value;
-          try {
-            return window.localStorage?.getItem(`fastmd.appdata.${key}`) ?? null;
-          } catch {
-            return null;
-          }
-        },
-        writeAppData: async (key, value) => {
-          const res = await this.bridge
-            .appData(value === null ? { op: "delete", key } : { op: "put", key, value })
-            .catch(() => null);
-          try {
-            if (value === null) window.localStorage?.removeItem(`fastmd.appdata.${key}`);
-            else window.localStorage?.setItem(`fastmd.appdata.${key}`, value);
-          } catch {}
-          return res ? res.ok : true;
-        },
-        entitlement: async () => {
-          const native = await this.bridge.getEntitlement().catch(() => null);
-          if (native) return native;
-          return { tier: "pro", source: "dev" };
-        },
-        requestPurchase: async (productId) => {
-          const next = await this.bridge.purchaseProduct(productId).catch(() => null);
-          return next ? { ok: true, value: next } : { ok: false, code: "unavailable" };
-        },
-        restorePurchases: async () => {
-          const next = await this.bridge.restorePurchases().catch(() => null);
-          return next ? { ok: true, value: next } : { ok: false, code: "unavailable" };
-        },
-        exportPdf: async (html, suggestedName) => {
-          const ok = await this.bridge.exportPdf(html, suggestedName).catch(() => false);
-          if (ok) return { ok: true, value: undefined };
-          if (typeof window !== "undefined" && typeof window.print === "function") {
-            window.print();
-            return { ok: true, value: undefined };
-          }
-          return { ok: false, code: "unavailable" };
-        },
-      },
+      services,
     );
   }
   async setPinned(pinned: boolean) {
@@ -408,28 +395,45 @@ export class PreviewShellApp {
     }
     this.chrome.pending = true;
     this.syncPinButton();
-    const reply = await this.bridge.setPinned(pinned);
-    if (this.destroyed) return;
-    this.chrome.pending = false;
-    if (reply.ok === true) {
-      this.pinned = reply.value.pinned;
-      this.shellState.pinned = this.pinned;
-      this.options.onPinChange?.(this.pinned);
-      if (this.pinned !== pinned) this.notice("The window manager declined the pin request.");
-    } else if (reply.code !== "stale") {
-      this.notice("The window manager could not confirm the pin request.");
-      if (reply.code === "io" || reply.code === "invalid") {
+    try {
+      let reply = await this.bridge.setPinned(pinned);
+      if (this.destroyed) return;
+      if (reply.ok === false && reply.code === "stale") {
         const fresh = await bootstrapShell();
+        if (this.destroyed) return;
         if (
           fresh &&
           fresh.sessionId === this.bridge.session?.sessionId &&
           (fresh.seq ?? -1) >= (this.bridge.session?.seq ?? 0)
-        )
-          await this.applyBootstrapPayload(fresh, false);
-        else if (this.bridge.session) this.bridge.session.capabilities.canPin = false;
+        ) {
+          this.bridge.configure(fresh, fresh.shellState.documentId);
+          this.shellState = { ...this.shellState, revision: fresh.revision ?? this.shellState.revision };
+          reply = await this.bridge.setPinned(pinned);
+          if (this.destroyed) return;
+        }
       }
+      if (reply.ok === true) {
+        this.pinned = reply.value.pinned;
+        this.shellState.pinned = this.pinned;
+        this.options.onPinChange?.(this.pinned);
+        if (this.pinned !== pinned) this.notice("The window manager declined the pin request.");
+      } else {
+        this.notice("The window manager could not confirm the pin request.");
+        if (reply.code === "io" || reply.code === "invalid" || reply.code === "stale") {
+          const fresh = await bootstrapShell();
+          if (
+            fresh &&
+            fresh.sessionId === this.bridge.session?.sessionId &&
+            (fresh.seq ?? -1) >= (this.bridge.session?.seq ?? 0)
+          )
+            await this.applyBootstrapPayload(fresh, false);
+          else if (this.bridge.session && reply.code !== "stale") this.bridge.session.capabilities.canPin = false;
+        }
+      }
+    } finally {
+      this.chrome.pending = false;
+      if (!this.destroyed) this.syncPinButton();
     }
-    this.syncPinButton();
   }
   setSurfacePort(surface: DiagramSurfacePort | null): void {
     this.bindActions(surface);
@@ -556,6 +560,9 @@ export class PreviewShellApp {
       this.chrome.pending || !(this.bridge.session?.capabilities.canPin ?? !!this.options.onPinChange);
     this.pinToggleNode.setAttribute("aria-busy", String(this.chrome.pending));
     this.pinToggleNode.setAttribute("aria-pressed", String(this.pinned));
+    const pinLabel = this.pinned ? "Unpin preview window" : "Pin preview window";
+    this.pinToggleNode.setAttribute("aria-label", pinLabel);
+    this.pinToggleNode.title = pinLabel;
     this.pinToggleNode.classList.toggle("is-pinned", this.pinned);
     this.shellNode.dataset.pinned = String(this.pinned);
   }
@@ -742,6 +749,14 @@ export class PreviewShellApp {
   private syncStatus(): void {
     syncStatusBannerDom(this.statusBannerNode, {
       transientStatus: this.transientStatus,
+      statusAction: this.statusAction,
+      onDismiss: this.transientStatus
+        ? () => {
+            this.transientStatus = null;
+            this.statusAction = null;
+            this.syncStatus();
+          }
+        : undefined,
       saving: this.saving,
       editing: this.editing,
       canPersistPreviewEdits: this.hostCapabilities.canPersistPreviewEdits,

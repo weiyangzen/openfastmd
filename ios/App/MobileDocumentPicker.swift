@@ -109,7 +109,7 @@ struct MobileFolderPicker: UIViewControllerRepresentable {
 @available(iOS 15.0, *)
 struct MobileExportCopyPicker: UIViewControllerRepresentable {
     let tempFile: IOSSaveCopyTempFile
-    let onComplete: (Bool) -> Void
+    let onComplete: (URL?) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(tempFile: tempFile, onComplete: onComplete)
@@ -125,21 +125,21 @@ struct MobileExportCopyPicker: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         private let tempFile: IOSSaveCopyTempFile
-        private let onComplete: (Bool) -> Void
+        private let onComplete: (URL?) -> Void
 
-        init(tempFile: IOSSaveCopyTempFile, onComplete: @escaping (Bool) -> Void) {
+        init(tempFile: IOSSaveCopyTempFile, onComplete: @escaping (URL?) -> Void) {
             self.tempFile = tempFile
             self.onComplete = onComplete
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             tempFile.cleanup()
-            onComplete(!urls.isEmpty)
+            onComplete(urls.first)
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
             tempFile.cleanup()
-            onComplete(false)
+            onComplete(nil)
         }
     }
 }

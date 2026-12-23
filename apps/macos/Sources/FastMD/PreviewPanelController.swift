@@ -293,8 +293,10 @@ final class PreviewPanelController: NSObject, WKNavigationDelegate, NSWindowDele
         currentFingerprint = reloaded.fingerprint
         currentWireFingerprint = DocumentBridgeService.wireFingerprint(from: reloaded.fingerprint)
         revision += 1
+        seq += 1
         saveCopyStore.invalidateForRevisionChange(newRevision: revision)
         Self.sharedPreviewDocumentCache.invalidate(fileURL: url)
+        bridgeRouter?.emitShellState()
     }
 
     func dismissAndDispose() {

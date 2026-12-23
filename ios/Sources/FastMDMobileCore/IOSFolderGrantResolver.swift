@@ -292,6 +292,23 @@ public final class IOSReaderSceneSession {
         let html = IOSNeutralCopyHtmlRenderer.renderDocumentHTML(title: displayName, markdownSource: markdownSource)
         return saveCopyTickets.stage(displayName: displayName, data: html, documentKey: docKey, revision: revision)
     }
+
+    public func stagePdfSaveCopy(
+        displayName: String,
+        markdownSource: String,
+        pdfData: Data
+    ) -> IOSSaveCopyTicketResult {
+        let docKey = navStack.current?.documentKey ?? displayName
+        let revision = navStack.current?.revision ?? IOSSaveCopyFilenamePolicy.sha256Hex(Data(markdownSource.utf8))
+        return saveCopyTickets.stage(
+            displayName: displayName,
+            data: pdfData,
+            documentKey: docKey,
+            revision: revision,
+            mediaType: "application/pdf",
+            extension: ".pdf"
+        )
+    }
 }
 
 private final class WeakScrollBox: @unchecked Sendable {

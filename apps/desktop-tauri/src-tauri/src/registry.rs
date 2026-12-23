@@ -471,6 +471,21 @@ impl WindowRegistry {
             .is_some_and(|s| s.shell.pinned)
     }
 
+    pub fn document_path_for(&self, label: &str) -> Option<PathBuf> {
+        let inner = self.inner.lock().ok()?;
+        inner.sessions.get(label)?.document_path.clone()
+    }
+
+    pub fn document_dir_for(&self, label: &str) -> Option<PathBuf> {
+        self.document_path_for(label)
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+    }
+
+    pub fn shell_state_for(&self, label: &str) -> Option<ShellStateDto> {
+        let inner = self.inner.lock().ok()?;
+        inner.sessions.get(label).map(|s| s.shell.clone())
+    }
+
     pub fn visible_labels(&self) -> Vec<String> {
         let inner = self.inner.lock().expect("window registry lock");
         let mut out: Vec<String> = inner
@@ -530,7 +545,9 @@ impl WindowRegistry {
                                 sess.shell.fingerprint = Some(fp);
                             }
                             sess.revision += 1;
+                            sess.seq += 1;
                             sess.shell.revision = Some(sess.revision);
+                            sess.shell.seq = Some(sess.seq);
                             sess.save_copy_staging.invalidate_for_revision(sess.revision);
                         }
                     }
@@ -590,7 +607,9 @@ impl WindowRegistry {
                             sess.shell.markdown = text;
                         }
                         sess.revision += 1;
+                        sess.seq += 1;
                         sess.shell.revision = Some(sess.revision);
+                        sess.shell.seq = Some(sess.seq);
                         sess.save_copy_staging.invalidate_for_revision(sess.revision);
                     }
                 }

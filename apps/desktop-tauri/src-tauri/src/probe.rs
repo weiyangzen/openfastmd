@@ -471,7 +471,7 @@ mod tests {
                 "bytes": part1,
                 "final": false
             }),
-            |_, _| panic!("dialog must not open before final chunk"),
+            |_, _, _| panic!("dialog must not open before final chunk"),
         );
         assert!(matches!(
             staged,
@@ -493,15 +493,18 @@ mod tests {
                 "bytes": part2,
                 "final": true
             }),
-            |suggested, media| {
+            |suggested, media, initial_dir| {
                 seen_name = suggested.to_string();
                 assert_eq!(media, "text/html");
+                assert!(initial_dir.is_some());
                 SaveDialogChoice::Selected(dest.clone())
             },
         );
         assert!(matches!(
             saved,
-            ShellReply::Ok { value, .. } if value.outcome == SaveCopyOutcome::Saved
+            ShellReply::Ok { value, .. }
+                if value.outcome == SaveCopyOutcome::Saved
+                    && value.saved_path.as_deref() == Some(dest.to_string_lossy().as_ref())
         ));
         assert_eq!(seen_name, "document.html");
         assert_eq!(
@@ -524,7 +527,7 @@ mod tests {
                 "bytes": b"x".to_vec(),
                 "final": true
             }),
-            |_, _| SaveDialogChoice::Cancelled,
+            |_, _, _| SaveDialogChoice::Cancelled,
         );
         assert!(matches!(
             cancelled,
@@ -547,7 +550,7 @@ mod tests {
                 "bytes": b"hijack".to_vec(),
                 "final": true
             }),
-            |_, _| SaveDialogChoice::Selected(doc_b.clone()),
+            |_, _, _| SaveDialogChoice::Selected(doc_b.clone()),
         );
         assert_eq!(overwrite.error_code(), Some(ShellErrorCode::OutsideRoot));
         assert!(fs::read_to_string(&doc_b).unwrap().contains("# Doc B"));
@@ -654,6 +657,41 @@ mod tests {
             .passive_dismiss_all_eligible(ShellCloseReason::OutsideClick)
             .is_empty());
         assert!(reg.is_window_visible(&plan_b.label));
+
+        // Pin -> unpin on a manager-triggered window restores trigger ownership and keeps seq monotonic.
+        let plan_m = reg
+            .open_root(None, &doc_a, OpenVia::Space, LaunchKind::Manager)
+            .expect("open manager window");
+        assert!(reg.has_eligible_unpinned_trigger());
+        let pin_ok = reg.set_pinned(
+            &plan_m.label,
+            &json!({
+                "v": 2,
+                "id": generate_uuid_v4(),
+                "sessionId": plan_m.bootstrap.session_id,
+                "revision": plan_m.bootstrap.revision,
+                "pinned": true
+            }),
+            |d, _| Ok(d),
+        );
+        assert!(pin_ok.is_ok());
+        assert!(reg.is_window_pinned(&plan_m.label));
+        assert!(!reg.has_eligible_unpinned_trigger());
+
+        let unpin_ok = reg.set_pinned(
+            &plan_m.label,
+            &json!({
+                "v": 2,
+                "id": generate_uuid_v4(),
+                "sessionId": plan_m.bootstrap.session_id,
+                "revision": plan_m.bootstrap.revision,
+                "pinned": false
+            }),
+            |d, _| Ok(d),
+        );
+        assert!(unpin_ok.is_ok());
+        assert!(!reg.is_window_pinned(&plan_m.label));
+        assert!(reg.has_eligible_unpinned_trigger());
 
         let _ = fs::remove_dir_all(&base);
     }

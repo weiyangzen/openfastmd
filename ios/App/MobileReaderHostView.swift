@@ -52,8 +52,8 @@ struct MobileReaderHostView: View {
             )
         }
         .sheet(item: $store.pendingSaveCopyExport) { job in
-            MobileExportCopyPicker(tempFile: job.tempFile) { saved in
-                store.finishSaveCopy(saved: saved)
+            MobileExportCopyPicker(tempFile: job.tempFile) { savedURL in
+                store.finishSaveCopy(savedURL: savedURL)
             }
         }
         .sheet(item: $store.pendingShareCopyJob) { job in
@@ -160,7 +160,12 @@ struct MobileReaderHostView: View {
                     Button {
                         store.startSaveCopy()
                     } label: {
-                        Label("Save Copy", systemImage: "square.and.arrow.down")
+                        Label("Export HTML", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
+                        store.startSavePdfCopy()
+                    } label: {
+                        Label("Export PDF", systemImage: "doc.richtext")
                     }
                     Button {
                         store.startShareCopy()

@@ -169,6 +169,8 @@ pub enum SaveCopyOutcome {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SaveCopyAck {
     pub outcome: SaveCopyOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

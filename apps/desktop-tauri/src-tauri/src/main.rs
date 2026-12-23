@@ -3,6 +3,7 @@
 mod bridge;
 mod document;
 mod identity;
+mod pdf_export;
 mod placement;
 mod probe;
 mod registry;
@@ -209,8 +210,12 @@ fn set_pinned(
             let _ = window.set_always_on_top(prev);
             return Err(ShellErrorCode::Unsupported);
         }
+        if !desired {
+            // Once the window manager accepts unpinning, do not fail on asynchronous property lag.
+            return Ok(false);
+        }
         match window.is_always_on_top() {
-            Ok(actual) if actual == desired => Ok(actual),
+            Ok(true) => Ok(true),
             _ => {
                 let _ = window.set_always_on_top(prev);
                 Err(ShellErrorCode::Unsupported)
@@ -241,9 +246,46 @@ fn save_copy(
     state: State<'_, WindowRegistry>,
 ) -> ShellReply<SaveCopyAck> {
     let label = window.label().to_string();
-    state.save_copy(&label, &request, |suggested_name, media_type| {
-        prompt_save_copy_destination(&window, suggested_name, media_type)
+    state.save_copy(&label, &request, |suggested_name, media_type, initial_dir| {
+        prompt_save_copy_destination(&window, suggested_name, media_type, initial_dir)
     })
+}
+
+#[tauri::command]
+fn export_pdf(
+    window: Window,
+    html: String,
+    suggested_name: String,
+    state: State<'_, WindowRegistry>,
+) -> Value {
+    let label = window.label();
+    let source = state.document_path_for(label);
+    let initial_dir = state.document_dir_for(label);
+    pdf_export::export_html_to_pdf(
+        &window,
+        &html,
+        &suggested_name,
+        initial_dir.as_deref(),
+        source.as_deref(),
+    )
+}
+
+#[tauri::command]
+fn read_local_asset(
+    window: Window,
+    relative_path: String,
+    limit: Option<usize>,
+    state: State<'_, WindowRegistry>,
+) -> Value {
+    let Some(dir) = state.document_dir_for(window.label()) else {
+        return json!({ "ok": false });
+    };
+    pdf_export::read_local_asset_for_dir(&dir, &relative_path, limit.unwrap_or(2_000_001))
+}
+
+#[tauri::command]
+fn reveal_in_file_manager(path: String) -> Value {
+    pdf_export::reveal_path_in_file_manager(&path)
 }
 
 #[tauri::command]
@@ -284,22 +326,40 @@ fn start_preview_window_drag(window: Window) -> Result<(), String> {
 
 #[tauri::command]
 fn fastmd_bridge_message(
+    app: AppHandle,
     window: Window,
     message: Value,
     state: State<'_, WindowRegistry>,
 ) -> Result<Value, String> {
-    state.handle_bridge_message(window.label(), &message)
+    let label = window.label().to_string();
+    let reply = state.handle_bridge_message(&label, &message)?;
+    if message.get("type").and_then(Value::as_str) == Some("saveDocument")
+        && reply.pointer("/payload/status").and_then(Value::as_str) == Some("saved")
+    {
+        if let Some(shell_state) = state.shell_state_for(&label) {
+            let _ = app.emit_to(EventTarget::webview_window(&label), SHELL_STATE_EVENT, &shell_state);
+        }
+    }
+    Ok(reply)
 }
 
 #[tauri::command]
 fn apply_diagram_patch(
+    app: AppHandle,
     window: Window,
     document_id: String,
     expected_fingerprint: Fingerprint,
     patch: Value,
     state: State<'_, WindowRegistry>,
 ) -> Result<SaveResult, String> {
-    state.apply_diagram_patch(window.label(), &document_id, expected_fingerprint, &patch)
+    let label = window.label().to_string();
+    let res = state.apply_diagram_patch(&label, &document_id, expected_fingerprint, &patch)?;
+    if res.status == fastmd_contracts::wire::SaveStatus::Saved {
+        if let Some(shell_state) = state.shell_state_for(&label) {
+            let _ = app.emit_to(EventTarget::webview_window(&label), SHELL_STATE_EVENT, &shell_state);
+        }
+    }
+    Ok(res)
 }
 
 #[tauri::command]
@@ -478,6 +538,9 @@ fn main() {
             set_pinned,
             open_nested_markdown,
             save_copy,
+            export_pdf,
+            read_local_asset,
+            reveal_in_file_manager,
             request_preview_close,
             start_preview_window_drag,
             fastmd_bridge_message,
